@@ -65,7 +65,7 @@ flowchart TB
   subgraph Storage["数据与存储基座"]
     PG[("PostgreSQL 16 + pgvector<br/>多租户站点隔离 / 向量索引 / AES-256-GCM 密文存储")]
     RD[("Redis 7<br/>域名路由缓存 / 速率限制 / 60s 一次性接力票据")]
-    S3[("MinIO (S3 兼容)<br/>品牌素材只读代理 / 知识库原始文档")]
+    FS[("本地磁盘 (data/storage)<br/>品牌素材 / 知识库原始文档")]
   end
 
   W --> GW
@@ -85,7 +85,7 @@ flowchart TB
   SITE --> PG
   CHAT --> PG
   CHAT --> RD
-  SITE --> S3
+  SITE --> FS
   RAG --> PG
   LLM --> PG
 ```
@@ -133,7 +133,7 @@ AIChat/
 │   │   └── src/
 │   │       ├── common/             # 全局鉴权守卫 (JWT + CLI Token)、AES-256-GCM 加密与 SSRF 防护、审计与异步任务
 │   │       ├── db/                 # PostgreSQL 连接池、自动幂等 SQL 迁移器 (002~012) 与种子数据
-│   │       ├── infra/              # Redis 客户端、MinIO/S3 对象存储服务、FastAPI 内部 RPC 客户端
+│   │       ├── infra/              # Redis 客户端、本地文件存储服务、FastAPI 内部 RPC 客户端
 │   │       ├── lib/                # 独立对话页配置消毒、Prompt 默认模板库、安全 Markdown/TOC 渲染、Origin 校验
 │   │       ├── realtime/           # Socket.IO 坐席工作台实时事件网关
 │   │       └── modules/            # 24 个核心业务控制器与领域服务 (站点/挂件/独立对话页/会话/线索/知识库/FAQ/提示词/AI路由/热发布/CLI等)
@@ -171,7 +171,7 @@ AIChat/
 │   └── systemd/                    # Linux 宿主机混合部署 systemd 守护进程单元模板
 ├── prototype/                      # 零依赖纯静态高保真交互原型 (无需后端即可在浏览器完整体验设计交互)
 ├── docs/                           # 10 份完整产品调研、技术架构、UI 规范与各阶段深度迭代工程方案
-├── docker-compose.yml              # 本地开发基础设施编排 (PostgreSQL 16 + pgvector / Redis 7 / MinIO / Nginx)
+├── docker-compose.yml              # 本地开发基础设施编排 (PostgreSQL 16 + pgvector / Redis 7 / Nginx)
 └── docker-compose.prod.yml         # 生产环境全栈容器编排覆盖文件 (含 API / AI Engine 健康检查与热发布卷挂载)
 ```
 
@@ -181,7 +181,7 @@ AIChat/
 
 ### 方式一：生产级全栈 Docker Compose 一键部署（推荐）
 
-仅需安装 **Docker** 与 **Docker Compose v2**，即可拉起包含数据库、向量引擎、缓存、对象存储、FastAPI AI 引擎、NestJS 核心服务与 Nginx 分流网关的完整生产栈：
+仅需安装 **Docker** 与 **Docker Compose v2**，即可拉起包含数据库、向量引擎、缓存、FastAPI AI 引擎、NestJS 核心服务与 Nginx 分流网关的完整生产栈（上传文件落盘宿主机 `./data/storage`）：
 
 ```bash
 # 1. 克隆仓库
@@ -231,7 +231,7 @@ cp -n .env.example .env
 mkdir -p data/releases
 npm run build
 
-# 2. 启动基础依赖容器 (PostgreSQL 16 + pgvector :54388, Redis :6388, MinIO :9100, Gateway :8788)
+# 2. 启动基础依赖容器 (PostgreSQL 16 + pgvector :54388, Redis :6388, Gateway :8788)
 npm run docker:up
 
 # 3. 执行数据库增量迁移
