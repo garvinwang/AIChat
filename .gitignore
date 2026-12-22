@@ -6,6 +6,7 @@ dist/
 .DS_Store
 *.log
 data/releases/
+data/storage/
 apps/ai-engine/.venv/
 __pycache__/
 *.pyc
