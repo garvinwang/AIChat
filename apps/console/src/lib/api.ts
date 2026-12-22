@@ -93,7 +93,7 @@ export interface HealthStatus {
   dependencies: {
     postgres: string;
     redis: string;
-    minio: string;
+    storage: string;
     aiEngine: string;
     aiEngineMode: string;
   };

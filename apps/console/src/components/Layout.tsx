@@ -340,7 +340,7 @@ export function Layout({ children, toolbarActions, fullHeight }: LayoutProps) {
         </nav>
 
         <div className="sidebar-footer">
-          <div className="health-strip" title="PostgreSQL / Redis / MinIO / AI Engine 实时连通状态">
+          <div className="health-strip" title="PostgreSQL / Redis / 本地存储 / AI Engine 实时连通状态">
             <span>
               <i className={`dot ${allHealthy ? 'dot-green' : 'dot-amber'}`} />
               {allHealthy ? '全栈服务在线' : '检测服务中'}
