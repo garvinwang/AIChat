@@ -44,12 +44,9 @@ if [ ! -f ".env" ]; then
   GW_PORT="$(pick_free_port 18788)"
   PG_PORT="$(pick_free_port 54388)"
   RD_PORT="$(pick_free_port 16388)"
-  MN_API_PORT="$(pick_free_port 19100)"
-  MN_CON_PORT="$(pick_free_port 19101)"
 
   PG_PASS="$(openssl rand -hex 20)"
   RD_PASS="$(openssl rand -hex 20)"
-  MN_PASS="$(openssl rand -hex 20)"
   MASTER_KEY="$(openssl rand -hex 32)"
   JWT_KEY="$(openssl rand -hex 32)"
   INTERNAL_TOKEN="$(openssl rand -hex 24)"
@@ -76,13 +73,6 @@ REDIS_PORT=${RD_PORT}
 REDIS_PASSWORD=${RD_PASS}
 REDIS_URL=redis://:${RD_PASS}@redis:6379/0
 
-MINIO_API_PORT=${MN_API_PORT}
-MINIO_CONSOLE_PORT=${MN_CON_PORT}
-MINIO_ROOT_USER=omnidesk
-MINIO_ROOT_PASSWORD=${MN_PASS}
-MINIO_BUCKET=omnidesk-assets
-S3_ENDPOINT=http://minio:9000
-
 API_PORT=3100
 AI_ENGINE_PORT=8100
 AI_ENGINE_URL=http://ai-engine:8100
@@ -100,6 +90,7 @@ SWAGGER_ENABLED=false
 
 ALLOW_PRIVATE_AI_ENDPOINTS=false
 RELEASES_DIR=/data/releases
+STORAGE_DIR=/data/storage
 SEED_DEMO_DATA=false
 EOF
   chmod 600 .env
@@ -108,7 +99,7 @@ else
   echo "[omnidesk] 检测到已有 .env，保留现有密钥与配置不覆盖。"
 fi
 
-mkdir -p data/releases
+mkdir -p data/releases data/storage
 
 echo "[omnidesk] 正在校验 Docker Compose 编排配置..."
 docker compose -p omnidesk -f docker-compose.yml -f docker-compose.prod.yml config -q

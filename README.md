@@ -228,7 +228,7 @@ bash infra/baota/bootstrap-baota.sh cs.yourdomain.com
 # 1. 安装依赖、准备开发环境变量并构建前端与共享包（避免 Linux 下 Docker 自动创建 root 权限空目录）
 npm install
 cp -n .env.example .env
-mkdir -p data/releases
+mkdir -p data/releases data/storage
 npm run build
 
 # 2. 启动基础依赖容器 (PostgreSQL 16 + pgvector :54388, Redis :6388, Gateway :8788)
@@ -266,6 +266,19 @@ npm run prototype
 # 对话交互实验室：http://127.0.0.1:8788/widget-studio.html
 # 官网嵌入示例页：http://127.0.0.1:8788/demo-site.html
 ```
+
+---
+
+### 从旧版 MinIO 存储升级（一次性迁移）
+
+旧版本把**品牌图片**（站点 Logo / 轮播海报 / 二维码）与**发布包归档**存进了 MinIO，升级到本地文件存储后需把它们搬入 `data/storage`，否则历史品牌图会 404、本地发布目录被清理后的旧版本也无法回滚/导出：
+
+```bash
+# 对象键即相对路径，直接 1:1 拷贝即可（按实际 MinIO 别名 / 桶名调整）
+mc cp --recursive local/omnidesk-assets/ ./data/storage/
+```
+
+知识库原文与 FAQ 归档在数据库中只记录 `s3://` 元数据、从不回读真实对象，无需迁移。Docker 部署请确认 `STORAGE_DIR=/data/storage` 已绑定挂载到宿主机 `./data/storage`。
 
 ---
 
