@@ -1,6 +1,7 @@
 ARG PYTHON_IMAGE=python:3.12-slim
 ARG PIP_INDEX_URL=https://pypi.org/simple
 FROM ${PYTHON_IMAGE}
+ARG PIP_INDEX_URL=https://pypi.org/simple
 
 RUN if ! command -v curl >/dev/null 2>&1; then \
       apt-get update && apt-get install -y --no-install-recommends ca-certificates curl && rm -rf /var/lib/apt/lists/*; \

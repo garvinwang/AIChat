@@ -1,6 +1,7 @@
 ARG NODE_IMAGE=node:22-bookworm-slim
 ARG NPM_REGISTRY=https://registry.npmjs.org
 FROM ${NODE_IMAGE}
+ARG NPM_REGISTRY=https://registry.npmjs.org
 
 RUN if ! command -v git >/dev/null 2>&1 || ! command -v curl >/dev/null 2>&1 || ! command -v unzip >/dev/null 2>&1; then \
       apt-get update && apt-get install -y --no-install-recommends ca-certificates curl git python3 tar unzip && rm -rf /var/lib/apt/lists/*; \

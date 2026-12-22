@@ -1,0 +1,17 @@
+# Keep host artifacts and secrets out of the Docker build context
+node_modules
+**/node_modules
+.git
+.superpowers
+.env
+.env.*
+!.env.example
+!.env.production.example
+data
+dist
+**/dist
+apps/ai-engine/.venv
+**/__pycache__
+**/*.pyc
+*.log
+.DS_Store
