@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -65,9 +66,14 @@ export class StorageService {
 
   private async writeAtomic(abs: string, body: Buffer): Promise<void> {
     await fsp.mkdir(path.dirname(abs), { recursive: true });
-    const tmp = `${abs}.tmp-${process.pid}-${Date.now()}`;
-    await fsp.writeFile(tmp, body);
-    await fsp.rename(tmp, abs);
+    const tmp = `${abs}.tmp-${process.pid}-${Date.now()}-${randomUUID()}`;
+    try {
+      await fsp.writeFile(tmp, body);
+      await fsp.rename(tmp, abs);
+    } catch (err) {
+      await fsp.rm(tmp, { force: true }).catch(() => {});
+      throw err;
+    }
   }
 
   async putTextObject(
