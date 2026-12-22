@@ -19,7 +19,7 @@ export class HealthController {
 
   @Get()
   async check() {
-    const [pgOk, redisOk, s3Ok, aiHealth] = await Promise.all([
+    const [pgOk, redisOk, storageOk, aiHealth] = await Promise.all([
       this.db.ping().catch(() => false),
       this.redis
         .ping()
@@ -30,13 +30,13 @@ export class HealthController {
     ]);
 
     return {
-      status: pgOk && redisOk && s3Ok ? 'ok' : 'degraded',
+      status: pgOk && redisOk && storageOk ? 'ok' : 'degraded',
       service: 'omnidesk-api',
       timestamp: new Date().toISOString(),
       dependencies: {
         postgres: pgOk ? 'ok' : 'error',
         redis: redisOk ? 'ok' : 'error',
-        minio: s3Ok ? 'ok' : 'error',
+        storage: storageOk ? 'ok' : 'error',
         aiEngine: aiHealth.status,
         aiEngineMode: aiHealth.mode ?? 'unknown',
       },
