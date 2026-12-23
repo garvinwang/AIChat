@@ -57,6 +57,13 @@ class SiteContentTests(unittest.TestCase):
         self.assertNotIn("8788", html)
         self.assertNotIn("127.0.0.1", html)
 
+    def test_service_page_content(self):
+        html = read("service.html")
+        for t in ["3 年", "10 万公里", "8 年", "16 万公里", "机油", "900", "1,400", "400-188-8888", "延保", "官方认证二手车", "12 个月", "问保养"]:
+            self.assertIn(t, html)
+        self.assertNotIn("8788", html)
+        self.assertNotIn("127.0.0.1", html)
+
 
 if __name__ == "__main__":
     unittest.main()
