@@ -302,7 +302,7 @@ omnidesk dashboard --json
 omnidesk leads list --json
 omnidesk web deploy --target console --dry-run --json`;
 
-  const aiGuidePrompt = `我已为你准备好 猎看Agent客服系统（AIChat）的 CLI 运维 Skill（omnidesk-admin v${skillVersion}）。
+  const aiGuidePrompt = `我已为你准备好 客服系统（AIChat）的 CLI 运维 Skill（omnidesk-admin v${skillVersion}）。
 请按以下流程完成接入与绑定：
 1. 先运行 \`omnidesk auth status --json\` 检查当前是否已绑定设备（如尚未安装全局命令，请先解压我发给你的 \`omnidesk-admin-skill-v${skillVersion}.zip\` 并执行 \`bash scripts/install.sh all\`）。
 2. 若未绑定，请执行配对命令并保持终端等待：

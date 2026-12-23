@@ -1,11 +1,11 @@
 ---
 name: omnidesk-admin
-display_name: 猎看Agent客服系统（AIChat）CLI 全量运维与代码/页面热发布
-description: 通过 omnidesk CLI 完整管理猎看Agent客服系统（AIChat）全量管理员能力（多站点配置与接入诊断、双模式 AI 回复与留资策略、独立 FAQ 域名绑定、会话协同、营销线索清洗与导出、AI 模型供应商与场景路由、知识库与向量索引、FAQ 中心与修订审核、关键词库、AOP 流程与连接器、自动质检、用户账号与设备配对审批），并支持线上直接拉取、更新、零停机发布及秒级回滚前端页面代码（console / widget / faq-portal）与服务端全栈系统代码（system）。不用于普通访客对话或绕过接口直接修改生产数据库。
+display_name: 客服系统（AIChat）CLI 全量运维与代码/页面热发布
+description: 通过 omnidesk CLI 完整管理客服系统（AIChat）全量管理员能力（多站点配置与接入诊断、双模式 AI 回复与留资策略、独立 FAQ 域名绑定、会话协同、营销线索清洗与导出、AI 模型供应商与场景路由、知识库与向量索引、FAQ 中心与修订审核、关键词库、AOP 流程与连接器、自动质检、用户账号与设备配对审批），并支持线上直接拉取、更新、零停机发布及秒级回滚前端页面代码（console / widget / faq-portal）与服务端全栈系统代码（system）。不用于普通访客对话或绕过接口直接修改生产数据库。
 version: "1.4.0"
 ---
 
-# 猎看Agent客服系统（AIChat）CLI 全量运维与线上代码/页面热迭代
+# 客服系统（AIChat）CLI 全量运维与线上代码/页面热迭代
 
 ## 1. CLI 入口、安全设备绑定与自升级
 

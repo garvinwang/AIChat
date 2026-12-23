@@ -27,7 +27,7 @@ async function bootstrap() {
 
   if (process.env.SWAGGER_ENABLED !== 'false') {
     const swaggerConfig = new DocumentBuilder()
-      .setTitle('猎看Agent客服系统 (AIChat) API')
+      .setTitle('客服系统 (AIChat) API')
       .setDescription('多端自适应 AI 客服、CLI 技能化运维与统一 AI 能力中台核心接口')
       .setVersion('0.3.0')
       .addBearerAuth()

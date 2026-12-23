@@ -1,4 +1,4 @@
-/* 猎看Agent客服系统 (AIChat) Interactive Prototype Dataset */
+/* 客服系统 (AIChat) Interactive Prototype Dataset */
 
 window.OMNIDESK_DATA = {
   metrics: {
@@ -24,15 +24,15 @@ window.OMNIDESK_DATA = {
   sites: [
     {
       id: "site_corp",
-      name: "猎看企业官网",
+      name: "企业官网",
       shortName: "官网",
       domain: "www.liekan.ai",
       siteKey: "sk_live_corp_9f2a",
       status: "online",
       themeColor: "#0F62FE",
       position: "right",
-      brandTitle: "猎看智能顾问",
-      welcome: "您好，我是猎看 AI 顾问。可以直接询问产品能力、版本报价或预约演示。",
+      brandTitle: "智能顾问",
+      welcome: "您好，我是AI 顾问。可以直接询问产品能力、版本报价或预约演示。",
       quickPrompts: ["企业版与专业版区别？", "支持私有化部署吗？", "预约产品演示"],
       allowedDomains: ["www.liekan.ai", "liekan.ai", "*.liekan.ai"],
       hmacEnabled: false,
@@ -43,9 +43,9 @@ window.OMNIDESK_DATA = {
       todayCount: 512,
       hostStyle: "corp",
       routes: [
-        { path: "/", title: "首页 · 猎看 GEO 智能增长平台" },
-        { path: "/pricing", title: "版本与报价 · 猎看" },
-        { path: "/cases", title: "客户案例 · 猎看" }
+        { path: "/", title: "首页 · GEO 智能增长平台" },
+        { path: "/pricing", title: "版本与报价 · " },
+        { path: "/cases", title: "客户案例 · " }
       ],
       proactiveRules: [
         { id: "pr1", path: "/pricing", dwellSec: 25, message: "对比版本有疑问？我可以按您的团队规模帮您测算方案。", enabled: true },
@@ -286,7 +286,7 @@ window.OMNIDESK_DATA = {
           sender: "ai",
           time: "09:20",
           confidence: 0.89,
-          text: "猎看Agent客服系统（AIChat）原生支持单后台管理多品牌多站点：6 个品牌官网可分别配置独立白标外观、独立域名白名单与隔离知识库，同时汇总到统一坐席工作台。\n\n私有化部署按节点授权与年度维保计费，支持 Docker / Kubernetes 交付并对接贵司内部模型网关。方便留一下您的称呼与联系方式吗？我立即为您转接企业方案顾问。",
+          text: "客服系统（AIChat）原生支持单后台管理多品牌多站点：6 个品牌官网可分别配置独立白标外观、独立域名白名单与隔离知识库，同时汇总到统一坐席工作台。\n\n私有化部署按节点授权与年度维保计费，支持 Docker / Kubernetes 交付并对接贵司内部模型网关。方便留一下您的称呼与联系方式吗？我立即为您转接企业方案顾问。",
           citations: ["《企业私有化部署方案》", "《多站点白标能力白皮书》"]
         },
         {
@@ -362,7 +362,7 @@ window.OMNIDESK_DATA = {
     {
       id: "aop_3",
       name: "官网高意向留资与预约演示",
-      sites: ["猎看企业官网"],
+      sites: ["企业官网"],
       requireAuth: false,
       enabled: true,
       hitCount: 97,
@@ -394,7 +394,7 @@ window.OMNIDESK_DATA = {
   ],
 
   knowledgeSources: [
-    { id: "kb_1", title: "猎看产品版本与企业私有化报价白皮书", type: "文档 PDF", sites: ["官网", "控制台"], audience: "公开访客", chunks: 64, status: "synced", updatedAt: "2026-12-04 18:20" },
+    { id: "kb_1", title: "产品版本与企业私有化报价白皮书", type: "文档 PDF", sites: ["官网", "控制台"], audience: "公开访客", chunks: 64, status: "synced", updatedAt: "2026-12-04 18:20" },
     { id: "kb_2", title: "https://docs.liekan.ai/sitemap.xml", type: "站点爬虫", sites: ["文档站", "控制台"], audience: "公开访客", chunks: 312, status: "synced", updatedAt: "2026-12-05 06:00" },
     { id: "kb_3", title: "SaaS 账单计费、超额核算与开票 SOP", type: "飞书文档", sites: ["控制台"], audience: "已认证客户", chunks: 48, status: "synced", updatedAt: "2026-12-03 14:15" },
     { id: "kb_4", title: "严选课程发货、签收与七天退款规则", type: "FAQ 集合", sites: ["商城"], audience: "公开访客", chunks: 35, status: "synced", updatedAt: "2026-12-04 11:05" },

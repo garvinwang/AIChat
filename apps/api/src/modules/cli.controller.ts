@@ -73,12 +73,12 @@ function resolveCliBundlePath(): string | null {
 function buildSkillMarkdown(serverUrl: string, webUrl: string): string {
   return `---
 name: omnidesk-admin
-display_name: 猎看Agent客服系统（AIChat）CLI 全量运维与代码/页面热发布
-description: 通过 omnidesk CLI 完整管理猎看Agent客服系统（AIChat）全量管理员能力（多站点配置与接入诊断、双模式 AI 回复与留资策略、独立 FAQ 域名绑定、会话协同、营销线索清洗与导出、AI 模型供应商与场景路由、知识库与向量索引、FAQ 中心与修订审核、关键词库、AOP 流程与连接器、自动质检、用户账号与设备配对审批），并支持线上直接拉取、更新、零停机发布及秒级回滚前端页面代码（console / widget / faq-portal）与服务端全栈系统代码（system）。不用于普通访客对话或绕过接口直接修改生产数据库。
+display_name: 客服系统（AIChat）CLI 全量运维与代码/页面热发布
+description: 通过 omnidesk CLI 完整管理客服系统（AIChat）全量管理员能力（多站点配置与接入诊断、双模式 AI 回复与留资策略、独立 FAQ 域名绑定、会话协同、营销线索清洗与导出、AI 模型供应商与场景路由、知识库与向量索引、FAQ 中心与修订审核、关键词库、AOP 流程与连接器、自动质检、用户账号与设备配对审批），并支持线上直接拉取、更新、零停机发布及秒级回滚前端页面代码（console / widget / faq-portal）与服务端全栈系统代码（system）。不用于普通访客对话或绕过接口直接修改生产数据库。
 version: "${SKILL_VERSION}"
 ---
 
-# 猎看Agent客服系统（AIChat）CLI 全量运维与线上代码/页面热迭代
+# 客服系统（AIChat）CLI 全量运维与线上代码/页面热迭代
 
 ## 1. CLI 入口、安全设备绑定与自升级
 
@@ -134,7 +134,7 @@ version: "${SKILL_VERSION}"
 }
 
 function buildCommandReference(): string {
-  return `# 猎看Agent客服系统（AIChat）CLI 命令全集参考 (v${SKILL_VERSION})
+  return `# 客服系统（AIChat）CLI 命令全集参考 (v${SKILL_VERSION})
 
 全局选项（适用于所有子命令）：
 - \`--json\`：以严格 JSON 格式输出（AI Agent 自动化推荐）
@@ -233,7 +233,7 @@ function buildCommandReference(): string {
 }
 
 function buildWebIterationWorkflow(): string {
-  return `# 猎看Agent客服系统（AIChat）页面代码与全栈系统代码线上热迭代 SOP
+  return `# 客服系统（AIChat）页面代码与全栈系统代码线上热迭代 SOP
 
 ## 一、适用范围
 1. **前端三端零停机页面热发布（\`omnidesk web\`）**：
@@ -283,7 +283,7 @@ function buildWebIterationWorkflow(): string {
 }
 
 function buildFaqPortalUiWorkflow(): string {
-  return `# 猎看Agent客服系统（AIChat）FAQ 前台三页 UI 迭代与主题发版 SOP
+  return `# 客服系统（AIChat）FAQ 前台三页 UI 迭代与主题发版 SOP
 
 ## 1. 主题目录与必需文件契约
 每个 FAQ 前台主题包均为沙箱化 Handlebars 模板 + 静态资源目录（无服务端 JS 执行，零 RCE 风险，100% SSR SEO/GEO 友好）：

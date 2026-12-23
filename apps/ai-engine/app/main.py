@@ -37,7 +37,7 @@ resolver = RuntimeResolver(ttl_sec=30.0)
 gateway = ProviderGateway(resolver)
 
 app = FastAPI(
-    title="AIChat (猎看Agent客服系统) Unified Runtime Engine",
+    title="AIChat (客服系统) Unified Runtime Engine",
     version="0.3.0",
     description="Multi-provider LLM Gateway, pgvector Hybrid RAG, AOP Guardrails, Auto QA, and FAQ Mining",
 )

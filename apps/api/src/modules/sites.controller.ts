@@ -548,7 +548,7 @@ export class SitesController {
       chatDomain: {
         publicBaseUrl: nextPublicBaseUrl,
         cnameTarget: nextCnameTarget,
-        defaultFooterText: nextFooter || '猎看Agent客服提供智能咨询支持',
+        defaultFooterText: nextFooter || '客服提供智能咨询支持',
       },
     };
     await this.db.pool.query(

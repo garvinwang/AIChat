@@ -1,4 +1,4 @@
-# 猎看Agent客服系统（AIChat）FAQ 前台三页 UI 迭代与主题发版 SOP
+# 客服系统（AIChat）FAQ 前台三页 UI 迭代与主题发版 SOP
 
 ## 1. 主题目录与必需文件契约
 每个 FAQ 前台主题包均为沙箱化 Handlebars 模板 + 静态资源目录（无服务端 JS 执行，零 RCE 风险，100% SSR SEO/GEO 友好）：

@@ -1,5 +1,5 @@
 [Unit]
-Description=猎看Agent客服系统 (AIChat) Unified Python Engine (RAG / LLM Gateway / QA / FAQ)
+Description=客服系统 (AIChat) Unified Python Engine (RAG / LLM Gateway / QA / FAQ)
 After=network.target docker.service
 
 [Service]

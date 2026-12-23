@@ -1,4 +1,4 @@
--- 猎看Agent客服系统 (AIChat) 核心数据模型初始化脚本
+-- 客服系统 (AIChat) 核心数据模型初始化脚本
 -- 对应 docs/02-技术架构与技术栈设计.md 第 6 节
 
 CREATE EXTENSION IF NOT EXISTS pgcrypto;

@@ -424,7 +424,7 @@ export async function seedFaqDefaults(pool: Pool): Promise<{ seeded: boolean; me
       slug: 'multi-brand-private-deployment-pricing',
       question: '集团有多个独立品牌官网，能否统一后台管理 AI 客服并支持私有化部署？',
       summary:
-        '支持。猎看Agent客服系统（AIChat）企业版原生支持单后台管理无限多品牌多站点白标与隔离知识库，同时提供 Docker / Kubernetes 私有化部署交付，按节点授权与年度维保计费。',
+        '支持。客服系统（AIChat）企业版原生支持单后台管理无限多品牌多站点白标与隔离知识库，同时提供 Docker / Kubernetes 私有化部署交付，按节点授权与年度维保计费。',
       answerMd: [
         '## 多品牌多站点统一管理',
         '',

@@ -1,4 +1,4 @@
-/* 猎看Agent客服系统 (AIChat) Interactive Prototype Controller */
+/* 客服系统 (AIChat) Interactive Prototype Controller */
 
 (function () {
   const DATA = window.OMNIDESK_DATA;
@@ -632,7 +632,7 @@
      ========================================================= */
   function buildEmbedCode(site) {
     if (state.embedSnippetMode === "basic") {
-      return `<!-- 猎看Agent客服系统 (AIChat) 单行异步加载（Shadow DOM + iframe 双层隔离） -->
+      return `<!-- 客服系统 (AIChat) 单行异步加载（Shadow DOM + iframe 双层隔离） -->
 <script
   async
   src="https://cdn.omnidesk.ai/sdk/loader.js"

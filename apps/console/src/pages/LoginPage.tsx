@@ -55,7 +55,7 @@ export function LoginPage() {
             <Bot size={20} />
           </div>
           <div>
-            <h1 style={{ margin: 0, fontSize: 18 }}>猎看Agent客服系统</h1>
+            <h1 style={{ margin: 0, fontSize: 18 }}>客服系统</h1>
             <div style={{ fontSize: 12, color: 'var(--color-faint)' }}>AIChat</div>
           </div>
         </div>

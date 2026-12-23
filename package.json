@@ -4,7 +4,7 @@
   "private": true,
   "license": "MIT",
   "type": "module",
-  "description": "AIChat（猎看Agent客服系统）— 开源企业级多站点 AI Agent 智能客服、营销留资与人机协同系统",
+  "description": "AIChat（客服系统）— 开源企业级多站点 AI Agent 智能客服、营销留资与人机协同系统",
   "homepage": "https://www.liekan.com",
   "repository": {
     "type": "git",

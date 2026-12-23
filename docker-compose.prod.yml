@@ -1,4 +1,4 @@
-# 猎看Agent客服系统 (AIChat) 线上生产全栈容器编排 (docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build)
+# 客服系统 (AIChat) 线上生产全栈容器编排 (docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build)
 # 特点：
 # 1. api / ai-engine / gateway / postgres / redis 全部具备健康检查与自动拉起 (restart: unless-stopped)
 # 2. 挂载宿主机项目源码与 ./data/releases，原生支持管理员通过 `omnidesk system deploy` 与 `omnidesk web deploy` 线上直接热更新全栈代码与三端页面代码！

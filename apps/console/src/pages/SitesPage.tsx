@@ -2439,7 +2439,7 @@ export function SitesPage() {
                         className="input"
                         value={siteName}
                         onChange={(e) => setSiteName(e.target.value)}
-                        placeholder="如：猎看科技官网"
+                        placeholder="如：科技官网"
                       />
                     </div>
                     <div>
@@ -2735,7 +2735,7 @@ export function SitesPage() {
                 <div>
                   <label className="field-label">主题主色</label>
                   <select className="select" value={newColor} onChange={(e) => setNewColor(e.target.value)}>
-                    <option value="#0F62FE">猎看蓝 (#0F62FE)</option>
+                    <option value="#0F62FE">蓝 (#0F62FE)</option>
                     <option value="#0E9F6E">翡翠绿 (#0E9F6E)</option>
                     <option value="#EA580C">活力橙 (#EA580C)</option>
                     <option value="#16181D">极简黑 (#16181D)</option>

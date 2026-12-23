@@ -163,7 +163,7 @@ export class AuthGuard implements CanActivate {
       return true;
     }
 
-    throw new UnauthorizedException('请先登录猎看Agent客服系统（AIChat）管理后台或使用有效的 CLI 设备令牌');
+    throw new UnauthorizedException('请先登录客服系统（AIChat）管理后台或使用有效的 CLI 设备令牌');
   }
 
   private assertScopes(granted: CliScope[], required: CliScope[]) {

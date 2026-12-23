@@ -248,11 +248,11 @@ export class DemoSiteService {
       // 1. Insert Demo Site
       const themeJson = {
         isDemo: true,
-        shortName: '猎看官网',
+        shortName: '官网',
         themeColor: '#0F62FE',
         position: 'right',
-        brandTitle: '猎看科技 AI 客服顾问',
-        welcome: '您好，欢迎访问猎看科技官网！我可以为您解答版本报价、一行代码接入、私有化部署与售后政策问题。',
+        brandTitle: '科技 AI 客服顾问',
+        welcome: '您好，欢迎访问科技官网！我可以为您解答版本报价、一行代码接入、私有化部署与售后政策问题。',
         quickPrompts: [
           '产品有哪些版本和报价？',
           '如何用一行代码接入官网？',
@@ -260,12 +260,12 @@ export class DemoSiteService {
         ],
         spaTracking: true,
         hmacEnabled: false,
-        kbScope: '猎看科技官网专属知识库',
+        kbScope: '科技官网专属知识库',
         hostStyle: 'corp',
         routes: [
-          { path: '/', title: '猎看科技官网 · 首页' },
-          { path: '/pricing', title: '猎看科技官网 · 版本与报价' },
-          { path: '/docs', title: '猎看科技官网 · 接入文档' },
+          { path: '/', title: '科技官网 · 首页' },
+          { path: '/pricing', title: '科技官网 · 版本与报价' },
+          { path: '/docs', title: '科技官网 · 接入文档' },
         ],
       };
 
@@ -325,7 +325,7 @@ export class DemoSiteService {
             label: '咨询电话',
             icon: 'phone',
             actionType: 'instant_reply',
-            payload: '欢迎随时致电猎看科技企业服务专线，专属顾问为您提供 1 对 1 选型与演示服务。',
+            payload: '欢迎随时致电科技企业服务专线，专属顾问为您提供 1 对 1 选型与演示服务。',
             phoneNumber: '400-800-8820',
             serviceHours: '每日 09:00 - 21:00',
             enabled: true,
@@ -366,7 +366,7 @@ export class DemoSiteService {
           disabledAction: 'not_found',
           includeGlobalFaqs: true,
           embedWidget: true,
-          portalTitle: '猎看科技 · 帮助中心',
+          portalTitle: '科技 · 帮助中心',
           portalSubtitle: '基于权威知识库与真实客户咨询持续进化的官方 FAQ 帮助中心',
           homeUrl: 'https://demo.omnidesk.local',
           headerLinks: [
@@ -374,7 +374,7 @@ export class DemoSiteService {
           ],
           themeKey: 'default',
         },
-        '猎看科技官网',
+        '科技官网',
         'demo.omnidesk.local',
       );
 
@@ -386,28 +386,28 @@ export class DemoSiteService {
           mobileLaunchMode: 'same_tab',
           showPopoutButtonInWidget: true,
           layoutMode: 'centered_card',
-          pageTitle: '猎看科技官网 - 专属在线咨询',
-          headerTitle: '猎看科技正在为您服务',
+          pageTitle: '科技官网 - 专属在线咨询',
+          headerTitle: '科技正在为您服务',
           hotlinePhone: '400-800-8820',
           soundEnabledDefault: true,
           showNoticeBanner: true,
           noticeText:
-            '您好！欢迎访问猎看科技，我们为您提供多站点 AI 客服接入、营销留电闭环与企业私有化部署整体方案。详情请拨打 ==400-800-8820== 免费获取架构评估。',
+            '您好！欢迎访问科技，我们为您提供多站点 AI 客服接入、营销留电闭环与企业私有化部署整体方案。详情请拨打 ==400-800-8820== 免费获取架构评估。',
           showStatusTip: true,
           statusTipText: '当前由陈顾问（企业解决方案专家）实时在线服务 · 咨询内容严格保密',
           openingMessage:
-            '您好！欢迎光临猎看科技\n我们为您提供 ==多站点一行代码接入==、==AI营销留电闭环==、==企业私有化部署== 等整体解决方案。\n\n**请拨打 ==400-800-8820==，或直接在下方留下手机号，可 ==免费获取== 1 对 1 专属方案与选型报价。**',
+            '您好！欢迎光临科技\n我们为您提供 ==多站点一行代码接入==、==AI营销留电闭环==、==企业私有化部署== 等整体解决方案。\n\n**请拨打 ==400-800-8820==，或直接在下方留下手机号，可 ==免费获取== 1 对 1 专属方案与选型报价。**',
           showQuickPromptsBar: true,
           showInlinePhoneBar: true,
           inlinePhonePlaceholder: '输入电话号码',
           inlinePhoneButtonText: '电话联系',
           showSidebar: true,
           companyIntro:
-            '欢迎来到猎看科技！专注企业级多站点 AI 客服与高转化营销留电中台，支持公有云即开即用与私有化独立部署，详情欢迎随时咨询专属顾问。',
+            '欢迎来到科技！专注企业级多站点 AI 客服与高转化营销留电中台，支持公有云即开即用与私有化独立部署，详情欢迎随时咨询专属顾问。',
           showSidebarHotline: true,
           showSidebarFaqs: true,
         },
-        '猎看科技官网',
+        '科技官网',
         'hybrid',
         { quickActions: marketingConfig.quickActions as never },
       );
@@ -421,7 +421,7 @@ export class DemoSiteService {
           DEMO_SITE_ID,
           DEFAULT_TENANT_ID,
           DEMO_SITE_KEY,
-          '猎看科技官网',
+          '科技官网',
           ['demo.omnidesk.local', '127.0.0.1:8788'],
           'whsec_demo_zhiyun_hmac_2026',
           JSON.stringify(themeJson),
@@ -436,11 +436,11 @@ export class DemoSiteService {
       const kbDocs = [
         {
           id: DEMO_IDS.kbPricing,
-          title: '猎看科技产品版本与报价说明',
+          title: '科技产品版本与报价说明',
           type: 'file',
           url: 'demo://zhiyun/pricing-2026.md',
           chunks: [
-            '猎看科技智能客服系统提供三个版本：标准版（¥2,980/月，支持最多 2 个站点、50,000 次 AI 对话/月与标准混合检索）；专业版（¥6,800/月，支持最多 5 个站点、200,000 次 AI 对话/月、自动 FAQ 生成与质检分析）；企业版（按需定制，支持无限多品牌站点白标、HMAC 身份验签、AOP 业务流程护栏、MCP 连接器及私有化部署）。',
+            '科技智能客服系统提供三个版本：标准版（¥2,980/月，支持最多 2 个站点、50,000 次 AI 对话/月与标准混合检索）；专业版（¥6,800/月，支持最多 5 个站点、200,000 次 AI 对话/月、自动 FAQ 生成与质检分析）；企业版（按需定制，支持无限多品牌站点白标、HMAC 身份验签、AOP 业务流程护栏、MCP 连接器及私有化部署）。',
             '私有化部署支持 Docker Compose 与 Kubernetes 交付，数据 100% 留存于客户自有服务器，兼容对接内网 OpenAI 兼容网关（DeepSeek / Qwen / vLLM / Ollama），按节点授权与年度维保计费，可预约架构师 15 分钟内一对一评估。',
           ],
         },
@@ -794,7 +794,7 @@ export class DemoSiteService {
       const faqSeed = [
         {
           slug: 'demo-zhiyun-pricing-and-private-deploy',
-          question: '猎看科技客服系统各版本如何计费？支持私有化部署吗？',
+          question: '科技客服系统各版本如何计费？支持私有化部署吗？',
           summary:
             '提供标准版（¥2,980/月）、专业版（¥6,800/月）与企业版（按需定制）；企业版原生支持 Docker/Kubernetes 私有化部署及内网大模型网关对接。',
           answerMd: [
@@ -888,7 +888,7 @@ export class DemoSiteService {
             DEFAULT_TENANT_ID,
             faqId,
             f.convId,
-            '示例站点初始化：基于猎看科技官网核心知识与高频对话自动生成',
+            '示例站点初始化：基于科技官网核心知识与高频对话自动生成',
             f.question,
             f.answerMd,
           ],
@@ -933,7 +933,7 @@ export class DemoSiteService {
           DEMO_IDS.cand2,
           '企业私有化部署在完全断网机房如何导入离线镜像包与向量模型？',
           JSON.stringify(['内网无外网怎么部署', '离线环境如何更新镜像']),
-          '猎看科技企业版提供标准离线交付包（含 Docker 镜像 tar 包、数据库迁移脚本及本地 Embedding 模型权重）。实施团队可通过离线介质导入私有镜像仓库，并按季度获取增量离线补丁包。',
+          '科技企业版提供标准离线交付包（含 Docker 镜像 tar 包、数据库迁移脚本及本地 Embedding 模型权重）。实施团队可通过离线介质导入私有镜像仓库，并按季度获取增量离线补丁包。',
           JSON.stringify([DEMO_IDS.conv3]),
         ],
       );
@@ -964,14 +964,14 @@ export class DemoSiteService {
       action: 'sites.demo.init',
       resourceType: 'site',
       resourceId: DEMO_SITE_ID,
-      summary: '初始化标准示例站点「猎看科技官网」及全链路闭环示例数据',
+      summary: '初始化标准示例站点「科技官网」及全链路闭环示例数据',
       meta: summary,
     });
 
     return {
       siteId: DEMO_SITE_ID,
       siteKey: DEMO_SITE_KEY,
-      siteName: '猎看科技官网',
+      siteName: '科技官网',
       summary,
     };
   }

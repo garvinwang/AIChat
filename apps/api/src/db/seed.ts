@@ -69,7 +69,7 @@ export async function runSeed(existingPool?: Pool) {
        VALUES ($1, $2, $3, $4::jsonb)`,
       [
         DEFAULT_TENANT_ID,
-        '猎看Agent客服系统 · AIChat 旗舰工作空间',
+        '客服系统 · AIChat 旗舰工作空间',
         'enterprise',
         JSON.stringify({
           routerModel: 'gemini-2.5-flash / qwen-turbo (Router <300ms)',
@@ -85,24 +85,24 @@ export async function runSeed(existingPool?: Pool) {
       {
         id: SITE_IDS.corp,
         siteKey: 'sk_live_corp_9f2a',
-        name: '猎看企业官网',
+        name: '企业官网',
         domains: ['www.liekan.ai', 'liekan.ai', '*.liekan.ai', '127.0.0.1:8788'],
         hmacSecret: 'whsec_corp_7a91e4f02b8d3c',
         theme: {
           shortName: '官网',
           themeColor: '#0F62FE',
           position: 'right',
-          brandTitle: '猎看智能顾问',
-          welcome: '您好，我是猎看 AI 顾问。可以直接询问产品能力、版本报价或预约演示。',
+          brandTitle: '智能顾问',
+          welcome: '您好，我是AI 顾问。可以直接询问产品能力、版本报价或预约演示。',
           quickPrompts: ['企业版与专业版区别？', '支持私有化部署吗？', '预约产品演示'],
           spaTracking: true,
           hmacEnabled: false,
           kbScope: '公开产品与报价库',
           hostStyle: 'corp',
           routes: [
-            { path: '/', title: '首页 · 猎看 GEO 智能增长平台' },
-            { path: '/pricing', title: '版本与报价 · 猎看' },
-            { path: '/cases', title: '客户案例 · 猎看' },
+            { path: '/', title: '首页 · GEO 智能增长平台' },
+            { path: '/pricing', title: '版本与报价 · ' },
+            { path: '/cases', title: '客户案例 · ' },
           ],
         },
         proactive: [
@@ -447,8 +447,8 @@ export async function runSeed(existingPool?: Pool) {
           {
             sender: 'ai',
             content:
-              '猎看Agent客服系统（AIChat）原生支持单后台管理多品牌多站点：6 个品牌官网可分别配置独立白标外观、独立域名白名单与隔离知识库，同时汇总到统一坐席工作台。\n\n私有化部署按节点授权与年度维保计费，支持 Docker / Kubernetes 交付并对接贵司内部模型网关。方便留一下您的称呼与联系方式吗？我立即为您转接企业方案顾问。',
-            citations: [{ title: '《猎看产品版本与企业私有化报价白皮书》', score: 0.94 }],
+              '客服系统（AIChat）原生支持单后台管理多品牌多站点：6 个品牌官网可分别配置独立白标外观、独立域名白名单与隔离知识库，同时汇总到统一坐席工作台。\n\n私有化部署按节点授权与年度维保计费，支持 Docker / Kubernetes 交付并对接贵司内部模型网关。方便留一下您的称呼与联系方式吗？我立即为您转接企业方案顾问。',
+            citations: [{ title: '《产品版本与企业私有化报价白皮书》', score: 0.94 }],
             tools: [],
             conf: 0.89,
           },
@@ -670,13 +670,13 @@ export async function runSeed(existingPool?: Pool) {
       {
         id: KB_IDS.k1,
         type: 'file',
-        title: '猎看产品版本与企业私有化报价白皮书',
+        title: '产品版本与企业私有化报价白皮书',
         url: 'local://docs/enterprise-pricing-whitepaper.pdf',
         siteIds: [SITE_IDS.corp, SITE_IDS.saas],
         audience: 'public',
         status: 'synced',
         chunks: [
-          '猎看Agent客服系统（AIChat）企业版与专业版核心区别：专业版面向单品牌最多 3 个站点、支持标准 Hybrid RAG 与人工接管；企业版支持无限多品牌多站点白标管理、独立域名白名单、HMAC-SHA256 身份防伪造、AOP 业务流程与 MCP 外部工具连接器。',
+          '客服系统（AIChat）企业版与专业版核心区别：专业版面向单品牌最多 3 个站点、支持标准 Hybrid RAG 与人工接管；企业版支持无限多品牌多站点白标管理、独立域名白名单、HMAC-SHA256 身份防伪造、AOP 业务流程与 MCP 外部工具连接器。',
           '私有化部署方案支持 Docker Compose 与 Kubernetes 集群交付，支持对接客户内网大模型网关（OpenAI 兼容 / DeepSeek / Qwen / vLLM / Ollama），按节点授权与年度维保计费，数据 100% 留存企业自有基础设施。',
           '单租户支持绑定任意数量独立域名站点。各站点通过独立 siteKey 拉取品牌主色、气泡位置、主动触发规则与域名白名单，并在检索层按 site_id 执行强隔离过滤。',
         ],
@@ -777,7 +777,7 @@ export async function runSeed(existingPool?: Pool) {
       [DEFAULT_TENANT_ID, CONV_IDS.c2, CONV_IDS.c3, CONV_IDS.c1],
     );
 
-    return { seeded: true, message: 'Seeded AIChat (猎看Agent客服系统) default dataset successfully.' };
+    return { seeded: true, message: 'Seeded AIChat (客服系统) default dataset successfully.' };
   } finally {
     if (!existingPool) {
       await pool.end();

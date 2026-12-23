@@ -1,4 +1,4 @@
-/* 猎看Agent客服系统 (AIChat) · Production-Style Shadow DOM Embeddable Messenger SDK
+/* 客服系统 (AIChat) · Production-Style Shadow DOM Embeddable Messenger SDK
  * Usage: <script src="./omnidesk-embed.js" data-site-key="sk_live_corp_9f2a"></script>
  * Exposes window.OmniDesk = { open, close, toggle, setContext, setTheme, showNudge }
  * Uses Web Component Shadow DOM isolation + zero-flicker incremental streaming DOM
@@ -696,7 +696,7 @@
           {
             id: "a_welcome",
             role: "ai",
-            text: "您好，我是猎看智能顾问。可以直接询问产品能力、对比报价、排查接入代码，或查询订单与账单。",
+            text: "您好，我是智能顾问。可以直接询问产品能力、对比报价、排查接入代码，或查询订单与账单。",
             followups: ["企业版与专业版区别？", "查询订单 ORD-20261204 物流进度", "申请 12 月超额费减免"]
           }
         ]
@@ -708,7 +708,7 @@
       this.shadow.innerHTML = `
         <style>${SHADOW_CSS}</style>
         <div class="anchor">
-          <section class="window closed" id="odWin" aria-label="猎看智能客服对话窗">
+          <section class="window closed" id="odWin" aria-label="智能客服对话窗">
             <header class="head">
               <div class="agent-id">
                 <div class="avatar" id="odAvatar">
@@ -716,7 +716,7 @@
                   <span class="avatar-dot"></span>
                 </div>
                 <div class="agent-meta">
-                  <strong id="odTitle">猎看智能顾问</strong>
+                  <strong id="odTitle">智能顾问</strong>
                   <small id="odSub">AI 实时响应 · 通常 1 秒内回复</small>
                 </div>
               </div>
@@ -738,7 +738,7 @@
             <span id="odNudgeText" style="flex:1;"></span>
             <button type="button" class="nudge-x" id="btnDismissNudge" aria-label="关闭提示">×</button>
           </div>
-          <button type="button" class="fab" id="odFab" aria-label="打开猎看智能客服">
+          <button type="button" class="fab" id="odFab" aria-label="打开智能客服">
             <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
             <span class="fab-dot"></span>
           </button>
@@ -816,7 +816,7 @@
       } else {
         av.classList.remove("human");
         av.innerHTML = `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v3M12 18v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M3 12h3M18 12h3M4.9 19.1L7 17M17 7l2.1-2.1"/><circle cx="12" cy="12" r="3"/></svg><span class="avatar-dot"></span>`;
-        this.q("#odTitle").textContent = "猎看智能顾问";
+        this.q("#odTitle").textContent = "智能顾问";
         this.q("#odSub").textContent = "AI 实时响应 · 通常 1 秒内回复";
       }
     }
@@ -1072,7 +1072,7 @@
       const hint = ROUTE_HINTS[this.state.contextPath] || ROUTE_HINTS["/"];
 
       if (this.state.tab === "home") {
-        const greeting = this.state.user ? `您好，${this.state.user.name}` : "您好，欢迎访问猎看智能";
+        const greeting = this.state.user ? `您好，${this.state.user.name}` : "您好，欢迎访问智能";
         body.innerHTML = `
           <div class="scroll">
             <div class="home-greeting">
@@ -1325,7 +1325,7 @@
           { title: "Hybrid RAG 检索与重排", detail: "命中《多站点白标与报价白皮书》0.93", ms: "210ms" }
         ],
         summary: "已完成 2 步核查 · 0.3s",
-        text: "猎看Agent客服系统（AIChat）支持一套中台统一接入任意数量网站：专业版（¥1,990/月）含 5 个站点与标准 RAG；企业版（¥5,990/月）支持无限站点白标、AOP 业务流程与 MCP 连接器 [1]；私有化部署支持独立集群与内网模型接入。",
+        text: "客服系统（AIChat）支持一套中台统一接入任意数量网站：专业版（¥1,990/月）含 5 个站点与标准 RAG；企业版（¥5,990/月）支持无限站点白标、AOP 业务流程与 MCP 连接器 [1]；私有化部署支持独立集群与内网模型接入。",
         citations: [{ idx: 1, title: "《多站点白标与报价白皮书》", score: "0.93", excerpt: "各站点独立配置域名白名单、品牌皮肤与前置知识隔离，所有人工接管汇总至统一三栏工作台。" }],
         followups: ["查询订单 ORD-20261204 物流", "申请 12 月账单减免", "帮我转接人工顾问"]
       };

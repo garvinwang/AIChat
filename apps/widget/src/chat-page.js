@@ -1626,7 +1626,7 @@
     var powered = document.createElement('div');
     powered.className = 'od-powered-by';
     powered.textContent =
-      CFG.showPoweredBy !== false ? CFG.poweredByText || '猎看Agent客服提供智能咨询支持' : '';
+      CFG.showPoweredBy !== false ? CFG.poweredByText || '客服提供智能咨询支持' : '';
 
     var sendBtn = document.createElement('button');
     sendBtn.type = 'button';

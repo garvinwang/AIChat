@@ -199,7 +199,7 @@ export function Layout({ children, toolbarActions, fullHeight }: LayoutProps) {
   ];
 
   const activeGroup = navGroups.find((g) => g.matchPaths.includes(pathname));
-  const toolbarTitle = activeGroup?.title || '猎看Agent客服系统';
+  const toolbarTitle = activeGroup?.title || '客服系统';
   const showSubNav = Boolean(activeGroup && (activeGroup.tabs.length > 1 || activeGroup.extraLink));
 
   const handleLogout = async () => {
@@ -227,7 +227,7 @@ export function Layout({ children, toolbarActions, fullHeight }: LayoutProps) {
             <Bot size={18} />
           </div>
           <div className="brand-title">
-            <strong>猎看Agent客服系统</strong>
+            <strong>客服系统</strong>
             <small>AIChat</small>
           </div>
           <button

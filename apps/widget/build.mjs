@@ -13,12 +13,12 @@ const builtAt = new Date().toISOString();
 const jsBundles = [
   {
     name: 'omnidesk.js',
-    banner: `/* AIChat (猎看Agent客服系统) Production Shadow DOM Widget SDK v2.2.0 | Built ${builtAt} */\n`,
+    banner: `/* AIChat (客服系统) Production Shadow DOM Widget SDK v2.2.0 | Built ${builtAt} */\n`,
     required: true,
   },
   {
     name: 'chat-page.js',
-    banner: `/* AIChat (猎看Agent客服系统) Standalone High-Conversion Chat Page v1.0.0 | Built ${builtAt} */\n`,
+    banner: `/* AIChat (客服系统) Standalone High-Conversion Chat Page v1.0.0 | Built ${builtAt} */\n`,
     required: true,
   },
 ];

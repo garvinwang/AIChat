@@ -21,7 +21,7 @@ function baseContext(themeKey: string, releaseNo: string) {
       logoUrl: '',
       faviconUrl: '',
       homeUrl: 'https://www.example.com',
-      footerText: '© 2026 智云科技 · 由 猎看Agent客服系统（AIChat）自进化 FAQ 引擎驱动',
+      footerText: '© 2026 智云科技 · 由 客服系统（AIChat）自进化 FAQ 引擎驱动',
       headerLinks: [
         { label: '产品官网', url: 'https://www.example.com', external: true },
         { label: '更新日志', url: 'https://www.example.com/changelog', external: true },

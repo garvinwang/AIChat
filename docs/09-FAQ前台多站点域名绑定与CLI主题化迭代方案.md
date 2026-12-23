@@ -1,7 +1,7 @@
-# 猎看Agent客服系统（AIChat）迭代升级方案：FAQ 模块分级开关、多站点独立域名绑定与 CLI 主题化 UI 迭代（v2.0 终版）
+# 客服系统（AIChat）迭代升级方案：FAQ 模块分级开关、多站点独立域名绑定与 CLI 主题化 UI 迭代（v2.0 终版）
 
 > 文档版本：v2.0（深度代码级 Review 完善终版 · 待确认实施）  
-> 适用项目：猎看Agent客服系统 / AIChat（`AI客服系统`）  
+> 适用项目：客服系统 / AIChat（`AI客服系统`）  
 > 关联代码基线：[faq.service.ts](../apps/api/src/modules/faq.service.ts)、[faq-public.controller.ts](../apps/api/src/modules/faq-public.controller.ts)、[faq-docs.controller.ts](../apps/api/src/modules/faq-docs.controller.ts)、[faq-markdown.ts](../apps/api/src/lib/faq-markdown.ts)、[releases.controller.ts](../apps/api/src/modules/releases.controller.ts)、[demo-site.service.ts](../apps/api/src/modules/demo-site.service.ts)、[default.conf](../infra/nginx/default.conf.template)、[apps/cli/src/index.ts](../apps/cli/src/index.ts)
 
 ---

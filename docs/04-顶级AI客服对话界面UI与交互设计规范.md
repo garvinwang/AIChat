@@ -1,6 +1,6 @@
 # 顶级 AI 客服对话界面（C 端）UI 与交互设计规范
 
-本文档聚焦「用户 <-> AI 客服」对话前端（Embedded Messenger / Copilot Drawer），深度对标 **Intercom Fin**、**Stripe Support**、**Mintlify Assistant**、**Linear**、**Sierra AI**、**Crisp** 与 **Claude / ChatGPT** 的最新交互范式，沉淀猎看Agent客服系统（AIChat）的旗舰级对话体验设计标准。
+本文档聚焦「用户 <-> AI 客服」对话前端（Embedded Messenger / Copilot Drawer），深度对标 **Intercom Fin**、**Stripe Support**、**Mintlify Assistant**、**Linear**、**Sierra AI**、**Crisp** 与 **Claude / ChatGPT** 的最新交互范式，沉淀客服系统（AIChat）的旗舰级对话体验设计标准。
 
 ---
 
@@ -21,12 +21,12 @@
 
 ### 2.1 色彩与表面层次
 
-延续猎看 GEO 冷静克制的视觉基因，面向高停留对话场景强化层次感与可读性：
+延续GEO 冷静克制的视觉基因，面向高停留对话场景强化层次感与可读性：
 
 - **亮色主题（默认）**：
   - 悬浮壳体采用三层物理投影：`0 0 0 1px rgba(22, 24, 29, 0.06), 0 12px 32px -4px rgba(22, 24, 29, 0.12), 0 24px 60px -12px rgba(22, 24, 29, 0.14)`，确保在任意宿主网站背景下都具备清晰的边界感。
   - 对话区画布：`#F7F9FC`（带微弱品牌色相的极浅冷灰），与纯白 `#FFFFFF` Answer Card 形成柔和层次。
-  - 品牌强调色：通过 `--od-brand` 注入（默认猎看蓝 `#0F62FE`），配套自动计算柔底 `--od-brand-soft` 与焦点环，支持深空暗色、翡翠绿、暖橙等多站点白标皮肤。
+  - 品牌强调色：通过 `--od-brand` 注入（默认蓝 `#0F62FE`），配套自动计算柔底 `--od-brand-soft` 与焦点环，支持深空暗色、翡翠绿、暖橙等多站点白标皮肤。
 - **暗色主题（深色 SaaS 宿主适配）**：
   - 主画布 `#0E1117`，表面层级通过微弱白阶叠加区分（`rgba(255,255,255,0.04)` 卡片底、`rgba(255,255,255,0.08)` 细边框），正文采用 `#E6ECF5` 柔白避免纯白刺眼。
 

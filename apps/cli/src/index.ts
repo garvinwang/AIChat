@@ -417,7 +417,7 @@ function collectFilesStats(dir: string): { fileCount: number; totalBytes: number
 }
 
 function printHelp() {
-  console.log(`猎看Agent客服系统（AIChat）CLI v${CLI_VERSION} — 全量后台管理、AI 编排、页面与全栈系统代码在线热发布工具
+  console.log(`客服系统（AIChat）CLI v${CLI_VERSION} — 全量后台管理、AI 编排、页面与全栈系统代码在线热发布工具
 
 用法:
   omnidesk <命令> [子命令] [选项]

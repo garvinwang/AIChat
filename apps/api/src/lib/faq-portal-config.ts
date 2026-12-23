@@ -331,7 +331,7 @@ export function normalizeSiteFaqConfig(
     footerText:
       typeof raw.footerText === 'string' && raw.footerText.trim()
         ? raw.footerText.trim().slice(0, 240)
-        : `© ${new Date().getFullYear()} ${siteName} · 由 猎看Agent客服系统（AIChat）自进化 FAQ 引擎驱动`,
+        : `© ${new Date().getFullYear()} ${siteName} · 由 客服系统（AIChat）自进化 FAQ 引擎驱动`,
     headerLinks,
     seoDescription:
       typeof raw.seoDescription === 'string' && raw.seoDescription.trim()

@@ -453,7 +453,7 @@ export function SiteChatPageTab({ site, onToast, onRefreshSites }: SiteChatPageT
               <label>默认底部技术支持文案</label>
               <input
                 className="input"
-                placeholder="猎看Agent客服提供智能咨询支持"
+                placeholder="客服提供智能咨询支持"
                 value={platformFooter}
                 onChange={(e) => setPlatformFooter(e.target.value)}
               />
@@ -1289,7 +1289,7 @@ export function SiteChatPageTab({ site, onToast, onRefreshSites }: SiteChatPageT
                       }}
                     >
                       <span style={{ fontSize: 9.5, color: '#94A3B8' }}>
-                        {form.showPoweredBy ? form.poweredByText || '猎看Agent客服提供支持' : ''}
+                        {form.showPoweredBy ? form.poweredByText || '客服提供支持' : ''}
                       </span>
                       <span
                         style={{

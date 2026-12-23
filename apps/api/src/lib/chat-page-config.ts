@@ -192,7 +192,7 @@ export function normalizePlatformChatSettings(modelPolicyJson: unknown): Platfor
   const defaultFooterText =
     typeof chat.defaultFooterText === 'string' && chat.defaultFooterText.trim()
       ? chat.defaultFooterText.trim().slice(0, 120)
-      : '猎看Agent客服提供智能咨询支持';
+      : '客服提供智能咨询支持';
 
   return {
     publicBaseUrl,

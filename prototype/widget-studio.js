@@ -1,4 +1,4 @@
-/* 猎看Agent客服系统 (AIChat) · Flagship Customer-Facing Messenger Interactive Engine
+/* 客服系统 (AIChat) · Flagship Customer-Facing Messenger Interactive Engine
  * Zero-flicker incremental DOM architecture (no full innerHTML thrashing during stream or interaction)
  */
 
@@ -157,7 +157,7 @@
     } else {
       av.classList.remove("human");
       av.innerHTML = `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v3M12 18v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M3 12h3M18 12h3M4.9 19.1L7 17M17 7l2.1-2.1"/><circle cx="12" cy="12" r="3"/></svg><span class="od-avatar-dot"></span>`;
-      title.textContent = "猎看智能顾问";
+      title.textContent = "智能顾问";
       sub.textContent = "AI 实时响应 · 通常 1 秒内回复";
     }
   }
@@ -1014,7 +1014,7 @@ const hmac = crypto
         { title: "Hybrid RAG 混合检索", detail: "命中 1 篇高相关文档 · Rerank 0.92", ms: "240ms" }
       ],
       summaryLabel: "已完成 2 步核查 · 0.3s",
-      fullText: `已结合您当前所在页面（${state.contextPath}）检索知识库 [1]：猎看Agent客服系统（AIChat）支持单后台管理多站点白标、实时工具调用与无损转人工。您可以点击下方快捷入口体验物流卡片、账单确认卡或直接转人工顾问。`,
+      fullText: `已结合您当前所在页面（${state.contextPath}）检索知识库 [1]：客服系统（AIChat）支持单后台管理多站点白标、实时工具调用与无损转人工。您可以点击下方快捷入口体验物流卡片、账单确认卡或直接转人工顾问。`,
       citations: [
         {
           idx: 1,
@@ -1435,7 +1435,7 @@ const hmac = crypto
       {
         id: `a_init_${Date.now()}`,
         role: "ai",
-        text: "您好，我是猎看智能顾问。可以直接向我咨询产品能力、查订单物流、核对账单，或点击下方快捷问题体验。",
+        text: "您好，我是智能顾问。可以直接向我咨询产品能力、查订单物流、核对账单，或点击下方快捷问题体验。",
         followups: ["查询订单 ORD-20261204 物流进度", "申请 12 月账单超额减免", "Next.js 如何同步 SPA 路由？"]
       }
     ];

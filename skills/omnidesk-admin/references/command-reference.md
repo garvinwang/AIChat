@@ -1,4 +1,4 @@
-# 猎看Agent客服系统（AIChat）CLI 命令全集参考 (v1.4.0)
+# 客服系统（AIChat）CLI 命令全集参考 (v1.4.0)
 
 全局选项（适用于所有子命令）：
 - `--json`：以严格 JSON 格式输出（AI Agent 自动化推荐）

@@ -1,5 +1,5 @@
 [Unit]
-Description=猎看Agent客服系统 (AIChat) Backend API & Realtime Gateway
+Description=客服系统 (AIChat) Backend API & Realtime Gateway
 After=network.target docker.service
 Wants=omnidesk-ai-engine.service
 

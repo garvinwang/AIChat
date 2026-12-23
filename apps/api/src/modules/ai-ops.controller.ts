@@ -87,7 +87,7 @@ export class AiOpsController {
     const policy = (row?.model_policy_json || {}) as Record<string, unknown>;
     return {
       tenantId: row?.id || DEFAULT_TENANT_ID,
-      tenantName: row?.name || '猎看Agent客服系统 (AIChat)',
+      tenantName: row?.name || '客服系统 (AIChat)',
       plan: row?.plan || 'enterprise',
       policy: {
         routerModel: String(policy.routerModel || 'gemini-2.5-flash / qwen-turbo (Router <300ms)'),

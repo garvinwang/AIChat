@@ -1,7 +1,7 @@
-# 猎看Agent客服系统（AIChat）最终迭代方案：CLI 技能化运维与 AI 能力中心升级
+# 客服系统（AIChat）最终迭代方案：CLI 技能化运维与 AI 能力中心升级
 
 > 文档版本：v2.0（Review 完善终版）  
-> 适用项目：猎看Agent客服系统 / AIChat（`AI客服系统`）  
+> 适用项目：客服系统 / AIChat（`AI客服系统`）  
 > 基线版本：`v0.2.0`（NestJS 11 + FastAPI + React 19 + PostgreSQL 16 `pgvector` + Redis 7 + MinIO + Nginx）
 
 ---
@@ -26,7 +26,7 @@
 
 ## 1. 迭代目标与现状诊断
 
-本次迭代聚焦两大平台级能力升级，使猎看Agent客服系统（AIChat）成为**可由管理员与 AI Agent 通过 CLI 技能全量运维与迭代页面、且具备生产级多模型 AI 闭环能力**的企业级客服中台：
+本次迭代聚焦两大平台级能力升级，使客服系统（AIChat）成为**可由管理员与 AI Agent 通过 CLI 技能全量运维与迭代页面、且具备生产级多模型 AI 闭环能力**的企业级客服中台：
 
 1. **能力一：CLI 技能化运维与页面线上迭代（CLI-as-a-Skill）**
    - 将全量后台管理与前端发版能力封装为独立 CLI（`omnidesk`）与标准 Agent Skill（`omnidesk-admin`）；

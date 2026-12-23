@@ -91,7 +91,7 @@ export async function ensureDefaultAdminAndRoutes(pool: Pool, crypto: CryptoServ
      ON CONFLICT (id) DO NOTHING`,
     [
       DEFAULT_TENANT_ID,
-      process.env.TENANT_NAME || '猎看Agent客服系统 · 生产工作空间',
+      process.env.TENANT_NAME || '客服系统 · 生产工作空间',
       JSON.stringify({
         routerModel: 'fast-router',
         reasonerModel: 'reasoner',

@@ -1,7 +1,7 @@
 [project]
 name = "omnidesk-ai-engine"
 version = "0.4.0"
-description = "AIChat (猎看Agent客服系统) Unified Agent, Hybrid RAG, Auto QA, and FAQ Engine"
+description = "AIChat (客服系统) Unified Agent, Hybrid RAG, Auto QA, and FAQ Engine"
 requires-python = ">=3.10"
 dependencies = [
     "fastapi>=0.115.0",

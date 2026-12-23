@@ -348,15 +348,15 @@ export class FaqPortalRenderService {
       return {
         id: null,
         siteKey: null,
-        name: '猎看Agent客服系统',
+        name: '客服系统',
         shortName: 'AIChat',
-        portalTitle: '猎看Agent客服系统 · 帮助中心',
-        portalSubtitle: '多站点官方常见问题与权威操作指南，由 猎看Agent客服系统（AIChat）持续维护更新',
+        portalTitle: '客服系统 · 帮助中心',
+        portalSubtitle: '多站点官方常见问题与权威操作指南，由 客服系统（AIChat）持续维护更新',
         themeColor: '#0F62FE',
         logoUrl: '',
         faviconUrl: '',
         homeUrl: '',
-        footerText: `© ${new Date().getFullYear()} 猎看Agent客服系统 (AIChat) · 自进化 FAQ 帮助中心`,
+        footerText: `© ${new Date().getFullYear()} 客服系统 (AIChat) · 自进化 FAQ 帮助中心`,
         headerLinks: [],
         embedWidget: false,
         isGlobalHub: true,
@@ -1249,7 +1249,7 @@ export class FaqPortalRenderService {
         : site
           ? `/faq/site/${encodeURIComponent(site.siteKey)}`
           : '/faq';
-    const title = site ? site.faqConfig.portalTitle : '猎看Agent客服系统 · 帮助中心';
+    const title = site ? site.faqConfig.portalTitle : '客服系统 · 帮助中心';
     const lines = [
       `# ${title}`,
       '',

@@ -76,7 +76,7 @@ export function buildDefaultMarketingConfig(
   chatMode: ChatMode = 'hybrid',
 ): MarketingConfig {
   return {
-    personaName: `${siteName.replace(/^示例站点\s*[·•\-]\s*/, '').slice(0, 6) || '猎看'}顾问`,
+    personaName: `${siteName.replace(/^示例站点\s*[·•\-]\s*/, '').slice(0, 6) || ''}顾问`,
     personaTitle: '专属方案顾问',
     personaAvatar: 'consultant',
     personaTone: '专业亲切、自然像真人沟通，简洁明了不啰嗦',
