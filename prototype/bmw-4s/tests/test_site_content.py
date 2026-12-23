@@ -40,6 +40,16 @@ class SiteContentTests(unittest.TestCase):
         self.assertIn("window.OmniDesk", js)
         self.assertIn("open()", js)
 
+    def test_models_page_categories_and_ix1_route(self):
+        html = read("models.html")
+        for t in ["国产", "纯电", "进口", "M 高性能", "3系", "5系", "X5", "iX1", "i3", "i5", "M2", "M3"]:
+            self.assertIn(t, html)
+        self.assertIn('data-model-id="ix1"', html)
+        self.assertTrue('#/models/ix1' in html or '#/models/<id>' in read("assets/site.js"))
+        self.assertIn('data-model-filter="domestic-ev"', html)
+        self.assertNotIn("8788", html)
+        self.assertNotIn("127.0.0.1", html)
+
 
 if __name__ == "__main__":
     unittest.main()

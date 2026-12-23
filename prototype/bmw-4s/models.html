@@ -1,0 +1,600 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>车型大全 · 上海宝悦 BMW 4S 中心</title>
+  <meta name="description" content="上海宝悦 BMW 全系车型：国产燃油、国产纯电、进口燃油、进口纯电与 M 高性能车系及指导价。" />
+  <link rel="stylesheet" href="./assets/site.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="./index.html" aria-label="上海宝悦 BMW 4S 中心首页">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span class="brand-text"><strong>上海宝悦</strong><small>BMW 4S 中心</small></span>
+      </a>
+      <button class="nav-toggle" type="button" data-nav-toggle aria-label="打开导航" aria-expanded="false">☰</button>
+      <nav class="site-nav" aria-label="主导航">
+        <a href="./index.html">首页</a>
+        <a href="./models.html">车型大全</a>
+        <a href="./finance.html">价格与金融</a>
+        <a href="./service.html">售后保养</a>
+        <a href="./store.html">门店与试驾</a>
+        <a href="./faq.html">FAQ</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="section" style="padding-bottom: 12px;">
+      <div class="section-head">
+        <span class="eyebrow">Models</span>
+        <h2>BMW 全系车型</h2>
+        <p>覆盖华晨宝马国产全系与进口全系，燃油、纯电 i 系列与 M 高性能。以下指导价与参数为模拟示例，实际以门店与宝马官方为准。</p>
+      </div>
+      <div class="note">点击「查看详情」可展开配置亮点；想了解落地价、现车或预约试驾，点「问小悦」直接咨询在线顾问。</div>
+    </section>
+
+    <div class="filter-bar" role="group" aria-label="车型分类筛选">
+      <button type="button" class="chip is-active" data-model-filter="all">全部车型</button>
+      <button type="button" class="chip" data-model-filter="domestic-fuel">国产 · 燃油</button>
+      <button type="button" class="chip" data-model-filter="domestic-ev">国产 · 纯电</button>
+      <button type="button" class="chip" data-model-filter="import-fuel">进口 · 燃油</button>
+      <button type="button" class="chip" data-model-filter="import-ev">进口 · 纯电</button>
+      <button type="button" class="chip" data-model-filter="m">M 高性能</button>
+    </div>
+
+    <div class="model-grid" id="modelGrid">
+      <!-- 国产 · 燃油 -->
+      <article class="model-card" data-model-card data-model-category="domestic-fuel" data-model-id="2-gc">
+        <span class="model-class">国产 · 燃油 · 四门轿跑</span>
+        <h3>全新 BMW 2系四门轿跑</h3>
+        <p class="model-pos">年轻首购、追求个性的都市白领</p>
+        <p class="model-spec">2.0T（218/220 马力） · 轴距 2670mm · 0-100 约 7.5s · WLTC 6.5L</p>
+        <div class="model-price">27.99–34.99 万</div>
+        <details data-model-detail>
+          <summary>配置亮点与适合人群</summary>
+          <div class="detail-body">
+            <ul><li>无框车门四门轿跑造型，运动感强</li><li>轴距 2670mm，城市通勤灵活</li><li>2.0T 动力兼顾性能与油耗</li></ul>
+            <p>适合：年轻首购、追求个性的都市白领。</p>
+          </div>
+        </details>
+        <div class="model-actions">
+          <a class="btn btn-sm" href="#/models/2-gc">查看详情</a>
+          <button type="button" class="btn btn-sm btn-primary" data-open-chat>问小悦</button>
+        </div>
+      </article>
+
+      <article class="model-card" data-model-card data-model-category="domestic-fuel" data-model-id="3-series">
+        <span class="model-class">国产 · 燃油 · 三厢轿车</span>
+        <h3>全新 BMW 3系</h3>
+        <p class="model-pos">家庭品质轿车，运动与舒适兼顾</p>
+        <p class="model-spec">2.0T B48（184/258 马力） · 长轴轴距 2961mm · 0-100 约 6.3s · WLTC 6.9L</p>
+        <div class="model-price">30.99–41.99 万</div>
+        <details data-model-detail>
+          <summary>配置亮点与适合人群</summary>
+          <div class="detail-body">
+            <ul><li>BMW 曲面双联屏 + iDrive 系统</li><li>L2 级驾驶辅助，高配哈曼卡顿音响</li><li>长轴距后排空间满足家庭日常</li></ul>
+            <p>适合：家庭品质轿车、运动与舒适兼顾的用户。</p>
+          </div>
+        </details>
+        <div class="model-actions">
+          <a class="btn btn-sm" href="#/models/3-series">查看详情</a>
+          <button type="button" class="btn btn-sm btn-primary" data-open-chat>问小悦</button>
+        </div>
+      </article>
+
+      <article class="model-card" data-model-card data-model-category="domestic-fuel" data-model-id="5-series">
+        <span class="model-class">国产 · 燃油 · 三厢行政</span>
+        <h3>全新 BMW 5系</h3>
+        <p class="model-pos">商务接待与长途舒适</p>
+        <p class="model-spec">2.0T B48（190/258 马力） · 长轴轴距 3105mm · 0-100 约 6.4s · WLTC 6.8L</p>
+        <div class="model-price">43.99–52.99 万</div>
+        <details data-model-detail>
+          <summary>配置亮点与适合人群</summary>
+          <div class="detail-body">
+            <ul><li>长轴距 3105mm，后排宜商宜家</li><li>最新 iDrive 智能座舱与 L2 辅助驾驶</li><li>舒适取向底盘与优秀 NVH</li></ul>
+            <p>适合：商务接待、大家庭、长途舒适驾乘。</p>
+          </div>
+        </details>
+        <div class="model-actions">
+          <a class="btn btn-sm" href="#/models/5-series">查看详情</a>
+          <button type="button" class="btn btn-sm btn-primary" data-open-chat>问小悦</button>
+        </div>
+      </article>
+
+      <article class="model-card" data-model-card data-model-category="domestic-fuel" data-model-id="x1">
+        <span class="model-class">国产 · 燃油 · 紧凑型 SUV</span>
+        <h3>BMW X1</h3>
+        <p class="model-pos">家庭入门 SUV，空间实用</p>
+        <p class="model-spec">1.5T / 2.0T · 轴距 2802mm · 0-100 约 7.5–8.5s · WLTC 6.2–6.9L</p>
+        <div class="model-price">27.79–37.99 万</div>
+        <details data-model-detail>
+          <summary>配置亮点与适合人群</summary>
+          <div class="detail-body">
+            <ul><li>同级领先的后排与后备厢空间</li><li>多种动力选择，城市与远途兼顾</li><li>典型宝马 SUV 操控质感</li></ul>
+            <p>适合：家庭入门 SUV、注重空间实用性。</p>
+          </div>
+        </details>
+        <div class="model-actions">
+          <a class="btn btn-sm" href="#/models/x1">查看详情</a>
+          <button type="button" class="btn btn-sm btn-primary" data-open-chat>问小悦</button>
+        </div>
+      </article>
+
+      <article class="model-card" data-model-card data-model-category="domestic-fuel" data-model-id="x3">
+        <span class="model-class">国产 · 燃油 · 中型 SUV</span>
+        <h3>全新 BMW X3</h3>
+        <p class="model-pos">家用主力 SUV，驾驶质感佳</p>
+        <p class="model-spec">2.0T B48（204/258 马力） · 轴距 2875mm · 0-100 约 6.9s · WLTC 7.2L</p>
+        <div class="model-price">39.96–52.99 万</div>
+        <details data-model-detail>
+          <summary>配置亮点与适合人群</summary>
+          <div class="detail-body">
+            <ul><li>空气动力学优化外观与最新 iDrive</li><li>xDrive 四驱、多种驾驶模式</li><li>均衡的空间、舒适与操控</li></ul>
+            <p>适合：家用主力 SUV、看重驾驶质感的家庭。</p>
+          </div>
+        </details>
+        <div class="model-actions">
+          <a class="btn btn-sm" href="#/models/x3">查看详情</a>
+          <button type="button" class="btn btn-sm btn-primary" data-open-chat>问小悦</button>
+        </div>
+      </article>
+
+      <article class="model-card" data-model-card data-model-category="domestic-fuel" data-model-id="x5">
+        <span class="model-class">国产 · 燃油 · 中大型 SUV</span>
+        <h3>全新 BMW X5（国产）</h3>
+        <p class="model-pos">豪华中大型 SUV，兼顾家用与商务</p>
+        <p class="model-spec">2.0T / 3.0T + 48V 轻混 · 轴距 3105mm · 0-100 约 5.8–6.9s · WLTC 8.2–9.3L</p>
+        <div class="model-price">61.50–88.99 万</div>
+        <details data-model-detail>
+          <summary>配置亮点与适合人群</summary>
+          <div class="detail-body">
+            <ul><li>加长轴距 + 3.0T 六缸 + 48V 轻混</li><li>水晶质感内饰、豪华座舱配置</li><li>高配五区空调，后排舒适</li></ul>
+            <p>适合：豪华中大型 SUV 用户，兼顾家用与商务。</p>
+          </div>
+        </details>
+        <div class="model-actions">
+          <a class="btn btn-sm" href="#/models/x5">查看详情</a>
+          <button type="button" class="btn btn-sm btn-primary" data-open-chat>问小悦</button>
+        </div>
+      </article>
+
+      <!-- 国产 · 纯电 -->
+      <article class="model-card" data-model-card data-model-category="domestic-ev" data-model-id="i3">
+        <span class="model-class">国产 · 纯电 · 三厢轿车</span>
+        <h3>BMW i3（长轴）</h3>
+        <p class="model-pos">城市通勤纯电轿车，长续航可选</p>
+        <p class="model-spec">eDrive35L / eDrive40L · 轴距 2961mm · CLTC 约 526 / 592km · 0-100 6.2s / 5.6s</p>
+        <div class="model-price">34.99–42.99 万</div>
+        <details data-model-detail>
+          <summary>配置亮点与适合人群</summary>
+          <div class="detail-body">
+            <ul><li>eDrive40L CLTC 续航约 592km</li><li>纯电专属权益：购置税减半、赠充电盒</li><li>长轴距空间与舒适性兼顾</li></ul>
+            <p>适合：城市通勤为主、需要长续航的纯电用户。</p>
+          </div>
+        </details>
+        <div class="model-actions">
+          <a class="btn btn-sm" href="#/models/i3">查看详情</a>
+          <button type="button" class="btn btn-sm btn-primary" data-open-chat>问小悦</button>
+        </div>
+      </article>
+
+      <article class="model-card" data-model-card data-model-category="domestic-ev" data-model-id="ix1">
+        <span class="model-class">国产 · 纯电 · 紧凑型 SUV</span>
+        <h3>BMW iX1</h3>
+        <p class="model-pos">家庭入门纯电 SUV，可选四驱</p>
+        <p class="model-spec">eDrive25L / xDrive30L · 轴距 2802mm · CLTC 约 425 / 417km · 0-100 8.4s / 5.7s</p>
+        <div class="model-price">27.99–32.99 万</div>
+        <details data-model-detail>
+          <summary>配置亮点与适合人群</summary>
+          <div class="detail-body">
+            <ul><li>eDrive25L 城市通勤够用</li><li>xDrive30L 双电机四驱，5.7s 破百</li><li>纯电 i 系列赠免费充电盒（含 30 米内基础安装）</li></ul>
+            <p>适合：家庭入门纯电 SUV、需要四驱的用户。</p>
+          </div>
+        </details>
+        <div class="model-actions">
+          <a class="btn btn-sm" href="#/models/ix1">查看详情</a>
+          <button type="button" class="btn btn-sm btn-primary" data-open-chat>问小悦</button>
+        </div>
+      </article>
+
+      <article class="model-card" data-model-card data-model-category="domestic-ev" data-model-id="i5">
+        <span class="model-class">国产 · 纯电 · 三厢行政</span>
+        <h3>BMW i5（长轴）</h3>
+        <p class="model-pos">行政级纯电轿车，后排舒适</p>
+        <p class="model-spec">eDrive35L · 轴距 3105mm · CLTC 约 600+ km · 0-100 约 6.0s</p>
+        <div class="model-price">44.99–62.99 万</div>
+        <details data-model-detail>
+          <summary>配置亮点与适合人群</summary>
+          <div class="detail-body">
+            <ul><li>行政级纯电轿车，静谧性优秀</li><li>长轴距后排空间与舒适配置</li><li>纯电权益：购置税减半、赠充电盒</li></ul>
+            <p>适合：行政级纯电轿车、后排乘坐需求高的用户。</p>
+          </div>
+        </details>
+        <div class="model-actions">
+          <a class="btn btn-sm" href="#/models/i5">查看详情</a>
+          <button type="button" class="btn btn-sm btn-primary" data-open-chat>问小悦</button>
+        </div>
+      </article>
+
+      <article class="model-card" data-model-card data-model-category="domestic-ev" data-model-id="ix3">
+        <span class="model-class">国产 · 纯电 · 中型 SUV</span>
+        <h3>全新 BMW iX3</h3>
+        <p class="model-pos">新一代纯电平台中型 SUV</p>
+        <p class="model-spec">新一代纯电平台 · 详细参数敬请期待</p>
+        <div class="model-price">敬请期待</div>
+        <details data-model-detail>
+          <summary>配置亮点与适合人群</summary>
+          <div class="detail-body">
+            <p>全新一代 iX3 搭载新一代纯电平台，具体配置与价格请咨询在线顾问获取最新消息。</p>
+            <p>适合：关注新一代纯电平台的用户。</p>
+          </div>
+        </details>
+        <div class="model-actions">
+          <a class="btn btn-sm" href="#/models/ix3">查看详情</a>
+          <button type="button" class="btn btn-sm btn-primary" data-open-chat>问小悦</button>
+        </div>
+      </article>
+
+      <!-- 进口 · 燃油 -->
+      <article class="model-card" data-model-card data-model-category="import-fuel" data-model-id="2-coupe">
+        <span class="model-class">进口 · 燃油 · 双门轿跑 / 敞篷</span>
+        <h3>BMW 2系双门 / 敞篷</h3>
+        <p class="model-pos">追求驾驶乐趣的年轻用户</p>
+        <p class="model-spec">2.0T / 3.0T · 轴距 2741mm · 0-100 约 5.5–7.0s</p>
+        <div class="model-price">29.58–45.98 万</div>
+        <details data-model-detail>
+          <summary>配置亮点与适合人群</summary>
+          <div class="detail-body">
+            <ul><li>经典后驱双门轿跑 / 敞篷造型</li><li>2.0T / 3.0T 动力，驾驶乐趣突出</li></ul>
+            <p>适合：追求驾驶乐趣的年轻用户。</p>
+          </div>
+        </details>
+        <div class="model-actions">
+          <a class="btn btn-sm" href="#/models/2-coupe">查看详情</a>
+          <button type="button" class="btn btn-sm btn-primary" data-open-chat>问小悦</button>
+        </div>
+      </article>
+
+      <article class="model-card" data-model-card data-model-category="import-fuel" data-model-id="4-series">
+        <span class="model-class">进口 · 燃油 · 双门 / 四门 / 敞篷</span>
+        <h3>全新 BMW 4系</h3>
+        <p class="model-pos">个性轿跑，家用与拉风兼顾</p>
+        <p class="model-spec">2.0T / 3.0T · 轴距 2856mm · 0-100 约 4.5–7.0s</p>
+        <div class="model-price">40.99–63.99 万</div>
+        <details data-model-detail>
+          <summary>配置亮点与适合人群</summary>
+          <div class="detail-body">
+            <ul><li>大尺寸双肾格栅，辨识度高</li><li>双门 / 四门 / 敞篷多种车身</li></ul>
+            <p>适合：追求个性轿跑、同时兼顾家用的用户。</p>
+          </div>
+        </details>
+        <div class="model-actions">
+          <a class="btn btn-sm" href="#/models/4-series">查看详情</a>
+          <button type="button" class="btn btn-sm btn-primary" data-open-chat>问小悦</button>
+        </div>
+      </article>
+
+      <article class="model-card" data-model-card data-model-category="import-fuel" data-model-id="x4">
+        <span class="model-class">进口 · 燃油 · 轿跑 SUV</span>
+        <h3>BMW X4</h3>
+        <p class="model-pos">运动风格 SUV 爱好者</p>
+        <p class="model-spec">2.0T / 3.0T · 轴距 2864mm · 0-100 约 5.5–7.0s</p>
+        <div class="model-price">51.99–72.99 万</div>
+        <details data-model-detail>
+          <summary>配置亮点与适合人群</summary>
+          <div class="detail-body">
+            <ul><li>轿跑 SUV 溜背造型</li><li>宝马 xDrive 四驱与运动底盘</li></ul>
+            <p>适合：喜欢运动风格 SUV 的用户。</p>
+          </div>
+        </details>
+        <div class="model-actions">
+          <a class="btn btn-sm" href="#/models/x4">查看详情</a>
+          <button type="button" class="btn btn-sm btn-primary" data-open-chat>问小悦</button>
+        </div>
+      </article>
+
+      <article class="model-card" data-model-card data-model-category="import-fuel" data-model-id="x6">
+        <span class="model-class">进口 · 燃油 · 中大型轿跑 SUV</span>
+        <h3>BMW X6</h3>
+        <p class="model-pos">豪华轿跑 SUV</p>
+        <p class="model-spec">3.0T · 轴距 2975mm · 0-100 约 5.4s</p>
+        <div class="model-price">83.99–108.99 万</div>
+        <details data-model-detail>
+          <summary>配置亮点与适合人群</summary>
+          <div class="detail-body">
+            <ul><li>大型轿跑 SUV 气场</li><li>3.0T 动力与豪华配置</li></ul>
+            <p>适合：豪华轿跑 SUV 用户。</p>
+          </div>
+        </details>
+        <div class="model-actions">
+          <a class="btn btn-sm" href="#/models/x6">查看详情</a>
+          <button type="button" class="btn btn-sm btn-primary" data-open-chat>问小悦</button>
+        </div>
+      </article>
+
+      <article class="model-card" data-model-card data-model-category="import-fuel" data-model-id="x7">
+        <span class="model-class">进口 · 燃油 · 全尺寸 7 座 SUV</span>
+        <h3>BMW X7</h3>
+        <p class="model-pos">大家庭、高端商务出行</p>
+        <p class="model-spec">3.0T / 4.4T · 轴距 3105mm · 0-100 约 4.9–5.9s</p>
+        <div class="model-price">103.99–169.99 万</div>
+        <details data-model-detail>
+          <summary>配置亮点与适合人群</summary>
+          <div class="detail-body">
+            <ul><li>全尺寸豪华七座布局</li><li>3.0T / 4.4T 强劲动力</li></ul>
+            <p>适合：大家庭与高端商务出行。</p>
+          </div>
+        </details>
+        <div class="model-actions">
+          <a class="btn btn-sm" href="#/models/x7">查看详情</a>
+          <button type="button" class="btn btn-sm btn-primary" data-open-chat>问小悦</button>
+        </div>
+      </article>
+
+      <article class="model-card" data-model-card data-model-category="import-fuel" data-model-id="z4">
+        <span class="model-class">进口 · 燃油 · 双座敞篷跑车</span>
+        <h3>BMW Z4</h3>
+        <p class="model-pos">敞篷跑车乐趣</p>
+        <p class="model-spec">2.0T / 3.0T · 轴距 2470mm · 0-100 约 4.5–6.5s</p>
+        <div class="model-price">50.59–63.99 万</div>
+        <details data-model-detail>
+          <summary>配置亮点与适合人群</summary>
+          <div class="detail-body">
+            <ul><li>经典双座敞篷跑车</li><li>50:50 前后配重，操控敏捷</li></ul>
+            <p>适合：追求敞篷跑车驾驶乐趣的用户。</p>
+          </div>
+        </details>
+        <div class="model-actions">
+          <a class="btn btn-sm" href="#/models/z4">查看详情</a>
+          <button type="button" class="btn btn-sm btn-primary" data-open-chat>问小悦</button>
+        </div>
+      </article>
+
+      <article class="model-card" data-model-card data-model-category="import-fuel" data-model-id="6-gt">
+        <span class="model-class">进口 · 燃油 · 五门掀背</span>
+        <h3>BMW 6系GT</h3>
+        <p class="model-pos">空间与舒适兼顾的 GT 用户</p>
+        <p class="model-spec">2.0T / 3.0T · 轴距 3070mm · 0-100 约 5.5–6.5s</p>
+        <div class="model-price">62.98–73.98 万</div>
+        <details data-model-detail>
+          <summary>配置亮点与适合人群</summary>
+          <div class="detail-body">
+            <ul><li>长途旅行取向的 GT 车身</li><li>大空间与舒适后排</li></ul>
+            <p>适合：看重空间与长途舒适性的 GT 用户。</p>
+          </div>
+        </details>
+        <div class="model-actions">
+          <a class="btn btn-sm" href="#/models/6-gt">查看详情</a>
+          <button type="button" class="btn btn-sm btn-primary" data-open-chat>问小悦</button>
+        </div>
+      </article>
+
+      <!-- 进口 · 纯电 -->
+      <article class="model-card" data-model-card data-model-category="import-ev" data-model-id="i4">
+        <span class="model-class">进口 · 纯电 · 四门轿跑</span>
+        <h3>BMW i4</h3>
+        <p class="model-pos">轿跑造型的纯电用户</p>
+        <p class="model-spec">eDrive35 / eDrive40 / M50 · CLTC 约 511–590km · 0-100 3.9–7.0s</p>
+        <div class="model-price">42.99–56.99 万</div>
+        <details data-model-detail>
+          <summary>配置亮点与适合人群</summary>
+          <div class="detail-body">
+            <ul><li>四门轿跑纯电，M50 零百 3.9s</li><li>CLTC 续航最高约 590km</li></ul>
+            <p>适合：喜欢轿跑造型的纯电用户。</p>
+          </div>
+        </details>
+        <div class="model-actions">
+          <a class="btn btn-sm" href="#/models/i4">查看详情</a>
+          <button type="button" class="btn btn-sm btn-primary" data-open-chat>问小悦</button>
+        </div>
+      </article>
+
+      <article class="model-card" data-model-card data-model-category="import-ev" data-model-id="i5-m60">
+        <span class="model-class">进口 · 纯电 · 行政级性能</span>
+        <h3>BMW i5 M60</h3>
+        <p class="model-pos">追求性能的行政纯电</p>
+        <p class="model-spec">双电机 · CLTC 约 570km · 0-100 约 3.6s</p>
+        <div class="model-price">约 88 万</div>
+        <details data-model-detail>
+          <summary>配置亮点与适合人群</summary>
+          <div class="detail-body">
+            <ul><li>双电机四驱，3.6s 破百</li><li>行政级空间与 M 性能调校</li></ul>
+            <p>适合：追求性能的行政级纯电用户。</p>
+          </div>
+        </details>
+        <div class="model-actions">
+          <a class="btn btn-sm" href="#/models/i5-m60">查看详情</a>
+          <button type="button" class="btn btn-sm btn-primary" data-open-chat>问小悦</button>
+        </div>
+      </article>
+
+      <article class="model-card" data-model-card data-model-category="import-ev" data-model-id="i7">
+        <span class="model-class">进口 · 纯电 · 旗舰轿车</span>
+        <h3>BMW i7</h3>
+        <p class="model-pos">顶级豪华纯电旗舰</p>
+        <p class="model-spec">双电机 · CLTC 约 650km · 0-100 约 4.5s</p>
+        <div class="model-price">92.99–169.99 万</div>
+        <details data-model-detail>
+          <summary>配置亮点与适合人群</summary>
+          <div class="detail-body">
+            <ul><li>旗舰级豪华座舱与后排体验</li><li>CLTC 续航约 650km</li></ul>
+            <p>适合：顶级豪华纯电旗舰用户。</p>
+          </div>
+        </details>
+        <div class="model-actions">
+          <a class="btn btn-sm" href="#/models/i7">查看详情</a>
+          <button type="button" class="btn btn-sm btn-primary" data-open-chat>问小悦</button>
+        </div>
+      </article>
+
+      <article class="model-card" data-model-card data-model-category="import-ev" data-model-id="ix">
+        <span class="model-class">进口 · 纯电 · 旗舰 SUV</span>
+        <h3>BMW iX</h3>
+        <p class="model-pos">前卫造型豪华纯电 SUV</p>
+        <p class="model-spec">xDrive40 / xDrive50 / M60 · 0-100 约 3.8–6.1s</p>
+        <div class="model-price">74.99–136 万</div>
+        <details data-model-detail>
+          <summary>配置亮点与适合人群</summary>
+          <div class="detail-body">
+            <ul><li>前卫外观与豪华智能座舱</li><li>多种动力与续航版本可选</li></ul>
+            <p>适合：前卫造型豪华纯电 SUV 用户。</p>
+          </div>
+        </details>
+        <div class="model-actions">
+          <a class="btn btn-sm" href="#/models/ix">查看详情</a>
+          <button type="button" class="btn btn-sm btn-primary" data-open-chat>问小悦</button>
+        </div>
+      </article>
+
+      <!-- M 高性能 -->
+      <article class="model-card" data-model-card data-model-category="m" data-model-id="m2">
+        <span class="model-class">M 高性能 · 双门轿跑</span>
+        <h3>BMW M2</h3>
+        <p class="model-pos">入门高性能、赛道日玩家</p>
+        <p class="model-spec">3.0T 直六 · 0-100 约 4.1s</p>
+        <div class="model-price">57.99–65.99 万</div>
+        <details data-model-detail>
+          <summary>配置亮点与适合人群</summary>
+          <div class="detail-body">
+            <ul><li>3.0T 直列六缸，纯粹后驱驾驶</li><li>短轴双门，赛道日利器</li></ul>
+            <p>适合：入门高性能、赛道日玩家。</p>
+          </div>
+        </details>
+        <div class="model-actions">
+          <a class="btn btn-sm" href="#/models/m2">查看详情</a>
+          <button type="button" class="btn btn-sm btn-primary" data-open-chat>问小悦</button>
+        </div>
+      </article>
+
+      <article class="model-card" data-model-card data-model-category="m" data-model-id="m3">
+        <span class="model-class">M 高性能 · 四门 / 旅行</span>
+        <h3>BMW M3</h3>
+        <p class="model-pos">高性能豪华轿车</p>
+        <p class="model-spec">3.0T 直六 · 0-100 约 3.9s</p>
+        <div class="model-price">89.99–104.99 万</div>
+        <details data-model-detail>
+          <summary>配置亮点与适合人群</summary>
+          <div class="detail-body">
+            <ul><li>3.0T 直六 + 高性能底盘</li><li>四门 / 旅行版本兼顾实用</li></ul>
+            <p>适合：高性能豪华轿车用户。</p>
+          </div>
+        </details>
+        <div class="model-actions">
+          <a class="btn btn-sm" href="#/models/m3">查看详情</a>
+          <button type="button" class="btn btn-sm btn-primary" data-open-chat>问小悦</button>
+        </div>
+      </article>
+
+      <article class="model-card" data-model-card data-model-category="m" data-model-id="m4">
+        <span class="model-class">M 高性能 · 双门 / 敞篷</span>
+        <h3>BMW M4</h3>
+        <p class="model-pos">高性能轿跑</p>
+        <p class="model-spec">3.0T 直六 · 0-100 约 3.7s</p>
+        <div class="model-price">91.99–121.99 万</div>
+        <details data-model-detail>
+          <summary>配置亮点与适合人群</summary>
+          <div class="detail-body">
+            <ul><li>3.0T 直六，轿跑车身</li><li>可选双门 / 敞篷</li></ul>
+            <p>适合：高性能轿跑用户。</p>
+          </div>
+        </details>
+        <div class="model-actions">
+          <a class="btn btn-sm" href="#/models/m4">查看详情</a>
+          <button type="button" class="btn btn-sm btn-primary" data-open-chat>问小悦</button>
+        </div>
+      </article>
+
+      <article class="model-card" data-model-card data-model-category="m" data-model-id="m5">
+        <span class="model-class">M 高性能 · 行政高性能</span>
+        <h3>全新 BMW M5（插混）</h3>
+        <p class="model-pos">旗舰高性能、可油可电</p>
+        <p class="model-spec">4.4T V8 + 电机 · 0-100 约 3.5s</p>
+        <div class="model-price">169.99 万</div>
+        <details data-model-detail>
+          <summary>配置亮点与适合人群</summary>
+          <div class="detail-body">
+            <ul><li>4.4T V8 + 电机插混系统</li><li>行政级空间与旗舰性能</li></ul>
+            <p>适合：旗舰高性能、可油可电需求用户。</p>
+          </div>
+        </details>
+        <div class="model-actions">
+          <a class="btn btn-sm" href="#/models/m5">查看详情</a>
+          <button type="button" class="btn btn-sm btn-primary" data-open-chat>问小悦</button>
+        </div>
+      </article>
+
+      <article class="model-card" data-model-card data-model-category="m" data-model-id="m8">
+        <span class="model-class">M 高性能 · 旗舰高性能</span>
+        <h3>BMW M8</h3>
+        <p class="model-pos">顶级旗舰性能</p>
+        <p class="model-spec">4.4T V8 · 0-100 约 3.2s</p>
+        <div class="model-price">223.99–269.99 万</div>
+        <details data-model-detail>
+          <summary>配置亮点与适合人群</summary>
+          <div class="detail-body">
+            <ul><li>4.4T V8 双涡轮增压</li><li>旗舰级性能与豪华配置</li></ul>
+            <p>适合：顶级旗舰性能用户。</p>
+          </div>
+        </details>
+        <div class="model-actions">
+          <a class="btn btn-sm" href="#/models/m8">查看详情</a>
+          <button type="button" class="btn btn-sm btn-primary" data-open-chat>问小悦</button>
+        </div>
+      </article>
+
+      <article class="model-card" data-model-card data-model-category="m" data-model-id="xm">
+        <span class="model-class">M 高性能 · 插混 SUV</span>
+        <h3>BMW XM</h3>
+        <p class="model-pos">前卫高性能 SUV</p>
+        <p class="model-spec">4.4T V8 + 电机 · 0-100 约 3.9s</p>
+        <div class="model-price">132.99–249.99 万</div>
+        <details data-model-detail>
+          <summary>配置亮点与适合人群</summary>
+          <div class="detail-body">
+            <ul><li>前卫造型的高性能插混 SUV</li><li>4.4T V8 + 电机，3.9s 破百</li></ul>
+            <p>适合：追求前卫高性能 SUV 的用户。</p>
+          </div>
+        </details>
+        <div class="model-actions">
+          <a class="btn btn-sm" href="#/models/xm">查看详情</a>
+          <button type="button" class="btn btn-sm btn-primary" data-open-chat>问小悦</button>
+        </div>
+      </article>
+    </div>
+
+    <section class="section">
+      <div class="note">
+        想要更精准的推荐？告诉小悦您的预算、用途（家用 / 商务 / 纯电）与是否置换，可为您匹配车型并估算落地价。
+        <button type="button" class="btn btn-sm btn-primary" data-open-chat style="margin-left: 8px;">让顾问帮我选车</button>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-grid">
+      <div>
+        <strong>上海宝悦 · BMW 4S 中心</strong><br />
+        上海宝悦行汽车销售服务有限公司<br />
+        华晨宝马授权经销商 · BMW 官方认证二手车中心
+      </div>
+      <div>
+        销售热线：021-6888 6666<br />
+        售后热线：021-6888 7777<br />
+        24 小时救援：400-188-8888
+      </div>
+      <div>
+        地址：上海市浦东新区川沙路 5555 号<br />
+        展厅 8:30–19:30 · 售后 8:00–18:00<br />
+        <a href="./faq.html">常见问题 FAQ</a>
+      </div>
+      <p class="footer-note">本网站为模拟示例，车型、价格、金融与政策信息仅供参考，请以门店及宝马官方为准。</p>
+    </div>
+  </footer>
+
+  <script async src="/widget/omnidesk.js" data-site-key="sk_bmw_baoyue_sh_01" data-api-base="/api/v1"></script>
+  <script src="./assets/site.js"></script>
+</body>
+</html>
