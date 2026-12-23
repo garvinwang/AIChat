@@ -1,3 +1,5 @@
+import json
+import re
 import unittest
 from pathlib import Path
 
@@ -68,6 +70,25 @@ class SiteContentTests(unittest.TestCase):
         html = read("store.html")
         for t in ["川沙路 5555 号", "021-6888 6666", "021-6888 7777", "8:30", "19:30", "8:00", "18:00", "静安", "虹桥", "预约试驾", "驾驶证", "模拟示例"]:
             self.assertIn(t, html)
+        self.assertNotIn("8788", html)
+        self.assertNotIn("127.0.0.1", html)
+
+    def test_faq_page_17_items_and_jsonld(self):
+        html = read("faq.html")
+        self.assertEqual(html.count("data-faq-item"), 17)
+        self.assertGreaterEqual(html.count('type="application/ld+json"'), 1)
+        m = re.search(r'<script type="application/ld\+json">(.*?)</script>', html, re.S)
+        self.assertIsNotNone(m)
+        data = json.loads(m.group(1))
+        self.assertEqual(data["@type"], "FAQPage")
+        self.assertEqual(len(data["mainEntity"]), 17)
+        for q in data["mainEntity"]:
+            self.assertEqual(q["@type"], "Question")
+            self.assertEqual(q["acceptedAnswer"]["@type"], "Answer")
+        for t in ["全新 BMW 3系 和 5系 现在多少钱", "首保", "0 首付", "官方认证二手车", "道路救援", "试驾"]:
+            self.assertIn(t, html)
+        self.assertIn("data-faq-search", html)
+        self.assertIn('data-faq-category-filter="all"', html)
         self.assertNotIn("8788", html)
         self.assertNotIn("127.0.0.1", html)
 

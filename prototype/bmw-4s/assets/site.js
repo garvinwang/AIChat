@@ -43,6 +43,28 @@
     }
   }
 
+  function applyFaqFilter() {
+    var items = document.querySelectorAll('[data-faq-item]');
+    if (!items.length) return;
+    var active = document.querySelector('[data-faq-category-filter].is-active');
+    var category = active ? active.getAttribute('data-faq-category-filter') : 'all';
+    var input = document.querySelector('[data-faq-search]');
+    var query = input ? input.value.trim().toLowerCase() : '';
+    var visible = 0;
+    for (var i = 0; i < items.length; i++) {
+      var item = items[i];
+      var itemCategory = item.getAttribute('data-faq-category') || '';
+      var text = (item.textContent || '').toLowerCase();
+      var show =
+        (category === 'all' || itemCategory === category) &&
+        (!query || text.indexOf(query) !== -1);
+      item.classList.toggle('is-hidden', !show);
+      if (show) visible++;
+    }
+    var empty = document.querySelector('[data-faq-empty]');
+    if (empty) empty.classList.toggle('is-hidden', visible > 0);
+  }
+
   document.addEventListener('click', function (event) {
     var target = event.target;
     if (!target || typeof target.closest !== 'function') return;
@@ -63,6 +85,23 @@
     var modelFilter = target.closest('[data-model-filter]');
     if (modelFilter) {
       applyModelFilter(modelFilter.getAttribute('data-model-filter'));
+      return;
+    }
+
+    var faqFilter = target.closest('[data-faq-category-filter]');
+    if (faqFilter) {
+      var allFilters = document.querySelectorAll('[data-faq-category-filter]');
+      for (var i = 0; i < allFilters.length; i++) {
+        allFilters[i].classList.toggle('is-active', allFilters[i] === faqFilter);
+      }
+      applyFaqFilter();
+    }
+  });
+
+  document.addEventListener('input', function (event) {
+    var target = event.target;
+    if (target && typeof target.matches === 'function' && target.matches('[data-faq-search]')) {
+      applyFaqFilter();
     }
   });
 
