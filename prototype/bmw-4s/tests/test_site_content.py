@@ -64,6 +64,13 @@ class SiteContentTests(unittest.TestCase):
         self.assertNotIn("8788", html)
         self.assertNotIn("127.0.0.1", html)
 
+    def test_store_page_content(self):
+        html = read("store.html")
+        for t in ["川沙路 5555 号", "021-6888 6666", "021-6888 7777", "8:30", "19:30", "8:00", "18:00", "静安", "虹桥", "预约试驾", "驾驶证", "模拟示例"]:
+            self.assertIn(t, html)
+        self.assertNotIn("8788", html)
+        self.assertNotIn("127.0.0.1", html)
+
 
 if __name__ == "__main__":
     unittest.main()
