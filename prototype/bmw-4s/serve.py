@@ -2,7 +2,7 @@
 """BMW 4S simulated official site dev server (Python stdlib only).
 
 Usage:
-    python3 prototype/bmw-4s/serve.py --port 9123 --gateway http://127.0.0.1:8788
+    python3 prototype/bmw-4s/serve.py --port <port> --gateway http://<gateway-host>:<gateway-port>
 
 Serves prototype/bmw-4s/ on the specified port and reverse-proxies /widget/*
 and /api/* to the AIChat gateway so the real omnidesk.js widget can be tested
@@ -116,7 +116,7 @@ class SiteRequestHandler(http.server.SimpleHTTPRequestHandler):
         target = urllib.parse.urlsplit(self.gateway)
         if target.scheme not in ("http", "https") or not target.hostname:
             self._send_502(
-                "Invalid --gateway URL. Use e.g. --gateway http://127.0.0.1:8788"
+                "Invalid --gateway URL. Use e.g. --gateway http://<gateway-host>:<gateway-port>"
             )
             return
 
@@ -190,7 +190,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--gateway",
         default=None,
-        help="AIChat gateway base URL, e.g. http://127.0.0.1:8788 (or env OMNIDESK_GATEWAY)",
+        help="AIChat gateway base URL, e.g. http://<gateway-host>:<gateway-port> (or env OMNIDESK_GATEWAY)",
     )
     args = parser.parse_args(argv)
 
