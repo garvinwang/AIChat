@@ -38,7 +38,7 @@
 | 打开链接 | 车型大全 `https://www.bmwbaoyue.cn/models` |
 | 打开链接 | 售后预约 `https://www.bmwbaoyue.cn/service` |
 
-> 💡 本地模拟站联调说明：本地模拟站用 `python3 prototype/bmw-4s/serve.py --port <端口> --gateway <网关地址>` 按指定端口启动（不固定端口）。测试时请将上面两个「打开链接」的 URL 临时改为模拟站地址：
+> 💡 本地模拟站联调说明：本地模拟站用 `python3 prototype/bmw-4s/serve.py --port <端口>` 按指定端口启动（不固定端口，无需 gateway）。测试时请将上面两个「打开链接」的 URL 临时改为模拟站地址：
 > - 车型大全：`http://<访问地址>:<端口>/models.html`
 > - 售后预约：`http://<访问地址>:<端口>/service.html`
 > （线上生产配置仍保留 `https://www.bmwbaoyue.cn/...`。）
