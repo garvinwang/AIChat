@@ -50,6 +50,13 @@ class SiteContentTests(unittest.TestCase):
         self.assertNotIn("8788", html)
         self.assertNotIn("127.0.0.1", html)
 
+    def test_finance_page_tables(self):
+        html = read("finance.html")
+        for t in ["指导价", "落地", "325Li", "29.99", "525Li", "36.99", "悦贷", "悦享", "0 首付", "置换补贴", "购置税", "保险", "模拟示例"]:
+            self.assertIn(t, html)
+        self.assertNotIn("8788", html)
+        self.assertNotIn("127.0.0.1", html)
+
 
 if __name__ == "__main__":
     unittest.main()
