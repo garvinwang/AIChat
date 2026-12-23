@@ -113,7 +113,14 @@ class SiteRequestHandler(http.server.SimpleHTTPRequestHandler):
             )
             return
 
-        target = urllib.parse.urlsplit(self.gateway)
+        try:
+            target = urllib.parse.urlsplit(self.gateway)
+            upstream_port = target.port or (443 if target.scheme == "https" else 80)
+        except ValueError:
+            self._send_502(
+                "Invalid --gateway URL. Use e.g. --gateway http://<gateway-host>:<gateway-port>"
+            )
+            return
         if target.scheme not in ("http", "https") or not target.hostname:
             self._send_502(
                 "Invalid --gateway URL. Use e.g. --gateway http://<gateway-host>:<gateway-port>"
@@ -125,7 +132,6 @@ class SiteRequestHandler(http.server.SimpleHTTPRequestHandler):
             if target.scheme == "https"
             else http.client.HTTPConnection
         )
-        upstream_port = target.port or (443 if target.scheme == "https" else 80)
         upstream = conn_cls(target.hostname, upstream_port, timeout=60)
         headers_sent = False
         try:

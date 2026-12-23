@@ -92,6 +92,15 @@ class SiteContentTests(unittest.TestCase):
         self.assertNotIn("8788", html)
         self.assertNotIn("127.0.0.1", html)
 
+    def test_every_page_has_widget_and_chat_trigger(self):
+        for name in ["index.html", "models.html", "finance.html", "service.html", "store.html", "faq.html"]:
+            html = read(name)
+            with self.subTest(page=name):
+                self.assertIn('src="/widget/omnidesk.js"', html)
+                self.assertIn('data-site-key="sk_bmw_baoyue_sh_01"', html)
+                self.assertIn('data-api-base="/api/v1"', html)
+                self.assertIn("data-open-chat", html)
+
 
 if __name__ == "__main__":
     unittest.main()

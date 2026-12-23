@@ -148,6 +148,20 @@ class ServeTests(unittest.TestCase):
         finally:
             _stop(site)
 
+    def test_malformed_gateway_returns_502_hint(self):
+        site = _start_site(gateway="http://127.0.0.1:abc")
+        try:
+            host, port = site.server_address[:2]
+            conn = http.client.HTTPConnection(host, port, timeout=5)
+            conn.request("GET", "/api/v1/widget/bootstrap")
+            resp = conn.getresponse()
+            body = resp.read()
+            conn.close()
+            self.assertEqual(resp.status, 502)
+            self.assertIn(b"--gateway", body)
+        finally:
+            _stop(site)
+
     def test_unreachable_gateway_returns_502(self):
         site = _start_site(gateway="http://127.0.0.1:1")
         try:
