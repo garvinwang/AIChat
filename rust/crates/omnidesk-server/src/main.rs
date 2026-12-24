@@ -1,0 +1,165 @@
+mod ai_health;
+mod config;
+mod crypto;
+mod crypto_gate;
+mod db;
+mod error;
+mod health;
+mod migrate;
+mod redis_client;
+mod state;
+mod storage;
+
+use axum::http::{HeaderName, Request};
+use axum::{routing::get, Json, Router};
+use clap::{Parser, ValueEnum};
+use config::Config;
+use error::ApiError;
+use serde_json::{json, Value};
+use state::AppState;
+use std::sync::Arc;
+use tower_http::catch_panic::CatchPanicLayer;
+use tower_http::request_id::{MakeRequestUuid, PropagateRequestIdLayer, SetRequestIdLayer};
+use tower_http::trace::{DefaultOnRequest, DefaultOnResponse, TraceLayer};
+use tracing::Level;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+enum Mode {
+    /// HTTP API server
+    Serve,
+    /// Durable job queue worker
+    Worker,
+    /// Run database migrations + default bootstrap and exit
+    Migrate,
+    /// Cross-language crypto interop gate helper (Node <-> Python <-> Rust)
+    CryptoGate,
+}
+
+#[derive(Debug, Parser)]
+#[command(name = "omnidesk-server", version, about = "AIChat Rust backend")]
+struct Args {
+    #[arg(long, value_enum, default_value_t = Mode::Serve)]
+    mode: Mode,
+}
+
+async fn healthz() -> Json<Value> {
+    Json(json!({
+        "status": "ok",
+        "service": "omnidesk-server",
+        "mode": "serve"
+    }))
+}
+
+async fn fallback_not_found(req: Request<axum::body::Body>) -> ApiError {
+    ApiError::NotFound(format!(
+        "Cannot {} {}",
+        req.method(),
+        req.uri().path()
+    ))
+}
+
+fn build_router(state: Arc<AppState>) -> Router {
+    let x_request_id = HeaderName::from_static("x-request-id");
+    Router::new()
+        .route("/healthz", get(healthz))
+        .route("/api/health", get(health::api_health))
+        .fallback(fallback_not_found)
+        .layer(
+            TraceLayer::new_for_http().make_span_with(|req: &Request<_>| {
+                let request_id = req
+                    .headers()
+                    .get("x-request-id")
+                    .and_then(|v| v.to_str().ok())
+                    .unwrap_or("-");
+                tracing::info_span!(
+                    "http",
+                    method = %req.method(),
+                    path = %req.uri().path(),
+                    request_id = %request_id
+                )
+            })
+            .on_request(DefaultOnRequest::new().level(Level::INFO))
+            .on_response(DefaultOnResponse::new().level(Level::INFO)),
+        )
+        .layer(PropagateRequestIdLayer::new(x_request_id.clone()))
+        .layer(SetRequestIdLayer::new(x_request_id, MakeRequestUuid))
+        .layer(CatchPanicLayer::new())
+        .with_state(state)
+}
+
+async fn run_migrate(cfg: &Config) -> Result<migrate::MigrateReport, Box<dyn std::error::Error>> {
+    let pool = db::create_pool(&cfg.database_url)?;
+    let report = migrate::run_migrate(&pool, cfg).await?;
+    tracing::info!(message = %report.message, "database migrations complete");
+    pool.close().await;
+    Ok(report)
+}
+
+async fn run_serve(cfg: Config) -> Result<(), Box<dyn std::error::Error>> {
+    let pool = db::create_pool(&cfg.database_url)?;
+    // Mirror apps/api main.ts: run the idempotent bootstrap on startup.
+    match migrate::run_migrate(&pool, &cfg).await {
+        Ok(report) => tracing::info!(message = %report.message, "database bootstrap complete"),
+        Err(err) => {
+            tracing::error!(%err, "database bootstrap failed at startup");
+            return Err(err.into());
+        }
+    }
+    let redis = match redis_client::create_manager(&cfg.redis_url).await {
+        Ok(conn) => Some(conn),
+        Err(err) => {
+            tracing::warn!(%err, "redis initial connection failed; /api/health will report redis=error");
+            None
+        }
+    };
+    let http = reqwest::Client::new();
+    let state = Arc::new(AppState {
+        cfg: cfg.clone(),
+        db: pool,
+        redis,
+        http,
+    });
+
+    let app = build_router(state);
+    let addr = format!("{}:{}", cfg.api_host, cfg.api_port);
+    let listener = tokio::net::TcpListener::bind(&addr).await?;
+    tracing::info!(%addr, "omnidesk-server listening");
+    axum::serve(listener, app).await?;
+    Ok(())
+}
+
+async fn run_worker(cfg: Config) -> Result<(), Box<dyn std::error::Error>> {
+    let _ = db::create_pool(&cfg.database_url)?;
+    tracing::info!("omnidesk-server worker mode started (P0 skeleton, no jobs yet)");
+    tokio::signal::ctrl_c().await?;
+    Ok(())
+}
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    tracing_subscriber::fmt()
+        .with_env_filter(
+            tracing_subscriber::EnvFilter::try_from_default_env()
+                .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info")),
+        )
+        .init();
+
+    let args = Args::parse();
+    let cfg = match Config::from_env() {
+        Ok(c) => c,
+        Err(err) => {
+            eprintln!("[omnidesk-server] Fatal startup error: {err}");
+            std::process::exit(1);
+        }
+    };
+
+    match args.mode {
+        Mode::Serve => run_serve(cfg).await,
+        Mode::Worker => run_worker(cfg).await,
+        Mode::Migrate => run_migrate(&cfg).await.map(|_| ()).map_err(|e| e.into()),
+        Mode::CryptoGate => {
+            crypto_gate::run()?;
+            Ok(())
+        }
+    }
+}

@@ -43,3 +43,45 @@ jobs:
           python -m pip install --upgrade pip
           pip install .
           python -m py_compile app/*.py
+
+  rust-backend:
+    name: Rust Backend Build, Test & Crypto Interop Gate
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+
+      - name: Build Rust backend (release)
+        run: cargo build --release --manifest-path rust/Cargo.toml
+
+      - name: Run Rust tests
+        run: cargo test --manifest-path rust/Cargo.toml
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install Node workspace dependencies
+        run: npm ci
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install Python cryptography for interop gate
+        run: python -m pip install --upgrade pip cryptography
+
+      - name: Cross-language crypto interop gate (Node <-> Python <-> Rust)
+        run: BIN=rust/target/release/omnidesk-server bash rust/scripts/crypto_interop_gate.sh

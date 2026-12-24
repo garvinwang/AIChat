@@ -1,0 +1,53 @@
+# omnidesk-server (Rust backend)
+
+P0 scaffold of the Rust backend for the strangler migration described in
+`docs/superpowers/specs/2026-12-24-rust-backend-migration-design.md` and
+`openspec/changes/rust-backend-migration/`.
+
+## Commands
+
+Run from the repo root:
+
+```bash
+# HTTP server (runs the idempotent DB bootstrap on startup, like apps/api main.ts)
+cargo run --manifest-path rust/Cargo.toml -- --mode serve
+
+# Durable job queue worker (skeleton; used in P3)
+cargo run --manifest-path rust/Cargo.toml -- --mode worker
+
+# Run the four-step DB convergence and exit
+cargo run --manifest-path rust/Cargo.toml -- --mode migrate
+
+# Tests
+cargo test --manifest-path rust/Cargo.toml
+
+# Cross-language crypto interop gate (Node <-> Python <-> Rust)
+bash rust/scripts/crypto_interop_gate.sh
+```
+
+## Endpoints (P0)
+
+- `GET /healthz`
+- `GET /api/health` — same JSON shape as the legacy NestJS `/api/health`
+
+## Database bootstrap
+
+`--mode serve` / `--mode migrate` run `migrate::run_migrate`, a four-step
+idempotent convergence (identical schema to the existing production DB):
+
+1. `infra/postgres/init/01-extensions-and-schema.sql`
+2. `apps/api/src/db/migrations/002..014` latched by `schema_migrations`
+3. FAQ DDL (port of `ensureFaqSchema`)
+4. default admin / scene routes / built-in prompts (+ when `SEED_DEMO_DATA=true`:
+   `runSeed` + `seedFaqDefaults`, ported 1:1 in `migrate/demo.rs`)
+
+`SEED_DEMO_DATA=true` runs the demo seed before creating the default tenant so
+the demo dataset (`sites/visitors/conversations/knowledge/faq/...`) actually
+lands on a fresh database.
+
+## Crypto interop
+
+`crypto.rs` is byte-compatible with `apps/api/src/common/crypto.service.ts` and
+`apps/ai-engine/app/crypto_utils.py`: AES-256-GCM `v1:...` (key =
+sha256(APP_MASTER_KEY)), JWT HS256, HMAC-SHA256 `syncToken` / handoff auth, and
+scrypt password hashes.
