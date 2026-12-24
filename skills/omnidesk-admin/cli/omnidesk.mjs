@@ -6019,7 +6019,7 @@ function baseContext(themeKey, releaseNo) {
       logoUrl: "",
       faviconUrl: "",
       homeUrl: "https://www.example.com",
-      footerText: "\xA9 2026 \u667A\u4E91\u79D1\u6280 \xB7 \u7531 \u730E\u770BAgent\u5BA2\u670D\u7CFB\u7EDF\uFF08AIChat\uFF09\u81EA\u8FDB\u5316 FAQ \u5F15\u64CE\u9A71\u52A8",
+      footerText: "\xA9 2026 \u667A\u4E91\u79D1\u6280 \xB7 \u7531 \u5BA2\u670D\u7CFB\u7EDF\uFF08AIChat\uFF09\u81EA\u8FDB\u5316 FAQ \u5F15\u64CE\u9A71\u52A8",
       headerLinks: [
         { label: "\u4EA7\u54C1\u5B98\u7F51", url: "https://www.example.com", external: true },
         { label: "\u66F4\u65B0\u65E5\u5FD7", url: "https://www.example.com/changelog", external: true }
@@ -6577,7 +6577,8 @@ var ALLOWED_SOURCE_TOP_ENTRIES = [
   "infra",
   "docs",
   "prototype",
-  "skills"
+  "skills",
+  "rust"
 ];
 var EXCLUDED_SOURCE_DIRS = /* @__PURE__ */ new Set([
   "node_modules",
@@ -6587,7 +6588,8 @@ var EXCLUDED_SOURCE_DIRS = /* @__PURE__ */ new Set([
   ".git",
   "data",
   ".turbo",
-  ".cache"
+  ".cache",
+  "target"
 ]);
 function isExcludedSourceRelPath(relPath) {
   const normalized = relPath.replace(/\\/g, "/").replace(/^\.\//, "");
@@ -6837,7 +6839,7 @@ async function waitForSystemRestart(flags, expectedReleaseNo) {
 function findRepoRoot(startDir = process.cwd()) {
   let cur = path2.resolve(startDir);
   for (let i = 0; i < 6; i++) {
-    if (fs2.existsSync(path2.join(cur, "package.json")) && (fs2.existsSync(path2.join(cur, "apps/console/package.json")) || fs2.existsSync(path2.join(cur, "apps/api/package.json")))) {
+    if (fs2.existsSync(path2.join(cur, "package.json")) && (fs2.existsSync(path2.join(cur, "apps/console/package.json")) || fs2.existsSync(path2.join(cur, "apps/api/package.json")) || fs2.existsSync(path2.join(cur, "rust/Cargo.toml")))) {
       return cur;
     }
     const parent = path2.dirname(cur);
@@ -6863,7 +6865,7 @@ function collectFilesStats(dir) {
   return { fileCount, totalBytes };
 }
 function printHelp() {
-  console.log(`\u730E\u770BAgent\u5BA2\u670D\u7CFB\u7EDF\uFF08AIChat\uFF09CLI v${CLI_VERSION} \u2014 \u5168\u91CF\u540E\u53F0\u7BA1\u7406\u3001AI \u7F16\u6392\u3001\u9875\u9762\u4E0E\u5168\u6808\u7CFB\u7EDF\u4EE3\u7801\u5728\u7EBF\u70ED\u53D1\u5E03\u5DE5\u5177
+  console.log(`\u5BA2\u670D\u7CFB\u7EDF\uFF08AIChat\uFF09CLI v${CLI_VERSION} \u2014 \u5168\u91CF\u540E\u53F0\u7BA1\u7406\u3001AI \u7F16\u6392\u3001\u9875\u9762\u4E0E\u5168\u6808\u7CFB\u7EDF\u4EE3\u7801\u5728\u7EBF\u70ED\u53D1\u5E03\u5DE5\u5177
 
 \u7528\u6CD5:
   omnidesk <\u547D\u4EE4> [\u5B50\u547D\u4EE4] [\u9009\u9879]
@@ -8658,7 +8660,7 @@ ${err instanceof Error ? err.message : String(err)}`);
     if (sub === "deploy") {
       const dirArg = getStrFlag(flags, "dir");
       const repoRoot = findRepoRoot(dirArg ? path2.resolve(dirArg) : process.cwd());
-      if (!repoRoot || !fs2.existsSync(path2.join(repoRoot, "apps/api/package.json"))) {
+      if (!repoRoot || !fs2.existsSync(path2.join(repoRoot, "package.json")) || !fs2.existsSync(path2.join(repoRoot, "rust/Cargo.toml")) && !fs2.existsSync(path2.join(repoRoot, "apps/api/package.json"))) {
         fail("\u672A\u627E\u5230\u6709\u6548\u7684 AIChat \u6E90\u7801\u6839\u76EE\u5F55\uFF08\u53EF\u901A\u8FC7 --dir <\u6E90\u7801\u76EE\u5F55> \u6307\u5B9A\uFF0C\u6216\u5148\u6267\u884C omnidesk system pull\uFF09", 6, asJson);
       }
       if (!getBoolFlag(flags, "skip-typecheck") && fs2.existsSync(path2.join(repoRoot, "node_modules"))) {

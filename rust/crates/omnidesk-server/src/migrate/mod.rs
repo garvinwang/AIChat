@@ -19,15 +19,14 @@ macro_rules! migration {
             $ver,
             $file,
             include_str!(concat!(
-                "../../../../../apps/api/src/db/migrations/",
+                "../../../../migrations/",
                 $file
             )),
         )
     };
 }
 
-/// Versioned migration chain 002..014 (no 001), identical to
-/// apps/api/src/db/migrations + apps/api/src/db/migrations.ts.
+/// Versioned migration chain 002..014 (no 001), embedded from `rust/migrations/`.
 const MIGRATIONS: &[(&str, &str, &str)] = &[
     migration!("002", "002_cli_and_ai_center.sql"),
     migration!("003", "003_site_scope_and_demo.sql"),

@@ -6,7 +6,7 @@
    - 嵌入客服挂件：`apps/widget`（`--target widget`）
    - FAQ 前台三页主题包：`apps/faq-portal/themes/<themeKey>` 或外部 `--dir`（`--target faq-portal --theme <themeKey>`，详见 `faq-portal-ui-workflow.md`）
 2. **服务端全栈系统代码在线热更新（`omnidesk system`，需 `auth:admin + web:deploy`）**：
-   - 涵盖 `apps/api`、`apps/ai-engine`、`apps/cli`、`packages/*`、`infra/*` 及前端工程源码；支持在无本地仓库的管理员设备上直接从线上 `pull` 源码、修改后 `deploy` 热编译并平滑重启生效。
+   - 涵盖 `rust/`（单一 Rust 后端：serve / worker / supervisor）、`apps/cli`、`apps/console`、`apps/widget`、`apps/faq-portal`、`packages/*`、`infra/*` 等工程源码；支持在无本地仓库的管理员设备上直接从线上 `pull` 源码、修改后 `deploy` 编译新二进制并通过 supervisor 蓝绿滚动切换上线。
 
 ## 二、前端页面零停机发布步骤
 1. **环境核对**：运行 `omnidesk auth status --json`，确认目标 Profile 与 `web:deploy` 权限域无误。
@@ -18,7 +18,7 @@
    ```bash
    omnidesk web deploy --target console --note "简述本次页面改动内容" --json
    ```
-   后端自动完成路径安全校验、MinIO 归档并原子切换 `current` 目录，Nginx 即时生效且 `index.html` 不缓存。
+   后端自动完成路径安全校验、归档至本地存储 `STORAGE_DIR` 并原子切换共享 `RELEASES_DIR` 的 `current` 目录，多实例与 Nginx 即时生效且 `index.html` 不缓存。
 5. **异常秒级回滚**：
    ```bash
    omnidesk web rollback <上一稳定releaseNo> --target console --json
@@ -34,7 +34,7 @@
    ```bash
    omnidesk system deploy --note "简述后端接口或 AI 引擎升级内容" --json
    ```
-   服务端先备份当前线上源码（若编译失败自动自愈恢复），随后执行 `npm run build`、默认同步激活新编译的前端产物、刷新 AI Engine 并平滑重启 API，CLI 会自动轮询 `/api/health` 与 `/api/v1/system/status` 直至新版本就绪。
+   服务端先备份当前线上源码（若编译失败自动自愈恢复），随后执行 `cargo build --release --bin omnidesk-server`（或配置的构建钩子）生成新二进制，默认同步激活新构建的前端产物，并通过 `--mode supervisor` 启动新槽位、等待就绪后优雅排空旧槽位；CLI 会自动轮询 `/api/health` 与 `/api/v1/system/status` 直至新版本就绪。
 3. **更新本机 CLI / Skill（如修改了 `apps/cli`）**：
    ```bash
    omnidesk auth upgrade-skill --json

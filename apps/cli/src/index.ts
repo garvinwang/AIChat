@@ -390,7 +390,8 @@ function findRepoRoot(startDir = process.cwd()): string | null {
     if (
       fs.existsSync(path.join(cur, 'package.json')) &&
       (fs.existsSync(path.join(cur, 'apps/console/package.json')) ||
-        fs.existsSync(path.join(cur, 'apps/api/package.json')))
+        fs.existsSync(path.join(cur, 'apps/api/package.json')) ||
+        fs.existsSync(path.join(cur, 'rust/Cargo.toml')))
     ) {
       return cur;
     }
@@ -2371,7 +2372,12 @@ async function main() {
     if (sub === 'deploy') {
       const dirArg = getStrFlag(flags, 'dir');
       const repoRoot = findRepoRoot(dirArg ? path.resolve(dirArg) : process.cwd());
-      if (!repoRoot || !fs.existsSync(path.join(repoRoot, 'apps/api/package.json'))) {
+      if (
+        !repoRoot ||
+        !fs.existsSync(path.join(repoRoot, 'package.json')) ||
+        (!fs.existsSync(path.join(repoRoot, 'rust/Cargo.toml')) &&
+          !fs.existsSync(path.join(repoRoot, 'apps/api/package.json')))
+      ) {
         fail('未找到有效的 AIChat 源码根目录（可通过 --dir <源码目录> 指定，或先执行 omnidesk system pull）', 6, asJson);
       }
 

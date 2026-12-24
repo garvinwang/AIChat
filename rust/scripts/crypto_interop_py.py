@@ -1,12 +1,31 @@
-"""Python side of the crypto interop gate. Run from repo root."""
+"""Python side of the crypto interop gate. Standalone (no legacy apps/ai-engine import)."""
 import base64
+import hashlib
 import json
 import os
-import sys
 
-sys.path.insert(0, os.path.join(os.getcwd(), "apps", "ai-engine", "app"))
-from crypto_utils import _get_master_key, decrypt_secret  # noqa: E402
-from cryptography.hazmat.primitives.ciphers.aead import AESGCM  # noqa: E402
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+
+def _get_master_key() -> bytes:
+    raw = os.getenv("APP_MASTER_KEY", "omnidesk_dev_master_key_replace_in_prod_32bytes")
+    return hashlib.sha256(raw.encode("utf-8")).digest()
+
+
+def decrypt_secret(ciphertext: str | None) -> str:
+    if not ciphertext:
+        return ""
+    if not ciphertext.startswith("v1:"):
+        return ciphertext
+    parts = ciphertext.split(":")
+    if len(parts) != 4:
+        raise ValueError("Invalid encrypted payload format")
+    iv = base64.b64decode(parts[1])
+    tag = base64.b64decode(parts[2])
+    data = base64.b64decode(parts[3])
+    aesgcm = AESGCM(_get_master_key())
+    return aesgcm.decrypt(iv, data + tag, None).decode("utf-8")
+
 
 plaintext = "interop-sample-中文-123"
 iv = os.urandom(12)

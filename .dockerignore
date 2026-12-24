@@ -10,7 +10,7 @@ node_modules
 data
 dist
 **/dist
-apps/ai-engine/.venv
+rust/target
 **/__pycache__
 **/*.pyc
 *.log

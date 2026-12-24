@@ -74,11 +74,9 @@ REDIS_PASSWORD=${RD_PASS}
 REDIS_URL=redis://:${RD_PASS}@redis:6379/0
 
 API_PORT=3100
-AI_ENGINE_PORT=8100
-AI_ENGINE_URL=http://ai-engine:8100
-API_UPSTREAM=api:3100
+API_UPSTREAM=rust-api:3100
+RUST_UPSTREAM=rust-api:3100
 AI_UPSTREAM=rust-api:3100
-# 回滚旧 AI 前缀：AI_UPSTREAM=ai-engine:8100
 
 APP_MASTER_KEY=${MASTER_KEY}
 JWT_SECRET=${JWT_KEY}
@@ -93,6 +91,7 @@ ALLOW_PRIVATE_AI_ENDPOINTS=false
 RELEASES_DIR=/data/releases
 STORAGE_DIR=/data/storage
 SEED_DEMO_DATA=false
+JOB_QUEUE_CONSUMER_ENABLED=true
 EOF
   chmod 600 .env
   echo "[omnidesk] 已生成生产级 .env (权限 600)，所有回环端口均已完成冲突避让检测 (GATEWAY_PORT=${GW_PORT})。"

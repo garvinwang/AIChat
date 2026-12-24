@@ -1,10 +1,9 @@
 # syntax=docker/dockerfile:1
 FROM rust:1-slim-bookworm AS builder
 WORKDIR /app
-# The crate embeds the existing SQL migrations via include_str! (relative to crate source)
+# The crate embeds SQL migrations (`rust/migrations`) and the base schema via include_str!
 COPY rust ./rust
 COPY infra/postgres/init ./infra/postgres/init
-COPY apps/api/src/db/migrations ./apps/api/src/db/migrations
 WORKDIR /app/rust
 RUN cargo build --release --bin omnidesk-server
 

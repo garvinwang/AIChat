@@ -1,77 +1,10 @@
-# 客服系统 (AIChat) 线上生产全栈容器编排 (docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build)
+# 客服系统 (AIChat) 线上生产容器编排（终态：单一 Rust 后端 + Nginx + PostgreSQL + Redis）
+# 使用：docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
 # 特点：
-# 1. api / ai-engine / gateway / postgres / redis 全部具备健康检查与自动拉起 (restart: unless-stopped)
-# 2. 挂载宿主机项目源码与 ./data/releases，原生支持管理员通过 `omnidesk system deploy` 与 `omnidesk web deploy` 线上直接热更新全栈代码与三端页面代码！
+# 1. rust-api（supervisor 蓝绿）+ rust-worker（持久化任务队列）+ gateway + postgres + redis 全量健康检查与自动拉起
+# 2. 共享 ./data/releases 与 ./data/storage，原生支持 `omnidesk web deploy` 三端静态热发布与 `omnidesk system deploy` 二进制蓝绿/秒级回滚
 
 services:
-  ai-engine:
-    build:
-      context: .
-      dockerfile: apps/ai-engine/Dockerfile
-    container_name: omnidesk-ai-engine
-    restart: unless-stopped
-    depends_on:
-      postgres:
-        condition: service_healthy
-    env_file:
-      - .env
-    environment:
-      DATABASE_URL: postgresql://${POSTGRES_USER:-omnidesk}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-omnidesk}
-      OMNIDESK_SUPERVISED: "true"
-      TZ: Asia/Shanghai
-    volumes:
-      - ./apps/ai-engine/app:/app/apps/ai-engine/app
-    healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8100/health"]
-      interval: 10s
-      timeout: 5s
-      retries: 10
-    networks:
-      - omnidesk-net
-
-  api:
-    build:
-      context: .
-      dockerfile: apps/api/Dockerfile
-    container_name: omnidesk-api
-    restart: unless-stopped
-    depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-      ai-engine:
-        condition: service_healthy
-    env_file:
-      - .env
-    environment:
-      NODE_ENV: ${NODE_ENV:-production}
-      API_HOST: 0.0.0.0
-      API_PORT: 3100
-      DATABASE_URL: postgresql://${POSTGRES_USER:-omnidesk}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-omnidesk}
-      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
-      AI_ENGINE_URL: http://ai-engine:8100
-      RELEASES_DIR: /data/releases
-      STORAGE_DIR: /data/storage
-      TZ: Asia/Shanghai
-    volumes:
-      - ./data/releases:/data/releases
-      - ./data/storage:/data/storage
-      - ./apps:/app/apps
-      - ./packages:/app/packages
-      - ./skills:/app/skills
-      - ./infra:/app/infra
-      - ./docs:/app/docs
-      - ./prototype:/app/prototype
-      - api_node_modules:/app/node_modules
-    healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:3100/api/health"]
-      interval: 10s
-      timeout: 5s
-      retries: 12
-    networks:
-      - omnidesk-net
-
   rust-api:
     build:
       context: .
@@ -98,13 +31,12 @@ services:
       STORAGE_DIR: /data/storage
       TZ: Asia/Shanghai
     volumes:
-      # 多实例/蓝绿子进程共享同一份热发布产物（前端静态 + system 二进制），不再只读
+      # 多实例/蓝绿子进程共享同一份热发布产物（前端静态 + system 二进制）
       - ./data/releases:/data/releases
       - ./data/storage:/data/storage
       - ./rust:/app/rust
       - rust_target:/app/rust/target
       - ./infra/postgres/init:/app/infra/postgres/init:ro
-      - ./apps/api/src/db/migrations:/app/apps/api/src/db/migrations:ro
       - ./apps/console/dist:/app/apps/console/dist:ro
       - ./apps/widget/dist:/app/apps/widget/dist:ro
       - ./apps/faq-portal/themes:/app/apps/faq-portal/themes:ro
@@ -138,8 +70,7 @@ services:
       RELEASES_DIR: /data/releases
       STORAGE_DIR: /data/storage
       TZ: Asia/Shanghai
-      # 迁移期消费闸门：旧 NestJS 仍承载 /api 时保持 false；切流后设 true 启用持久化队列消费
-      JOB_QUEUE_CONSUMER_ENABLED: ${JOB_QUEUE_CONSUMER_ENABLED:-false}
+      JOB_QUEUE_CONSUMER_ENABLED: ${JOB_QUEUE_CONSUMER_ENABLED:-true}
       ASYNC_JOB_STALE_SEC: ${ASYNC_JOB_STALE_SEC:-120}
       ASYNC_JOB_HEARTBEAT_SEC: ${ASYNC_JOB_HEARTBEAT_SEC:-15}
       ASYNC_JOB_SWEEP_SEC: ${ASYNC_JOB_SWEEP_SEC:-5}
@@ -153,13 +84,11 @@ services:
 
   gateway:
     depends_on:
-      api:
-        condition: service_healthy
       rust-api:
         condition: service_healthy
     environment:
       CONSOLE_HOST_REGEX: ${CONSOLE_HOST_REGEX:-^(localhost|127\.0\.0\.1|\[::1\])(:[0-9]+)?$}
-      API_UPSTREAM: api:3100
+      API_UPSTREAM: ${API_UPSTREAM:-rust-api:3100}
       RUST_UPSTREAM: ${RUST_UPSTREAM:-rust-api:3100}
       AI_UPSTREAM: ${AI_UPSTREAM:-rust-api:3100}
     volumes:
@@ -169,5 +98,4 @@ services:
       - ./prototype:/usr/share/nginx/prototype:ro
 
 volumes:
-  api_node_modules:
   rust_target:

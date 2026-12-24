@@ -47,13 +47,13 @@ version: "1.4.0"
    - 修改页面或主题后，先预检：`omnidesk web deploy --target console|widget|faq-portal [--theme <key>] [--dir <dir>] --dry-run --json`
    - 正式零停机发布：`omnidesk web deploy --target console|widget|faq-portal [--theme <key>] [--dir <dir>] --note "<改动说明>" --json`
    - 拉取线上页面产物包：`omnidesk web pull --target console|widget|faq-portal --out ./bundle --json`
-3. **服务端全栈系统代码在线热更新（`api` / `ai-engine` / `cli` / `packages` + 前端同步构建）**：
+3. **服务端全栈系统代码在线热更新（`rust/` Rust 后端二进制 + `apps/cli` / `packages` + 前端同步构建）**：
    - 先预检类型与源码包：`omnidesk system deploy [--dir ./omnidesk-src] --dry-run --json`
-   - 正式推送并在服务端自动备份、热编译、同步前端产物与平滑重启核验：
+   - 正式推送并在服务端自动备份、编译新的 Rust 服务端二进制并执行 supervisor 蓝绿滚动切换与健康核验：
      ```bash
      omnidesk system deploy [--dir ./omnidesk-src] --note "<本次系统代码升级说明>" --json
      ```
 4. **线上版本核验与一键回滚**：
    - 查看状态与历史版本：`omnidesk system status --json`、`omnidesk web releases --target console|widget|faq-portal --json`、`omnidesk system releases --json`
    - 秒级回滚前端页面：`omnidesk web rollback <WEB|WIDGET|FAQ-releaseNo> --json`
-   - 一键回滚服务端系统代码：`omnidesk system rollback <SYS-releaseNo> --json`
+   - 一键回滚服务端系统代码（复用已安装二进制直接蓝绿切槽，秒级生效）：`omnidesk system rollback <SYS-releaseNo> --json`

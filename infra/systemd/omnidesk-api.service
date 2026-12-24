@@ -1,13 +1,12 @@
 [Unit]
-Description=客服系统 (AIChat) Backend API & Realtime Gateway
+Description=客服系统 (AIChat) Rust API & Realtime Gateway (blue/green supervisor)
 After=network.target docker.service
-Wants=omnidesk-ai-engine.service
 
 [Service]
 Type=simple
 WorkingDirectory=/opt/omnidesk
 EnvironmentFile=/opt/omnidesk/.env
-ExecStart=/usr/bin/env node /opt/omnidesk/apps/api/dist/main.js
+ExecStart=/opt/omnidesk/omnidesk-server --mode supervisor
 Restart=always
 RestartSec=2
 LimitNOFILE=65535

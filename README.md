@@ -7,7 +7,7 @@
 [![CI](https://github.com/yaojingang/AIChat/actions/workflows/ci.yml/badge.svg)](https://github.com/yaojingang/AIChat/actions/workflows/ci.yml)
 [![Live Demo](https://img.shields.io/badge/%E5%9C%A8%E7%BA%BF%E4%BD%93%E9%AA%8C-www.liekan.com-0F62FE?style=flat-square&logo=googlechrome&logoColor=white)](https://www.liekan.com)
 [![Node.js](https://img.shields.io/badge/Node.js-%3E%3D22-339933?style=flat-square&logo=node.js&logoColor=white)](https://nodejs.org/)
-[![Python](https://img.shields.io/badge/Python-%3E%3D3.10%20%7C%20FastAPI-009688?style=flat-square&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
+[![Rust](https://img.shields.io/badge/Rust-1.80%2B%20axum%20%7C%20tokio-000000?style=flat-square&logo=rust&logoColor=white)](https://www.rust-lang.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.8%20ESM-3178C6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16%20%2B%20pgvector-4169E1?style=flat-square&logo=postgresql&logoColor=white)](https://github.com/pgvector/pgvector)
 [![License: MIT](https://img.shields.io/badge/License-MIT-0F62FE?style=flat-square)](./LICENSE)
@@ -47,25 +47,23 @@ flowchart TB
     GW["多域名硬件级分流 ($is_console_host)<br/>SSE 零缓冲流式代理 / 静态热发布产物挂载<br/>非管理台域名严格封禁后台 SPA 与管理接口"]
   end
 
-  subgraph Backend["核心业务与实时网关 (apps/api · NestJS 11 + Socket.IO)"]
+  subgraph Backend["单一 Rust 后端 (rust/ · axum + tokio + sqlx)"]
     SITE["多站点与双域名中心<br/>接入遥测诊断 / 独立客服域名 / 独立 FAQ 域名"]
-    CHAT["会话状态机与人机协同<br/>SSE 流式对话 / 一次性接力票据 / syncToken 同步"]
+    CHAT["会话状态机与人机协同<br/>SSE 流式对话 / 一次性接力票据 / syncToken 同步 / 原生 /ws"]
     LEAD["营销留资与归因中心<br/>7 大采集渠道 / 5 类入口归因 / AI 线索清洗导出"]
     FAQM["FAQ 工作流与提示词中心<br/>修订审核发布 / 行业场景 Prompt 模板编排"]
-    REL["CLI 授权与零停机热发布引擎<br/>6 位短码永久令牌 / 三端页面与系统代码热更新"]
-  end
-
-  subgraph AIEngine["统一 AI Agent 运行时 (apps/ai-engine · FastAPI)"]
+    REL["CLI 授权与零停机热发布引擎<br/>6 位短码永久令牌 / supervisor 蓝绿切换 / 三端静态热发布"]
     LLM["多供应商动态模型网关<br/>OpenAI 兼容 / DeepSeek / Claude / 按场景路由"]
     RAG["Hybrid RAG & 文档解析管线<br/>PDF/DOCX/MD 语义切片 / pgvector + 全文 + FAQ 联合召回"]
     AGENT["双模式 Agent & AOP 流程护栏<br/>客服解答 + 自然留电引导 / 置信度阈值 / MCP & REST 工具"]
     QA["自进化闭环引擎<br/>线索结构化清洗 / 会话自动质检 / 知识缺口挖掘生成 FAQ"]
+    WORKER["持久化任务队列 worker<br/>PostgreSQL SKIP LOCKED / 心跳续租 / 崩溃重领"]
   end
 
   subgraph Storage["数据与存储基座"]
-    PG[("PostgreSQL 16 + pgvector<br/>多租户站点隔离 / 向量索引 / AES-256-GCM 密文存储")]
-    RD[("Redis 7<br/>域名路由缓存 / 速率限制 / 60s 一次性接力票据")]
-    FS[("本地磁盘 (data/storage)<br/>品牌素材 / 知识库原始文档")]
+    PG[("PostgreSQL 16 + pgvector<br/>多租户站点隔离 / 向量索引 / AES-256-GCM 密文存储 / 任务队列")]
+    RD[("Redis 7<br/>Pub/Sub 实时扇出 / 域名路由缓存 / 速率限制 / 60s 一次性票据")]
+    FS[("本地磁盘 (data/storage + data/releases)<br/>品牌素材 / 知识库原件 / 静态热发布产物与系统二进制快照")]
   end
 
   W --> GW
@@ -88,6 +86,8 @@ flowchart TB
   SITE --> FS
   RAG --> PG
   LLM --> PG
+  REL --> FS
+  WORKER --> PG
 ```
 
 ---
@@ -124,27 +124,26 @@ flowchart TB
 
 ## 仓库目录与代码结构
 
-本项目采用 **npm workspaces + Python FastAPI** 全栈 Monorepo 架构：
+本项目采用 **单一 Rust 后端 + npm workspaces 前端 Monorepo** 架构：
 
 ```text
 AIChat/
-├── apps/
-│   ├── api/                        # 核心业务与实时网关 (Node.js 22 + NestJS 11 + TypeScript + Socket.IO)
+├── rust/                           # 单一 Rust 后端 Cargo 工作区 (axum + tokio + sqlx + redis)
+│   ├── crates/omnidesk-server/     # 服务端主程序：--mode serve / worker / supervisor
 │   │   └── src/
-│   │       ├── common/             # 全局鉴权守卫 (JWT + CLI Token)、AES-256-GCM 加密与 SSRF 防护、审计与异步任务
-│   │       ├── db/                 # PostgreSQL 连接池、自动幂等 SQL 迁移器 (002~012) 与种子数据
-│   │       ├── infra/              # Redis 客户端、本地文件存储服务、FastAPI 内部 RPC 客户端
-│   │       ├── lib/                # 独立对话页配置消毒、Prompt 默认模板库、安全 Markdown/TOC 渲染、Origin 校验
-│   │       ├── realtime/           # Socket.IO 坐席工作台实时事件网关
-│   │       └── modules/            # 24 个核心业务控制器与领域服务 (站点/挂件/独立对话页/会话/线索/知识库/FAQ/提示词/AI路由/热发布/CLI等)
-│   ├── ai-engine/                  # 统一 AI Agent 运行时引擎 (Python 3.10+ + FastAPI + psycopg)
-│   │   └── app/
-│   │       ├── main.py             # 双模式流式对话编排、AOP 护栏、Copilot 建议、自动质检与接口入口
-│   │       ├── gateway.py          # 多供应商 LLM / Embedding 动态解密调用网关与 30s 运行时配置缓存
-│   │       ├── rag_and_docs.py     # PDF/DOCX/MD 解析、语义分块与 pgvector + 全文 Hybrid RAG 检索
-│   │       ├── lead_cleaner.py     # 营销线索非结构化文本提取、去噪清洗与意向评分管线
-│   │       ├── faq_pipeline.py     # 会话知识缺口挖掘与标准 FAQ 自动生成管线
-│   │       └── crypto_utils.py     # 跨语言 AES-256-GCM 密钥解密与 PII 隐私脱敏工具
+│   │       ├── main.rs             # HTTP/SSE/WS 路由、鉴权中间件、启动初始化与优雅排空
+│   │       ├── admin_*.rs          # 管理台 24 个控制器的 Rust 移植（站点/会话/线索/知识/FAQ/AI/发布等）
+│   │       ├── ai_*.rs             # 内置 AI 运行时（多供应商网关/Hybrid RAG/人设话术/FAQ/线索清洗）
+│   │       ├── widget*.rs          # C 端挂件对话、SSE 流式、留电与同步网关
+│   │       ├── faq_*.rs / chat_page*.rs  # FAQ 门户与独立对话页服务端 SSR (Handlebars)
+│   │       ├── jobs_queue.rs       # PostgreSQL 持久化任务队列与 worker 心跳/重领
+│   │       ├── realtime.rs         # 原生 WebSocket /ws + Redis Pub/Sub 多实例扇出
+│   │       ├── supervisor.rs       # SO_REUSEPORT 蓝绿滚动发布与秒级回滚
+│   │       └── migrate/            # 幂等 SQL 迁移器 + 演示数据/默认提示词种子
+│   ├── migrations/                 # 版本化增量 SQL 迁移 (002~014，编译期嵌入二进制)
+│   ├── scripts/                    # Rust 端 E2E / 对拍 / 压测 / 加密互操作 gate 脚本
+│   └── Dockerfile                  # 多阶段构建（runtime 带构建工具链支持在线系统发布）
+├── apps/
 │   ├── console/                    # 运营、坐席与超级管理员中台 (React 19 + Vite 6 + TanStack Query)
 │   │   └── src/
 │   │       ├── pages/              # 15 个核心业务页面 (总览/工作台/线索池/多站点/提示词中心/知识库/FAQ/关键词/AI供应商/流程质检/沙盒/CLI发版/账号等)
@@ -160,7 +159,7 @@ AIChat/
 │   └── cli/                        # 管理员全量运维与热发布命令行工具 (@omnidesk/cli -> omnidesk.mjs)
 ├── packages/
 │   ├── faq-engine/                 # 安全 Handlebars 模板编译、CSS/URL 消毒、JSON-LD 构建与主题冒烟测试引擎
-│   ├── shared/                     # 跨端共享 TypeScript 领域模型与协议类型定义
+│   ├── shared/                     # 前端共享 TypeScript 领域模型与协议类型定义
 │   └── ui-tokens/                  # 统一视觉设计令牌 (CSS Variables)
 ├── skills/
 │   └── omnidesk-admin/             # 开箱即用的 AI 工作台管理员 Skill (含 CLI 执行体、安装脚本与运维参考手册)
@@ -168,11 +167,11 @@ AIChat/
 │   ├── nginx/default.conf.template # 多域名分流、SSE 零缓冲流式转发与热发布静态资源网关配置
 │   ├── postgres/init/              # PostgreSQL 16 初始化脚本 (pgvector / pg_trgm 扩展与基础核心表结构)
 │   ├── baota/                      # 宝塔面板 / 多站点宿主机零冲突高位端口自动避让启动脚本与反代模板
-│   └── systemd/                    # Linux 宿主机混合部署 systemd 守护进程单元模板
+│   └── systemd/                    # Linux 宿主机 Rust API supervisor / worker systemd 守护进程单元模板
 ├── prototype/                      # 零依赖纯静态高保真交互原型 (无需后端即可在浏览器完整体验设计交互)
-├── docs/                           # 10 份完整产品调研、技术架构、UI 规范与各阶段深度迭代工程方案
+├── docs/                           # 产品调研、技术架构、UI 规范与各阶段深度迭代工程方案
 ├── docker-compose.yml              # 本地开发基础设施编排 (PostgreSQL 16 + pgvector / Redis 7 / Nginx)
-└── docker-compose.prod.yml         # 生产环境全栈容器编排覆盖文件 (含 API / AI Engine 健康检查与热发布卷挂载)
+└── docker-compose.prod.yml         # 生产容器编排覆盖文件 (Rust API supervisor / Rust worker / Gateway / PG / Redis)
 ```
 
 ---
@@ -181,7 +180,7 @@ AIChat/
 
 ### 方式一：生产级全栈 Docker Compose 一键部署（推荐）
 
-仅需安装 **Docker** 与 **Docker Compose v2**，即可拉起包含数据库、向量引擎、缓存、FastAPI AI 引擎、NestJS 核心服务与 Nginx 分流网关的完整生产栈（上传文件落盘宿主机 `./data/storage`）：
+仅需安装 **Docker** 与 **Docker Compose v2**，即可拉起包含 PostgreSQL 16 + pgvector、Redis 7、Rust API supervisor（内置 AI 运行时 + 队列 worker）与 Nginx 分流网关的完整生产栈（上传文件与热发布产物落盘宿主机 `./data/storage`、`./data/releases`）：
 
 ```bash
 # 1. 克隆仓库
@@ -222,10 +221,10 @@ bash infra/baota/bootstrap-baota.sh cs.yourdomain.com
 
 ### 方式三：本地全栈源码开发调试
 
-环境要求：**Node.js >= 22**、**npm >= 10**、**Python >= 3.10**、**Docker**。
+环境要求：**Rust >= 1.80**、**Node.js >= 22**、**npm >= 10**、**Docker**。
 
 ```bash
-# 1. 安装依赖、准备开发环境变量并构建前端与共享包（避免 Linux 下 Docker 自动创建 root 权限空目录）
+# 1. 安装前端依赖、准备开发环境变量并构建前端与共享包
 npm install
 cp -n .env.example .env
 mkdir -p data/releases data/storage
@@ -234,24 +233,18 @@ npm run build
 # 2. 启动基础依赖容器 (PostgreSQL 16 + pgvector :54388, Redis :6388, Gateway :8788)
 npm run docker:up
 
-# 3. 执行数据库增量迁移
-npm run db:migrate
+# 3. 启动单一 Rust 后端（自动执行幂等 SQL 迁移；可选另开终端启动队列 worker）
+cargo run --manifest-path rust/Cargo.toml -- --mode serve
+# 可选：异步任务 worker（FAQ 生成 / 知识库重建 / 批量质检）
+JOB_QUEUE_CONSUMER_ENABLED=true cargo run --manifest-path rust/Cargo.toml -- --mode worker
 
-# 4. 启动 Python FastAPI AI 引擎 (:8100)
-cd apps/ai-engine
-python3 -m venv .venv && source .venv/bin/activate
-pip install -e .
-uvicorn app.main:app --reload --host 127.0.0.1 --port 8100
-
-# 5. 新开终端启动 NestJS API (:3100) 与 React Console 热更新开发服 (:5178)
-npm run dev:api
+# 4. 新开终端启动 React Console 热更新开发服 (:5178)
 npm run dev:console
 ```
 
 常用开发访问地址：
 - **React 管理中台（Vite HMR）**：`http://127.0.0.1:5178`（或通过 Nginx 统一网关 `http://127.0.0.1:8788`）
-- **后端 API 健康检查 / Swagger**：`http://127.0.0.1:3100/api/health`、`http://127.0.0.1:3100/api/docs`
-- **AI 引擎 OpenAPI 文档**：`http://127.0.0.1:8100/docs`
+- **Rust 后端健康检查**：`http://127.0.0.1:3100/api/health`
 - **挂件本地调试页**：`http://127.0.0.1:8788/widget/preview.html`
 
 ---

@@ -110,8 +110,6 @@ const EXCLUDED_DIR_NAMES: &[&str] = &[
 ];
 
 const MANAGED_DIRS: &[&str] = &[
-    "apps/api/src",
-    "apps/ai-engine/app",
     "apps/cli/src",
     "apps/console/src",
     "apps/widget/src",
@@ -127,11 +125,6 @@ const MANAGED_DIRS: &[&str] = &[
 ];
 
 const WORKSPACE_CONFIGS: &[&str] = &[
-    "apps/api/package.json",
-    "apps/api/tsconfig.json",
-    "apps/api/Dockerfile",
-    "apps/ai-engine/pyproject.toml",
-    "apps/ai-engine/Dockerfile",
     "apps/cli/package.json",
     "apps/cli/tsconfig.json",
     "apps/console/package.json",
@@ -281,11 +274,15 @@ fn releases_repo_root() -> PathBuf {
 
 fn system_repo_root() -> PathBuf {
     let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
-    if cwd.join("package.json").exists() && cwd.join("apps/api").exists() {
+    let looks_like_repo = |p: &FsPath| {
+        p.join("package.json").exists()
+            && (p.join("rust/Cargo.toml").exists() || p.join("apps/api").exists())
+    };
+    if looks_like_repo(&cwd) {
         return cwd;
     }
     let up2 = cwd.join("../..");
-    if up2.join("package.json").exists() && up2.join("apps/api").exists() {
+    if looks_like_repo(&up2) {
         return std::fs::canonicalize(&up2).unwrap_or(up2);
     }
     cwd

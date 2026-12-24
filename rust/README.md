@@ -327,3 +327,30 @@ scrypt password hashes.
   works without modifying the CLI; legacy validation/parity cases remain unchanged.
 - Frontend typecheck/build (`npm run build -w apps/console`, `npm run build -w apps/cli`) passes
   without frontend source changes.
+
+## P3 terminal orchestration cleanup (task 4.7)
+
+- Removed legacy `apps/api` (NestJS) and `apps/ai-engine` (FastAPI) from source, Docker Compose,
+  npm workspaces/scripts, CI, systemd units and Baota bootstrap; production is now only
+  `rust-api` (supervisor) + `rust-worker` + `gateway` (Nginx) + `postgres` + `redis`.
+- Moved versioned SQL migrations to `rust/migrations/` (embedded via `include_str!`); the Rust
+  build context now contains everything needed for image builds and online `system deploy`
+  (`rust/` + `infra/postgres/init` mount).
+- `docker-compose.prod.yml`: gateway `API_UPSTREAM`/`RUST_UPSTREAM`/`AI_UPSTREAM` all default to
+  `rust-api:3100`; worker `JOB_QUEUE_CONSUMER_ENABLED` defaults to `true`; shared
+  `./data/releases` volume is rw for the supervisor.
+- `docker-compose.yml` dev gateway upstreams default to local Rust `host.docker.internal:3100`.
+- Root `package.json`: explicit frontend workspaces, removed `db:migrate`/`db:seed`/`dev:api`/
+  `build:api`, added `dev:rust` / `dev:worker` / `build:rust` / `test:rust`; lockfile regenerated
+  without NestJS/Drizzle/Socket.IO deps.
+- `apps/cli` + tracked `skills/omnidesk-admin/cli/omnidesk.mjs`: repo detection and `system deploy`
+  accept the new `rust/Cargo.toml` layout (while still accepting legacy pulled source);
+  `system_repo_root()` in Rust detects the repo via `rust/Cargo.toml`.
+- `infra/systemd/omnidesk-api.service` runs `omnidesk-server --mode supervisor`; new
+  `omnidesk-worker.service`; removed `omnidesk-ai-engine.service`. Updated `.env.example`,
+  `.env.production.example`, Baota bootstrap, README architecture/quick-start and skill docs.
+- Crypto interop gate scripts (`crypto_interop_node.ts` / `crypto_interop_py.py`) are standalone
+  (no imports from removed backend apps) and still pass Node ↔ Python ↔ Rust parity.
+- E2E: `python3 rust/scripts/test_prod_compose.py` — verifies compose config has only the five
+  terminal services with zero `ai-engine` / `apps/api` / `API_UPSTREAM=api` residue, supervisor /
+  worker / gateway upstream defaults, npm workspace/script cleanup and removed legacy paths.
