@@ -8,6 +8,11 @@ mod crypto;
 mod crypto_gate;
 mod db;
 mod error;
+mod faq_engine;
+mod faq_markdown;
+mod faq_portal;
+mod faq_portal_config;
+mod faq_public;
 mod health;
 mod knowledge;
 mod leads;
@@ -88,6 +93,24 @@ fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/v1/widget/chat/stream", post(widget_stream::chat_stream_handler))
         .route("/api/v1/widget/lead", post(widget_lead::submit_lead_handler))
         .route("/api/v1/knowledge/search", post(knowledge::knowledge_search_handler))
+        .route("/faq", get(faq_public::render_global_home))
+        .route("/faq/list", get(faq_public::render_global_list))
+        .route("/faq/category/{category}", get(faq_public::render_global_category))
+        .route("/faq/tag/{tag}", get(faq_public::render_global_tag))
+        .route("/faq/p/{slug}", get(faq_public::render_legacy_detail))
+        .route("/faq/site/{site_key}", get(faq_public::render_site_home))
+        .route("/faq/site/{site_key}/list", get(faq_public::render_site_list))
+        .route("/faq/site/{site_key}/category/{category}", get(faq_public::render_site_category))
+        .route("/faq/site/{site_key}/tag/{tag}", get(faq_public::render_site_tag))
+        .route("/faq/site/{site_key}/p/{slug}", get(faq_public::render_site_detail))
+        .route("/faq/site/{site_key}/sitemap.xml", get(faq_public::render_site_sitemap))
+        .route("/sitemap-faq.xml", get(faq_public::render_global_sitemap))
+        .route("/_portal", get(faq_public::portal_dispatch))
+        .route("/_portal/{*path}", get(faq_public::portal_dispatch))
+        .route("/api/v1/public/faqs", get(faq_public::list_public_faqs))
+        .route("/api/v1/public/faqs/{slug}/feedback", post(faq_public::submit_public_feedback))
+        .route("/api/v1/public/faq-domain/allow-tls", get(faq_public::allow_tls))
+        .route("/api/v1/public/custom-domain/allow-tls", get(faq_public::allow_tls))
         .route(
             "/api/v1/widget/handoff-ticket",
             post(widget_sync::create_handoff_ticket_handler),

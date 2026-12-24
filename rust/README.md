@@ -80,3 +80,11 @@ scrypt password hashes.
   SQL fallback (`postgres-fallback`) mirrors Node (site isolation, topK, audience, scores)
 - Auth guard port: `auth.rs` (admin JWT bearer/cookie, CLI device token + scopes, dev bypass)
 - E2E test: `python3 rust/scripts/test_knowledge_search.py`
+
+## P1 FAQ portal SSR (task 2.7)
+
+- `GET /faq*`, `/_portal*`, `/sitemap-faq.xml` — Handlebars SSR of existing `.hbs` themes
+  (`handlebars` crate, JS-compatible escaping & helpers; `faq_markdown.rs` for answerHtml/TOC)
+- `GET /api/v1/public/faqs`, `POST /api/v1/public/faqs/:slug/feedback`,
+  `GET /api/v1/public/{faq-domain,custom-domain}/allow-tls`
+- E2E + Node HTML parity: `python3 rust/scripts/test_faq_portal.py` (requires template DB `omnidesk_demo_rust`)

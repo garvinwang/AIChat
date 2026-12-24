@@ -158,3 +158,25 @@ pub fn js_num_value(f: f64) -> Value {
         serde_json::json!(f)
     }
 }
+
+/// JS `encodeURIComponent`.
+pub fn js_encode_uri_component(s: &str) -> String {
+    let mut out = String::new();
+    for b in s.as_bytes() {
+        let c = *b as char;
+        if c.is_ascii_alphanumeric() || "-_.!~*'()".contains(c) {
+            out.push(c);
+        } else {
+            out.push_str(&format!("%{:02X}", b));
+        }
+    }
+    out
+}
+
+/// JS `String(v ?? '')`.
+pub fn js_nil_to_string(v: Option<&Value>) -> String {
+    match v {
+        None | Some(Value::Null) => String::new(),
+        Some(x) => js_string(Some(x)),
+    }
+}
