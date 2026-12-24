@@ -61,3 +61,9 @@ scrypt password hashes.
   calls the Python AI engine's `/v1/chat/stream` (streamed passthrough) and falls back to
   `/v1/chat/respond` + `api-fallback` when unreachable.
 - E2E test: `python3 rust/scripts/test_widget_stream.py` (needs docker PG/Redis + `omnidesk_demo_rust` template DB).
+
+## P1 handoff ticket + message sync (task 2.4)
+
+- `POST /api/v1/widget/handoff-ticket` — one-time ticket stored at Redis `od:chat_ticket:{token}` (EX 60)
+- `GET /api/v1/widget/conversations/:id/messages` — stateless HMAC `syncToken` verification + incremental messages
+- E2E test: `python3 rust/scripts/test_handoff_sync.py`

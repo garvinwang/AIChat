@@ -11,6 +11,21 @@ use crate::widget::{prepare_chat_session, validate_chat_input, SessionInput};
 use serde_json::{json, Value};
 use std::io::Read;
 
+/// Consumes a handoff ticket from stdin JSON `{"token": "...", "siteKey": "..."}`
+/// using the same Redis as the Node side (cross-language ticket interop checks).
+pub async fn run_ticket_consume() -> Result<(), Box<dyn std::error::Error>> {
+    let cfg = Config::from_env()?;
+    let mut redis = redis_client::create_manager(&cfg.redis_url).await?;
+    let mut buf = String::new();
+    std::io::stdin().read_to_string(&mut buf)?;
+    let parsed: Value = serde_json::from_str(&buf)?;
+    let token = parsed.get("token").and_then(|v| v.as_str());
+    let site_key = parsed.get("siteKey").and_then(|v| v.as_str()).unwrap_or("");
+    let payload = crate::chat_page::consume_handoff_ticket(&mut redis, token, site_key).await;
+    println!("{}", json!({ "payload": payload }));
+    Ok(())
+}
+
 pub async fn run_session_parity() -> Result<(), Box<dyn std::error::Error>> {
     let cfg = Config::from_env()?;
     let pool = db::create_pool(&cfg.database_url)?;

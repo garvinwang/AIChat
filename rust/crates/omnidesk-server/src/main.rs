@@ -1,5 +1,6 @@
 mod ai_client;
 mod ai_health;
+mod chat_page;
 mod chat_page_config;
 mod config;
 mod crypto;
@@ -21,6 +22,7 @@ mod unconverted;
 mod util;
 mod widget;
 mod widget_stream;
+mod widget_sync;
 
 use axum::http::{HeaderName, Request};
 use axum::routing::{get, post};
@@ -48,6 +50,8 @@ enum Mode {
     CryptoGate,
     /// Verification helper: run prepareChatSession from stdin JSON
     SessionParity,
+    /// Verification helper: consume a handoff ticket from stdin JSON
+    TicketConsume,
 }
 
 #[derive(Debug, Parser)]
@@ -79,6 +83,14 @@ fn build_router(state: Arc<AppState>) -> Router {
         .route("/healthz", get(healthz))
         .route("/api/health", get(health::api_health))
         .route("/api/v1/widget/chat/stream", post(widget_stream::chat_stream_handler))
+        .route(
+            "/api/v1/widget/handoff-ticket",
+            post(widget_sync::create_handoff_ticket_handler),
+        )
+        .route(
+            "/api/v1/widget/conversations/{id}/messages",
+            get(widget_sync::sync_conversation_messages_handler),
+        )
         .fallback(fallback_not_found)
         .layer(
             TraceLayer::new_for_http().make_span_with(|req: &Request<_>| {
@@ -182,5 +194,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             Ok(())
         }
         Mode::SessionParity => parity::run_session_parity().await,
+        Mode::TicketConsume => parity::run_ticket_consume().await,
     }
 }

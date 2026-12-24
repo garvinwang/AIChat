@@ -51,7 +51,7 @@ pub struct SessionInput {
     pub entry_channel: Option<String>,
 }
 
-fn js_len(s: &str) -> usize {
+pub(crate) fn js_len(s: &str) -> usize {
     s.encode_utf16().count()
 }
 
@@ -311,28 +311,28 @@ pub async fn check_rate_limit(
 
 // ---- Site loading ----
 
-struct SiteRow {
-    id: Uuid,
-    site_key: String,
-    name: String,
+pub(crate) struct SiteRow {
+    pub(crate) id: Uuid,
+    pub(crate) site_key: String,
+    pub(crate) name: String,
     allowed_domains: Vec<String>,
-    hmac_secret_enc: Option<String>,
-    theme_json: Value,
-    status: String,
+    pub(crate) hmac_secret_enc: Option<String>,
+    pub(crate) theme_json: Value,
+    pub(crate) status: String,
     chat_mode: Option<String>,
     marketing_config_json: Option<Value>,
     prompt_id: Option<Uuid>,
     extra_allowed_hosts: Vec<String>,
 }
 
-struct LoadedSite {
-    site: SiteRow,
+pub(crate) struct LoadedSite {
+    pub(crate) site: SiteRow,
     chat_mode: String,
     marketing_config: MarketingConfig,
     extra_allowed_hosts: Vec<String>,
 }
 
-async fn load_site_by_key(pool: &PgPool, site_key: &str) -> Result<LoadedSite, ApiError> {
+pub(crate) async fn load_site_by_key(pool: &PgPool, site_key: &str) -> Result<LoadedSite, ApiError> {
     let row = sqlx::query(
         "SELECT s.id, s.site_key, s.name, s.allowed_domains, s.hmac_secret_enc, s.theme_json,
                 s.status, s.chat_mode, s.marketing_config_json, s.prompt_id,
@@ -424,7 +424,7 @@ async fn load_site_by_key(pool: &PgPool, site_key: &str) -> Result<LoadedSite, A
     })
 }
 
-fn assert_origin_allowed(
+pub(crate) fn assert_origin_allowed(
     req_info: &RequestInfo,
     loaded: &LoadedSite,
 ) -> Result<(), ApiError> {

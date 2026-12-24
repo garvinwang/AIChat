@@ -16,7 +16,7 @@
 - [x] 2.1 复刻 `prepareChatSession`：站点配置、历史、procedures、policy、promptProfile、轮次、限流、HMAC 验签全部按现网逻辑实现；验证对同一输入产物与 Node `WidgetController` 输出一致
 - [x] 2.2 实现 SSE 端点 `/api/v1/widget/chat/stream`：`meta`/`delta`/`done` 事件序、`X-Accel-Buffering: no`、`human_active` 短路；验证 `curl -N` 看到逐字流式输出与正确事件序
 - [x] 2.3 实现内部 HTTP 调 Python `/v1/chat/stream`（`X-Internal-Token`）并流式透传 + 不可达时 `generateReply` 兜底；验证关闭线上 ai-engine 时仍返回降级兜底
-- [ ] 2.4 复刻跨端接力票据（`od:chat_ticket:*` 短 TTL + `GET`+`DEL` 消费）与无状态 `syncToken` 签发/校验；验证票据二次消费被拒、syncToken 篡改被拒
+- [x] 2.4 复刻跨端接力票据（`od:chat_ticket:*` 短 TTL + `GET`+`DEL` 消费）与无状态 `syncToken` 签发/校验；验证票据二次消费被拒、syncToken 篡改被拒
 - [ ] 2.5 实现公开线索采集端点，内部转 Python `/v1/leads/clean`；验证留电入库且 `internal_note` 不下发
 - [ ] 2.6 实现公开 RAG 检索（转 Python `/v1/rag/search`），验证站点隔离与 top-K 排序与现网一致
 - [ ] 2.7 实现 FAQ 公开读取与门户 SSR（`handlebars` 渲染现有 `.hbs` 主题）及 `/_portal`/`/faq`/`/sitemap-faq.xml` 路由；验证与 Node 现网输出的关键字段（TOC/JSON-LD/answerHtml）抽检一致
