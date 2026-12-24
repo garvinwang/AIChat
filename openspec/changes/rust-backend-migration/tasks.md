@@ -22,7 +22,7 @@
 - [x] 2.7 实现 FAQ 公开读取与门户 SSR（`handlebars` 渲染现有 `.hbs` 主题）及 `/_portal`/`/faq`/`/sitemap-faq.xml` 路由；验证与 Node 现网输出的关键字段（TOC/JSON-LD/answerHtml）抽检一致
 - [x] 2.8 实现 `/chat/:siteKey` 独立对话页 SSR；验证三种打开模式与参数透传与现网一致
 - [x] 2.9 在 `infra/nginx/default.conf.template` 新增 `RUST_UPSTREAM`，将公开前缀切到 Rust；验证切回 `API_UPSTREAM` 可无感回滚
-- [ ] 2.10 关闭旧 api 实例做 C 端全流程回归，并跑 1k 并发 SSE 长连接压测；验证功能等价且单机资源（内存/CPU）优于旧栈
+- [x] 2.10 关闭旧 api 实例做 C 端全流程回归，并跑 1k 并发 SSE 长连接压测；验证功能等价且单机资源（内存/CPU）优于旧栈
 
 ## 3. P2 — AI 运行时移植（下线 FastAPI）
 

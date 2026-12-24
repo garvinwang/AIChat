@@ -106,3 +106,11 @@ scrypt password hashes.
 - Rollback without touching template/code: set `RUST_UPSTREAM=api:3100` (prod) or
   `RUST_UPSTREAM=host.docker.internal:3100` (dev) and restart gateway.
 - E2E: `python3 rust/scripts/test_nginx_gray.py`
+
+## P1 full regression + 1k SSE load test (task 2.10)
+
+- Regression: `bash rust/scripts/run_p1_e2e_all.sh` (session parity, widget stream, handoff/sync,
+  widget lead, knowledge search, FAQ portal, chat page, nginx gray routing)
+- Load: `python3 rust/scripts/load_test_sse.py --target rust|node --concurrency 1000 --hold 2.5`
+  - Result on this machine: Rust 1000/1000 ok, peak RSS 135.7 MB, elapsed 5.22 s;
+    Node (apps/api dist) 1000/1000 ok, peak RSS 255.9 MB, elapsed 9.98 s.
