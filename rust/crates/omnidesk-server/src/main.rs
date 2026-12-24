@@ -47,6 +47,7 @@ mod site_assets;
 mod site_origin;
 mod state;
 mod storage;
+mod supervisor;
 mod unconverted;
 mod util;
 mod validation;
@@ -66,7 +67,9 @@ use config::Config;
 use error::ApiError;
 use serde_json::{json, Value};
 use state::AppState;
-use std::sync::Arc;
+use std::net::SocketAddr;
+use std::sync::{Arc, OnceLock};
+use std::time::Duration;
 use tower_http::catch_panic::CatchPanicLayer;
 use tower_http::request_id::{MakeRequestUuid, PropagateRequestIdLayer, SetRequestIdLayer};
 use tower_http::trace::{DefaultOnRequest, DefaultOnResponse, TraceLayer};
@@ -78,6 +81,8 @@ enum Mode {
     Serve,
     /// Durable job queue worker
     Worker,
+    /// Blue/green process supervisor (PID1 in production Compose)
+    Supervisor,
     /// Run database migrations + default bootstrap and exit
     Migrate,
     /// Cross-language crypto interop gate helper (Node <-> Python <-> Rust)
@@ -125,6 +130,79 @@ async fn nest_post_status(req: AxumRequest, next: Next) -> Response {
         *resp.status_mut() = StatusCode::CREATED;
     }
     resp
+}
+
+
+static SELF_SHUTDOWN_TX: OnceLock<tokio::sync::watch::Sender<bool>> = OnceLock::new();
+
+/// Requests this process to stop accepting new connections and drain in-flight ones.
+pub fn trigger_graceful_shutdown() {
+    if let Some(tx) = SELF_SHUTDOWN_TX.get() {
+        let _ = tx.send(true);
+    } else {
+        std::process::exit(0);
+    }
+}
+
+pub fn schedule_self_graceful_shutdown(delay_ms: u64) {
+    tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(delay_ms)).await;
+        trigger_graceful_shutdown();
+    });
+}
+
+fn bind_api_listener(addr: &str) -> std::io::Result<tokio::net::TcpListener> {
+    use socket2::{Domain, Protocol, Socket, Type};
+    let sock_addr: SocketAddr = addr.parse().map_err(|e| {
+        std::io::Error::new(std::io::ErrorKind::InvalidInput, format!("invalid bind addr: {e}"))
+    })?;
+    let domain = if sock_addr.is_ipv4() { Domain::IPV4 } else { Domain::IPV6 };
+    let socket = Socket::new(domain, Type::STREAM, Some(Protocol::TCP))?;
+    socket.set_reuse_address(true)?;
+    #[cfg(unix)]
+    socket.set_reuse_port(true)?;
+    socket.set_nonblocking(true)?;
+    socket.bind(&sock_addr.into())?;
+    socket.listen(1024)?;
+    let std_listener: std::net::TcpListener = socket.into();
+    tokio::net::TcpListener::from_std(std_listener)
+}
+
+fn write_ready_file() {
+    let Ok(path) = std::env::var("OMNIDESK_READY_FILE") else {
+        return;
+    };
+    if path.is_empty() {
+        return;
+    }
+    if let Some(parent) = std::path::Path::new(&path).parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let body = json!({
+        "pid": std::process::id(),
+        "releaseNo": std::env::var("OMNIDESK_RELEASE_NO").unwrap_or_else(|_| "BOOT-INIT".to_string()),
+        "slot": std::env::var("OMNIDESK_SLOT").unwrap_or_else(|_| "blue".to_string()),
+        "startedAt": chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
+    });
+    let tmp = format!("{path}.tmp-{}", std::process::id());
+    if std::fs::write(&tmp, body.to_string()).is_ok() {
+        let _ = std::fs::rename(&tmp, &path);
+    }
+}
+
+async fn wait_os_shutdown_signal() {
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{signal, SignalKind};
+        if let Ok(mut term) = signal(SignalKind::terminate()) {
+            tokio::select! {
+                _ = term.recv() => {}
+                _ = tokio::signal::ctrl_c() => {}
+            }
+            return;
+        }
+    }
+    let _ = tokio::signal::ctrl_c().await;
 }
 
 fn build_router(state: Arc<AppState>) -> Router {
@@ -277,14 +355,63 @@ async fn run_serve(cfg: Config) -> Result<(), Box<dyn std::error::Error>> {
     realtime::start(&cfg.redis_url);
     // Mirror ReleasesController.onModuleInit(): seed default release directories.
     admin_releases::initialize_default_release_dirs(&state).await;
+    // Materialize active static releases from shared storage (multi-instance consistency).
+    admin_releases::sync_active_web_releases(&state).await;
+    let sync_state = state.clone();
+    tokio::spawn(async move {
+        let secs = std::env::var("RELEASES_SYNC_INTERVAL_SEC")
+            .ok()
+            .and_then(|s| s.parse::<u64>().ok())
+            .unwrap_or(2);
+        if secs == 0 {
+            return;
+        }
+        let mut ticker = tokio::time::interval(Duration::from_secs(secs));
+        ticker.tick().await;
+        loop {
+            ticker.tick().await;
+            admin_releases::sync_active_web_releases(&sync_state).await;
+        }
+    });
     let app = build_router(state);
     let addr = format!("{}:{}", cfg.api_host, cfg.api_port);
-    let listener = tokio::net::TcpListener::bind(&addr).await?;
+    let listener = bind_api_listener(&addr)?;
+    write_ready_file();
+    let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
+    let _ = SELF_SHUTDOWN_TX.set(shutdown_tx.clone());
+    tokio::spawn(async move {
+        wait_os_shutdown_signal().await;
+        let _ = shutdown_tx.send(true);
+    });
+    let drain_secs = std::env::var("OMNIDESK_DRAIN_TIMEOUT_SEC")
+        .ok()
+        .and_then(|s| s.parse::<u64>().ok())
+        .unwrap_or(120);
+    let mut drain_rx = shutdown_rx.clone();
+    tokio::spawn(async move {
+        while !*drain_rx.borrow() {
+            if drain_rx.changed().await.is_err() {
+                return;
+            }
+        }
+        tracing::info!(drain_secs, "graceful shutdown: draining in-flight connections");
+        tokio::time::sleep(Duration::from_secs(drain_secs)).await;
+        tracing::warn!("drain timeout reached; exiting process");
+        std::process::exit(0);
+    });
     tracing::info!(%addr, "omnidesk-server listening");
     axum::serve(
         listener,
         app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
     )
+    .with_graceful_shutdown(async move {
+        let mut rx = shutdown_rx;
+        while !*rx.borrow() {
+            if rx.changed().await.is_err() {
+                break;
+            }
+        }
+    })
     .await?;
     Ok(())
 }
@@ -358,6 +485,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     match args.mode {
         Mode::Serve => run_serve(cfg).await,
         Mode::Worker => run_worker(cfg).await,
+        Mode::Supervisor => supervisor::run_supervisor(cfg).await,
         Mode::Migrate => run_migrate(&cfg).await.map(|_| ()).map_err(|e| e.into()),
         Mode::CryptoGate => {
             crypto_gate::run()?;

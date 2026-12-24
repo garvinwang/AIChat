@@ -258,3 +258,39 @@ scrypt password hashes.
 - E2E: `python3 rust/scripts/test_async_worker.py` — enqueue-only serve, SKIP LOCKED row lock,
   heartbeat preventing stale takeover by a second worker, and hard-kill crash → stale requeue →
   single retry with no duplicate candidates.
+
+## P3 zero-downtime hot release (task 4.5)
+
+- Frontend static releases (`console` / `widget` / `faq-portal` themes) keep the
+  “build → archive → shared `./data/releases` volume → Nginx static mount” pipeline:
+  - `deploy_release_core` / `rollback_release` write the release archive to local storage
+    and atomically refresh `current` (assets first, entry files/templates last).
+  - `sync_active_web_releases` materializes active releases from `STORAGE_DIR` on startup, and
+    serve instances poll active `web_releases` every `RELEASES_SYNC_INTERVAL_SEC` (default 2s)
+    so instances with independent release directories converge without restarting.
+  - Prod Compose mounts `./data/releases` read-write into `rust-api` (shared with blue/green
+    children and the gateway), while the gateway remains read-only.
+- `system deploy` for Rust source payloads builds a new server binary and rolls it out:
+  - `rust/Cargo.toml` in the uploaded bundle triggers `cargo build --release --bin omnidesk-server`
+    (or `OMNIDESK_SYSTEM_BUILD_CMD` / `OMNIDESK_BUILT_BINARY_PATH` build hook; timeout
+    `OMNIDESK_SYSTEM_BUILD_TIMEOUT_SEC`).
+  - The built binary is installed to `RELEASES_DIR/system/bin/<releaseNo>/omnidesk-server`
+    (and mirrored to storage) alongside the source archive, so rollback reuses the binary
+    directly without rebuilding.
+  - Legacy Node source bundles (no `rust/Cargo.toml`) keep the original `npm run build` path.
+- New `--mode supervisor` PID1 process (`supervisor.rs`):
+  - runs the active `serve` child on port `API_PORT`, listening with `SO_REUSEPORT` so the
+    opposite slot (`blue`/`green`) can start on the same port, wait for its ready file, then
+    signal the old child `SIGTERM` to drain in-flight connections (`OMNIDESK_DRAIN_TIMEOUT_SEC`,
+    default 120s) while new connections are accepted by both slots during the overlap.
+  - control API on `127.0.0.1:${OMNIDESK_SUPERVISOR_PORT}` (default `API_PORT+1`), protected by
+    `OMNIDESK_SUPERVISOR_TOKEN`: `POST /rollout`, `GET /state`; active slot state persisted in
+    `RELEASES_DIR/system/slots.json` and restored on restart.
+  - `restartStrategy` reports `supervisor_blue_green`; rollback to a release with an installed
+    binary switches slots directly (sub-second, no build); `restart=false` keeps `skipped`.
+- Graceful shutdown hook in `serve` writes `OMNIDESK_READY_FILE` after listener bind, reacts to
+  `SIGTERM`/`SIGINT` with axum graceful shutdown and a hard-exit drain deadline.
+- E2E: `python3 rust/scripts/test_hot_release.py` — two live + one cold instance consistency for
+  all three static targets, FAQ SSR theme switch, fast rollback, supervisor blue/green deploy
+  with an in-flight SSE chat stream and an in-flight async worker job surviving the switch,
+  second deploy and sub-second binary rollback without rebuild.

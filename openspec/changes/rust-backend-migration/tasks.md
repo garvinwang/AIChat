@@ -38,7 +38,7 @@
 - [x] 4.2 管理台 24 控制器按域分批迁移（sites/auth/users/dashboard/knowledge/faq/prompts/keywords/leads/ai-providers/audit/analytics/cli/releases/system/jobs）；每批用 `omnidesk` CLI 与 Console 单页回归验证
 - [x] 4.3 后台实时：原生 WS `/ws` + Redis Pub/Sub 扇出 `conversation:updated`/`lead:captured`；`InboxPage`/`LeadsPage` 由 `socket.io-client` 改为原生 WS client；验证双实例下跨实例事件可达
 - [x] 4.4 持久化任务队列：`async_jobs` + `FOR UPDATE SKIP LOCKED` worker + 「running 超时无心跳→重回 queued」清扫器 + 进度上报；验证 worker 崩溃后任务被重领且不重复
-- [ ] 4.5 热发布：验证前端三端静态热发布链路多实例一致 + `system deploy` 滚动/蓝绿 + 秒级回滚；验证升级期间在途会话/任务无丢失
+- [x] 4.5 热发布：验证前端三端静态热发布链路多实例一致 + `system deploy` 滚动/蓝绿 + 秒级回滚；验证升级期间在途会话/任务无丢失
 - [ ] 4.6 `omnidesk` CLI 全命令回归 + Console 全页面回归；验证无需改 CLI/前端即可全量通过
 - [ ] 4.7 从编排移除 api/ai-engine，清理 npm workspace 与脚本；验证 `docker compose config` 无残留、生产仅剩 Rust + Nginx + PG + Redis
 

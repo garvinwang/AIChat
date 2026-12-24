@@ -56,6 +56,27 @@ const KEEP_LOCAL_SYSTEM_ARCHIVES: usize = 8;
 const MAX_RELEASE_BUNDLE_BYTES: usize = 55 * 1024 * 1024;
 const MAX_SYSTEM_BUNDLE_BYTES: usize = 80 * 1024 * 1024;
 
+const ALLOWED_UPLOAD_TOP_ENTRIES: &[&str] = &[
+    "package.json",
+    "package-lock.json",
+    "tsconfig.base.json",
+    ".gitignore",
+    ".github",
+    ".env.example",
+    ".env.production.example",
+    "LICENSE",
+    "README.md",
+    "docker-compose.yml",
+    "docker-compose.prod.yml",
+    "apps",
+    "packages",
+    "infra",
+    "docs",
+    "prototype",
+    "skills",
+    "rust",
+];
+
 const ALLOWED_TOP_ENTRIES: &[&str] = &[
     "package.json",
     "package-lock.json",
@@ -85,6 +106,7 @@ const EXCLUDED_DIR_NAMES: &[&str] = &[
     "data",
     ".turbo",
     ".cache",
+    "target",
 ];
 
 const MANAGED_DIRS: &[&str] = &[
@@ -101,6 +123,7 @@ const MANAGED_DIRS: &[&str] = &[
     "docs",
     "prototype",
     "skills/omnidesk-admin",
+    "rust",
 ];
 
 const WORKSPACE_CONFIGS: &[&str] = &[
@@ -576,6 +599,7 @@ fn validate_and_extract_source_tarball(
     let mut total_bytes: u64 = 0;
     let mut has_root_pkg = false;
     let mut has_api_pkg = false;
+    let mut has_rust_manifest = false;
     let mut violations: Vec<String> = Vec::new();
     {
         let decoder = GzDecoder::new(Cursor::new(tar_buf));
@@ -615,7 +639,7 @@ fn validate_and_extract_source_tarball(
                 continue;
             }
             let top_seg = entry_path.split('/').next().unwrap_or("");
-            if !ALLOWED_TOP_ENTRIES.contains(&top_seg) {
+            if !ALLOWED_UPLOAD_TOP_ENTRIES.contains(&top_seg) {
                 if violations.len() < 5 {
                     violations.push(format!("不在白名单内的顶层路径: {entry_path}"));
                 }
@@ -629,6 +653,9 @@ fn validate_and_extract_source_tarball(
                 }
                 if entry_path == "apps/api/package.json" {
                     has_api_pkg = true;
+                }
+                if entry_path == "rust/Cargo.toml" {
+                    has_rust_manifest = true;
                 }
             }
         }
@@ -650,9 +677,9 @@ fn validate_and_extract_source_tarball(
             "代码包解压总大小超过 200MB 限制".to_string(),
         ));
     }
-    if !has_root_pkg || !has_api_pkg {
+    if !has_root_pkg || (!has_api_pkg && !has_rust_manifest) {
         return Err(ApiError::BadRequest(
-            "代码包缺少根目录 package.json 或 apps/api/package.json".to_string(),
+            "代码包缺少根目录 package.json、apps/api/package.json 或 rust/Cargo.toml".to_string(),
         ));
     }
 
@@ -1573,6 +1600,112 @@ fn ensure_default_release_dirs_sync(
 
 pub async fn initialize_default_release_dirs(state: &AppState) {
     ensure_default_release_dirs_once(state).await;
+}
+
+/// Materialize active static web releases from shared storage when this instance's
+/// local RELEASES_DIR is cold (e.g. a second host or a freshly mounted volume).
+pub async fn sync_active_web_releases(state: &AppState) {
+    let rows = match sqlx::query(
+        "SELECT target, theme_key, release_no, storage_key
+         FROM web_releases
+         WHERE tenant_id = $1::uuid AND is_active = TRUE AND target IN ('console','widget','faq-portal')",
+    )
+    .bind(DEFAULT_TENANT_ID)
+    .fetch_all(&state.db)
+    .await
+    {
+        Ok(r) => r,
+        Err(err) => {
+            tracing::warn!(%err, "[omnidesk-releases] sync active releases query failed");
+            return;
+        }
+    };
+    let root = releases_root(state);
+    for row in rows {
+        let target = normalize_target(Some(&row_string(&row, "target")));
+        let theme_key = match normalize_theme_key(
+            &target,
+            Some(
+                &row_opt_string(&row, "theme_key")
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or_else(|| "default".to_string()),
+            ),
+        ) {
+            Ok(k) => k,
+            Err(_) => continue,
+        };
+        let release_no = row_string(&row, "release_no");
+        let storage_key = row_string(&row, "storage_key");
+        let required = required_entry_for(&target);
+        let target_dir = resolve_target_dir(&root, &target, &theme_key);
+        let release_dir = target_dir.join(&release_no);
+        let current_dir = target_dir.join("current");
+        let needs_sync = !release_dir.join(required).exists()
+            || !current_dir.join(required).exists()
+            || {
+                let meta_path = current_dir.join("release-meta.json");
+                match std::fs::read_to_string(&meta_path)
+                    .ok()
+                    .and_then(|raw| serde_json::from_str::<Value>(&raw).ok())
+                {
+                    Some(meta) => {
+                        meta.get("releaseNo")
+                            .and_then(|v| v.as_str())
+                            .map(|s| s != release_no.as_str())
+                            .unwrap_or(true)
+                    }
+                    None => true,
+                }
+            };
+        if !needs_sync {
+            continue;
+        }
+        if !release_dir.join(required).exists() {
+            let tar_buf = match storage_get_buffer(state, &storage_key).await {
+                Ok(b) => b,
+                Err(err) => {
+                    tracing::warn!(%err, target = %target, release = %release_no, "[omnidesk-releases] active archive unavailable in storage");
+                    continue;
+                }
+            };
+            let dest = release_dir.clone();
+            let req_entry = required.to_string();
+            let target_c = target.clone();
+            let extract = tokio::task::spawn_blocking(move || {
+                validate_and_extract_release_tarball(&tar_buf, &dest, &req_entry, &target_c)
+            })
+            .await;
+            match extract {
+                Ok(Ok(_)) => {}
+                Ok(Err(err)) => {
+                    tracing::warn!(?err, target = %target, release = %release_no, "[omnidesk-releases] active archive extract failed");
+                    continue;
+                }
+                Err(err) => {
+                    tracing::warn!(%err, "[omnidesk-releases] active archive extract task failed");
+                    continue;
+                }
+            }
+            let meta = json!({
+                "target": target,
+                "themeKey": theme_key,
+                "releaseNo": release_no,
+                "restoredAt": iso_utc(Utc::now()),
+            });
+            if let Ok(json_s) = serde_json::to_string_pretty(&meta) {
+                let _ = tokio::fs::write(release_dir.join("release-meta.json"), json_s).await;
+            }
+        }
+        let sync_target = target_dir.clone();
+        let sync_release = release_no.clone();
+        if let Err(err) = tokio::task::spawn_blocking(move || {
+            sync_release_to_active_dir(&sync_target, &sync_release)
+        })
+        .await
+        {
+            tracing::warn!(%err, target = %target, release = %release_no, "[omnidesk-releases] sync active dir task failed");
+        }
+    }
 }
 
 async fn ensure_default_release_dirs_once(state: &AppState) {
@@ -2932,8 +3065,53 @@ fn env_truthy(name: &str) -> bool {
     std::env::var(name).map(|v| !v.is_empty()).unwrap_or(false)
 }
 
+fn supervisor_endpoint() -> Option<(String, String)> {
+    let url = std::env::var("OMNIDESK_SUPERVISOR_URL")
+        .ok()
+        .map(|s| s.trim_end_matches('/').to_string())
+        .filter(|s| !s.is_empty())?;
+    let token = std::env::var("OMNIDESK_SUPERVISOR_TOKEN")
+        .ok()
+        .filter(|s| !s.is_empty())?;
+    Some((url, token))
+}
+
+async fn supervisor_rollout(
+    state: &AppState,
+    release_no: &str,
+    binary_path: &FsPath,
+) -> Result<Value, String> {
+    let Some((url, token)) = supervisor_endpoint() else {
+        return Err("supervisor control endpoint not configured".to_string());
+    };
+    let resp = state
+        .http
+        .post(format!("{url}/rollout"))
+        .header("x-supervisor-token", token)
+        .json(&json!({
+            "releaseNo": release_no,
+            "binaryPath": binary_path.to_string_lossy(),
+        }))
+        .send()
+        .await
+        .map_err(|e| format!("supervisor rollout request failed: {e}"))?;
+    let status = resp.status();
+    let text = resp.text().await.unwrap_or_default();
+    if !status.is_success() {
+        return Err(format!(
+            "supervisor rollout failed ({status}): {}",
+            js_slice_last(&text, 500)
+        ));
+    }
+    serde_json::from_str::<Value>(&text)
+        .map_err(|e| format!("invalid supervisor rollout response: {e}"))
+}
+
 async fn detect_restart_strategy() -> String {
     use std::process::Stdio;
+    if supervisor_endpoint().is_some() {
+        return "supervisor_blue_green".to_string();
+    }
     if env_truthy("OMNIDESK_RESTART_CMD") {
         return "custom_cmd".to_string();
     }
@@ -3046,6 +3224,143 @@ async fn schedule_graceful_restart() -> String {
         }
     });
     strategy
+}
+
+async fn build_rust_system_binary(
+    repo_root: &FsPath,
+    release_no: &str,
+) -> Result<PathBuf, String> {
+    let timeout_secs: u64 = std::env::var("OMNIDESK_SYSTEM_BUILD_TIMEOUT_SEC")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(600);
+    let explicit_out = std::env::var("OMNIDESK_BUILT_BINARY_PATH")
+        .ok()
+        .filter(|s| !s.is_empty())
+        .map(|s| {
+            let p = PathBuf::from(s);
+            if p.is_absolute() {
+                p
+            } else {
+                repo_root.join(p)
+            }
+        });
+
+    let build_res: Result<(), String> = if let Some(cmd) = std::env::var("OMNIDESK_SYSTEM_BUILD_CMD")
+        .ok()
+        .filter(|s| !s.is_empty())
+    {
+        let args: Vec<String> = vec!["-c".to_string(), cmd];
+        let (code, stdout, stderr) =
+            run_command_with_timeout("sh", &args, repo_root, timeout_secs * 1000).await;
+        if code != Some(0) {
+            let detail = if !stderr.is_empty() { stderr } else { stdout };
+            Err(format!("Rust 构建命令失败: {}", js_slice_last(&detail, 1000)))
+        } else {
+            Ok(())
+        }
+    } else {
+        let manifest = repo_root.join("rust/Cargo.toml");
+        if !manifest.exists() {
+            return Err("源码包中未找到 rust/Cargo.toml".to_string());
+        }
+        let args: Vec<String> = vec![
+            "build".to_string(),
+            "--release".to_string(),
+            "--bin".to_string(),
+            "omnidesk-server".to_string(),
+            "--manifest-path".to_string(),
+            manifest.to_string_lossy().to_string(),
+        ];
+        let (code, stdout, stderr) =
+            run_command_with_timeout("cargo", &args, repo_root, timeout_secs * 1000).await;
+        if code != Some(0) {
+            let detail = if !stderr.is_empty() { stderr } else { stdout };
+            Err(format!(
+                "Rust 后端编译失败 (cargo build --release): {}",
+                js_slice_last(&detail, 1200)
+            ))
+        } else {
+            Ok(())
+        }
+    };
+    build_res?;
+
+    let built = explicit_out
+        .unwrap_or_else(|| repo_root.join("rust/target/release/omnidesk-server"));
+    if !built.is_file() {
+        return Err(format!("构建完成但未找到二进制文件: {}", built.display()));
+    }
+    let _ = release_no;
+    Ok(built)
+}
+
+async fn schedule_binary_restart(binary: PathBuf) -> String {
+    let strategy = detect_restart_strategy().await;
+    let strategy_for_task = strategy.clone();
+    let repo_root = system_repo_root();
+    tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(750)).await;
+        if strategy_for_task == "custom_cmd" {
+            if let Ok(cmd) = std::env::var("OMNIDESK_RESTART_CMD") {
+                if !cmd.is_empty() {
+                    spawn_detached_sh(&cmd, Some(&repo_root));
+                }
+            }
+            return;
+        }
+        if strategy_for_task == "systemd" {
+            spawn_detached_sh("sleep 0.3 && systemctl restart omnidesk-api", None);
+            return;
+        }
+        if strategy_for_task == "pm2" {
+            spawn_detached_sh("sleep 0.3 && pm2 reload all", Some(&repo_root));
+            return;
+        }
+        // local_respawn / container_supervisor fallback: hand off to the freshly installed binary.
+        let pid = std::process::id();
+        let script = format!(
+            "sleep 0.4; kill -TERM {pid} 2>/dev/null || true; sleep 0.6; nohup '{}' --mode serve >/dev/null 2>&1 &",
+            binary.to_string_lossy().replace('\'', "'\\''")
+        );
+        spawn_detached_sh(&script, Some(&repo_root));
+    });
+    strategy
+}
+
+async fn install_system_binary(
+    state: &AppState,
+    system_dir: &FsPath,
+    release_no: &str,
+    built_binary: &FsPath,
+) -> Result<(PathBuf, String), ApiError> {
+    let bin_dir = system_dir.join("bin").join(release_no);
+    tokio::fs::create_dir_all(&bin_dir)
+        .await
+        .map_err(internal)?;
+    let dest = bin_dir.join("omnidesk-server");
+    let src = built_binary.to_path_buf();
+    let dest_c = dest.clone();
+    tokio::task::spawn_blocking(move || -> Result<(), String> {
+        std::fs::copy(&src, &dest_c).map_err(|e| e.to_string())?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&dest_c, std::fs::Permissions::from_mode(0o755))
+                .map_err(|e| e.to_string())?;
+        }
+        Ok(())
+    })
+    .await
+    .map_err(internal)?
+    .map_err(ApiError::Internal)?;
+    let bytes = tokio::fs::read(&dest).await.map_err(internal)?;
+    let sha = sha256_hex(&bytes);
+    let storage_key = format!("releases/system/bin/{release_no}/omnidesk-server");
+    if let Err(err) = storage_put_buffer(state, &storage_key, &bytes).await {
+        tracing::warn!(%err, "[omnidesk-system] binary storage archive failed");
+    }
+    Ok((dest, sha))
 }
 
 async fn notify_ai_engine_reload(state: &AppState, restart_process: bool) {
@@ -3293,20 +3608,35 @@ async fn deploy_system_inner(
 
     ensure_baseline_snapshot(state).await?;
     let _ = create_repo_source_archive(repo_root.clone(), backup_tar.to_path_buf()).await?;
-
-    let prev_lock_hash = file_sha_or_none(&repo_root.join("package-lock.json"))
-        .map_err(ApiError::Internal)?;
-    let prev_py_hash = file_sha_or_none(&repo_root.join("apps/ai-engine/pyproject.toml"))
-        .map_err(ApiError::Internal)?;
-
-    if let Err(build_err) = apply_and_build(
-        &repo_root,
-        stage_dir,
-        prev_lock_hash,
-        prev_py_hash,
-    )
-    .await
-    {
+    let rust_payload = stage_dir.join("rust/Cargo.toml").exists();
+    let release_no = next_system_release_no(state).await?;
+    let build_result: Result<Option<PathBuf>, String> = if rust_payload {
+        let stage_c = stage_dir.to_path_buf();
+        let repo_c = repo_root.clone();
+        let apply_res = tokio::task::spawn_blocking(move || {
+            apply_staged_source_to_repo(&stage_c, &repo_c)
+        })
+        .await
+        .map_err(|e| e.to_string())
+        .and_then(|res| res);
+        match apply_res {
+            Ok(()) => build_rust_system_binary(&repo_root, &release_no)
+                .await
+                .map(Some),
+            Err(err) => Err(err),
+        }
+    } else {
+        let prev_lock_hash = file_sha_or_none(&repo_root.join("package-lock.json"))
+            .map_err(ApiError::Internal)?;
+        let prev_py_hash = file_sha_or_none(&repo_root.join("apps/ai-engine/pyproject.toml"))
+            .map_err(ApiError::Internal)?;
+        apply_and_build(&repo_root, stage_dir, prev_lock_hash, prev_py_hash)
+            .await
+            .map(|_| None)
+    };
+    let built_binary = match build_result {
+        Ok(v) => v,
+        Err(build_err) => {
         let restore_stage = std::env::temp_dir().join(format!(
             "omnidesk-sys-restore-{}",
             Utc::now().timestamp_millis()
@@ -3352,9 +3682,8 @@ async fn deploy_system_inner(
         return Err(ApiError::BadRequest(format!(
             "系统代码更新编译失败，已自动回滚至更新前源码: {build_err}"
         )));
-    }
-
-    let release_no = next_system_release_no(state).await?;
+        }
+    };
     let note_base = match fields.get("note").map(|s| s.as_str()) {
         Some(s) if !s.is_empty() => s,
         _ => "CLI 在线全栈系统代码更新",
@@ -3378,6 +3707,11 @@ async fn deploy_system_inner(
 
     let storage_key = format!("releases/system/{release_no}.tar.gz");
     let _ = storage_put_buffer(state, &storage_key, &file_bytes).await;
+    let installed_binary = if let Some(bin) = built_binary.as_ref() {
+        Some(install_system_binary(state, &system_dir, &release_no, bin).await?.0)
+    } else {
+        None
+    };
 
     let with_web = fields
         .get("withWeb")
@@ -3442,6 +3776,21 @@ async fn deploy_system_inner(
         synced_web.insert("faq-portal".into(), pick(faq_rel));
     }
 
+    let should_restart = fields
+        .get("restart")
+        .map(|v| v != "false")
+        .unwrap_or(true);
+    let mut supervisor_switch: Option<Value> = None;
+    if should_restart {
+        if let (Some(bin), Some(_)) = (installed_binary.as_ref(), supervisor_endpoint()) {
+            let res = supervisor_rollout(state, &release_no, bin)
+                .await
+                .map_err(|e| ApiError::Internal(format!("蓝绿发布切换失败: {e}")))?;
+            tracing::info!(%release_no, ?res, "[omnidesk-system] supervisor blue/green rollout complete");
+            supervisor_switch = Some(res);
+        }
+    }
+
     let mut tx = state.db.begin().await.map_err(internal)?;
     let tx_res: Result<(), sqlx::Error> = async {
         sqlx::query(
@@ -3500,15 +3849,15 @@ async fn deploy_system_inner(
     )
     .await;
 
-    let should_restart = fields
-        .get("restart")
-        .map(|v| v != "false")
-        .unwrap_or(true);
     notify_ai_engine_reload(state, should_restart).await;
-    let restart_strategy = if should_restart {
-        schedule_graceful_restart().await
-    } else {
+    let restart_strategy = if !should_restart {
         "skipped".to_string()
+    } else if supervisor_switch.is_some() {
+        "supervisor_blue_green".to_string()
+    } else if let Some(bin) = installed_binary.clone() {
+        schedule_binary_restart(bin).await
+    } else {
+        schedule_graceful_restart().await
     };
 
     let deployed_at = iso_utc(Utc::now());
@@ -3640,6 +3989,93 @@ async fn rollback_system_code(
         tokio::fs::create_dir_all(&system_dir)
             .await
             .map_err(internal)?;
+
+        // Fast path: releases built by the Rust blue/green pipeline carry an installed binary.
+        // Rolling back reuses that binary directly (no rebuild), giving sub-second switching.
+        let bin_local = system_dir
+            .join("bin")
+            .join(&release_no)
+            .join("omnidesk-server");
+        if !bin_local.exists() {
+            let bin_storage_key = format!("releases/system/bin/{release_no}/omnidesk-server");
+            if let Ok(bytes) = storage_get_buffer(&state, &bin_storage_key).await {
+                if let Some(parent) = bin_local.parent() {
+                    tokio::fs::create_dir_all(parent).await.map_err(internal)?;
+                }
+                tokio::fs::write(&bin_local, &bytes).await.map_err(internal)?;
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::PermissionsExt;
+                    let _ = std::fs::set_permissions(
+                        &bin_local,
+                        std::fs::Permissions::from_mode(0o755),
+                    );
+                }
+            }
+        }
+        if bin_local.exists() {
+            let mut restart_strategy = "skipped".to_string();
+            if should_restart {
+                if supervisor_endpoint().is_some() {
+                    let res = supervisor_rollout(&state, &release_no, &bin_local)
+                        .await
+                        .map_err(|e| ApiError::Internal(format!("蓝绿回滚切换失败: {e}")))?;
+                    tracing::info!(%release_no, ?res, "[omnidesk-system] supervisor rollback rollout complete");
+                    restart_strategy = "supervisor_blue_green".to_string();
+                } else {
+                    restart_strategy = schedule_binary_restart(bin_local.clone()).await;
+                }
+            }
+
+            let mut tx = state.db.begin().await.map_err(internal)?;
+            let tx_res: Result<(), sqlx::Error> = async {
+                sqlx::query(
+                    "UPDATE web_releases SET is_active = FALSE WHERE tenant_id = $1::uuid AND target = 'system'",
+                )
+                .bind(DEFAULT_TENANT_ID)
+                .execute(&mut *tx)
+                .await?;
+                sqlx::query("UPDATE web_releases SET is_active = TRUE WHERE id = $1")
+                    .bind(rel_id)
+                    .execute(&mut *tx)
+                    .await?;
+                Ok(())
+            }
+            .await;
+            match tx_res {
+                Ok(()) => tx.commit().await.map_err(internal)?,
+                Err(e) => {
+                    let _ = tx.rollback().await;
+                    return Err(internal(e));
+                }
+            }
+
+            let audit_actor = audit_actor_of(Some(&actor));
+            let summary = format!("回滚服务端全栈系统代码至 {release_no}");
+            audit::log(
+                &state.db,
+                audit_actor.as_ref(),
+                "system.rollback",
+                "system_release",
+                Some(&release_no),
+                &summary,
+                None,
+                None,
+            )
+            .await;
+
+            notify_ai_engine_reload(&state, should_restart).await;
+            return Ok(json!({
+                "ok": true,
+                "target": "system",
+                "activeReleaseNo": release_no,
+                "sha256": rel_sha,
+                "note": rel_note,
+                "restarting": should_restart,
+                "restartStrategy": restart_strategy,
+            }));
+        }
+
         let local_archive = system_dir.join(format!("{release_no}.tar.gz"));
         let tar_buf = if local_archive.exists() {
             tokio::fs::read(&local_archive).await.map_err(internal)?

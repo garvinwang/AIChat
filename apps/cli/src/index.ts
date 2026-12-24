@@ -37,6 +37,7 @@ const ALLOWED_SOURCE_TOP_ENTRIES = [
   'docs',
   'prototype',
   'skills',
+  'rust',
 ];
 
 const EXCLUDED_SOURCE_DIRS = new Set([
@@ -48,6 +49,7 @@ const EXCLUDED_SOURCE_DIRS = new Set([
   'data',
   '.turbo',
   '.cache',
+  'target',
 ]);
 
 function isExcludedSourceRelPath(relPath: string): boolean {
