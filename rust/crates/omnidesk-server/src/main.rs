@@ -23,6 +23,7 @@ mod parity;
 mod prompts;
 mod realtime;
 mod redis_client;
+mod site_assets;
 mod site_origin;
 mod state;
 mod storage;
@@ -113,6 +114,10 @@ fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/v1/public/faq-domain/allow-tls", get(faq_public::allow_tls))
         .route("/api/v1/public/custom-domain/allow-tls", get(faq_public::allow_tls))
         .route("/chat/{site_key}", get(chat_page_render::render_platform_chat_page))
+        .route(
+            "/api/v1/public/site-assets/{site_id}/{filename}",
+            get(site_assets::get_public_brand_asset),
+        )
         .route(
             "/api/v1/widget/handoff-ticket",
             post(widget_sync::create_handoff_ticket_handler),

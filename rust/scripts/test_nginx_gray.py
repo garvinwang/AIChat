@@ -1,0 +1,242 @@
+#!/usr/bin/env python3
+"""E2E test for task 2.9: Nginx RUST_UPSTREAM gray routing + seamless rollback.
+
+Part A: run the real infra/nginx/default.conf.template inside nginx:1.27-alpine with two mock
+        upstreams (api vs rust) and verify which upstream receives each public / admin / custom-domain
+        request; then restart with RUST_UPSTREAM pointed at API_UPSTREAM (config-only rollback) and
+        verify all public traffic returns to the legacy API.
+Part B: verify the Rust /api/v1/public/site-assets endpoint directly.
+"""
+import http.client
+import json
+import os
+import subprocess
+import threading
+import time
+import urllib.parse
+import uuid
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+RUST_BIN = os.path.join(ROOT, "rust", "target", "debug", "omnidesk-server")
+NGINX_PORT = 18080
+API_MOCK = 18201
+RUST_MOCK = 18202
+AI_MOCK = 18203
+RUST_PORT = 3109
+DB_NAME = "omnidesk_gray_rust"
+DOCS_SITE = "22222222-2222-4222-8222-222222222203"
+
+
+def make_mock(name):
+    class H(BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def _respond(self):
+            length = int(self.headers.get("Content-Length", "0") or "0")
+            if length:
+                self.rfile.read(length)
+            out = json.dumps({
+                "upstream": name,
+                "method": self.command,
+                "path": self.path,
+                "host": self.headers.get("Host"),
+            }).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(out)))
+            self.end_headers()
+            self.wfile.write(out)
+
+        do_GET = _respond
+        do_POST = _respond
+    return H
+
+
+def start_nginx(rust_upstream):
+    subprocess.run(["docker", "rm", "-f", "omnidesk-nginx-gray-test"], capture_output=True)
+    cmd = [
+        "docker", "run", "-d", "--name", "omnidesk-nginx-gray-test",
+        "-p", f"127.0.0.1:{NGINX_PORT}:80",
+        "--add-host", "host.docker.internal:host-gateway",
+        "-v", os.path.join(ROOT, "infra/nginx") + ":/etc/nginx/templates:ro",
+        "-e", "CONSOLE_HOST_REGEX=^(localhost|127\\.0\\.0\\.1|\\[::1\\])(:[0-9]+)?$",
+        "-e", f"API_UPSTREAM=host.docker.internal:{API_MOCK}",
+        "-e", f"RUST_UPSTREAM={rust_upstream}",
+        "-e", f"AI_ENGINE_UPSTREAM=host.docker.internal:{AI_MOCK}",
+        "nginx:1.27-alpine",
+    ]
+    p = subprocess.run(cmd, capture_output=True, text=True)
+    if p.returncode != 0:
+        raise RuntimeError(f"nginx start failed: {p.stdout}\n{p.stderr}")
+    for _ in range(40):
+        try:
+            st, _, _ = req("GET", "/healthz", {"Host": "localhost"})
+            if st == 200:
+                return
+        except Exception:
+            time.sleep(0.25)
+    logs = subprocess.run(["docker", "logs", "omnidesk-nginx-gray-test"], capture_output=True, text=True).stderr
+    raise RuntimeError(f"nginx not ready: {logs[-800:]}")
+
+
+def stop_nginx():
+    subprocess.run(["docker", "rm", "-f", "omnidesk-nginx-gray-test"], capture_output=True)
+
+
+def req(method, path, headers=None, port=NGINX_PORT, body=None):
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=20)
+    conn.request(method, path, body=body, headers=headers or {})
+    resp = conn.getresponse()
+    data = resp.read()
+    hdrs = {k.lower(): v for k, v in resp.getheaders()}
+    conn.close()
+    return resp.status, hdrs, data
+
+
+def upstream_of(path, host="localhost", method="GET"):
+    st, _, data = req(method, path, {"Host": host, "Content-Type": "application/json"}, body=b"{}" if method == "POST" else None)
+    if st != 200:
+        return st, None, data
+    return st, json.loads(data)["upstream"], data
+
+
+def main():
+    mocks = []
+    for port, name in ((API_MOCK, "api"), (RUST_MOCK, "rust"), (AI_MOCK, "ai")):
+        srv = HTTPServer(("127.0.0.1", port), make_mock(name))
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        mocks.append(srv)
+
+    try:
+        # ================= Part A: nginx gray routing =================
+        print("=== Part A: nginx RUST_UPSTREAM routing ===")
+        start_nginx(f"host.docker.internal:{RUST_MOCK}")
+
+        public_cases = [
+            ("GET", "/api/v1/widget/ping"),
+            ("POST", "/api/v1/widget/chat/stream"),
+            ("POST", "/api/v1/widget/lead"),
+            ("POST", "/api/v1/widget/handoff-ticket"),
+            ("GET", "/api/v1/public/faqs"),
+            ("GET", "/api/v1/public/site-assets/22222222-2222-4222-8222-222222222201/22222222-2222-4222-8222-222222222222.png"),
+            ("GET", "/api/v1/public/custom-domain/allow-tls?domain=x.test"),
+            ("GET", "/chat/sk_live_docs_7e1d"),
+            ("GET", "/faq"),
+            ("GET", "/faq/list"),
+            ("GET", "/faq/site/sk_live_docs_7e1d/p/nextjs-spa-route-context-tracking"),
+            ("GET", "/sitemap-faq.xml"),
+        ]
+        for method, path in public_cases:
+            st, up, _ = upstream_of(path, "localhost", method)
+            assert st == 200 and up == "rust", (method, path, st, up)
+            print(f"  rust <- {method} {path}")
+
+        api_cases = [
+            ("GET", "/api/health"),
+            ("POST", "/api/v1/knowledge/search"),
+            ("POST", "/api/v1/system/status"),
+            ("GET", "/api/v1/sites"),
+            ("GET", "/socket.io/?EIO=4&transport=polling"),
+            ("GET", "/ai-engine/health"),
+        ]
+        for method, path in api_cases:
+            st, up, _ = upstream_of(path, "localhost", method)
+            expect = "ai" if path == "/ai-engine/health" else "api"
+            assert st == 200 and up == expect, (method, path, st, up)
+            print(f"  {expect} <- {method} {path}")
+
+        # custom FAQ domain: @faq_portal -> /_portal -> rust; admin API blocked 404; widget public allowed
+        for method, path in [("GET", "/"), ("GET", "/p/nextjs-spa-route-context-tracking"), ("GET", "/faq"),
+                             ("GET", "/api/v1/widget/ping"), ("GET", "/api/v1/public/faqs")]:
+            st, up, _ = upstream_of(path, "help.docs.test", method)
+            assert st == 200 and up == "rust", (path, st, up)
+        st, _, data = req("GET", "/api/health", {"Host": "help.docs.test"})
+        assert st == 404, st
+        st, _, data = req("GET", "/api/v1/sites", {"Host": "help.docs.test"})
+        assert st == 404, st
+        print("  custom domain @faq_portal -> rust; admin /api blocked 404")
+
+        # ---- Rollback: RUST_UPSTREAM := API upstream value (config-only, no template change) ----
+        print("=== Part A rollback: RUST_UPSTREAM=API_UPSTREAM ===")
+        stop_nginx()
+        start_nginx(f"host.docker.internal:{API_MOCK}")
+        for method, path in public_cases:
+            st, up, _ = upstream_of(path, "localhost", method if method == "POST" else "GET")
+            assert st == 200 and up == "api", (method, path, st, up)
+        for method, path in [("GET", "/"), ("GET", "/p/nextjs-spa-route-context-tracking")]:
+            st, up, _ = upstream_of(path, "help.docs.test", method)
+            assert st == 200 and up == "api", (path, st, up)
+        print("  rollback OK: all public prefixes served by legacy API after env change")
+        stop_nginx()
+
+        # ================= Part B: Rust site-assets handler =================
+        print("=== Part B: Rust /api/v1/public/site-assets ===")
+        storage_dir = "/tmp/omnidesk-gray-storage"
+        subprocess.run(["rm", "-rf", storage_dir], capture_output=True)
+        asset_uuid = str(uuid.uuid4())
+        asset_dir = os.path.join(storage_dir, "sites", DOCS_SITE, "brand")
+        os.makedirs(asset_dir, exist_ok=True)
+        png_bytes = b"\x89PNG\r\n\x1a\n" + b"gray-test-png-bytes"
+        with open(os.path.join(asset_dir, f"{asset_uuid}.png"), "wb") as f:
+            f.write(png_bytes)
+        subprocess.run(["docker", "exec", "omnidesk-postgres", "psql", "-U", "omnidesk", "-d", "postgres",
+                        "-c", f"DROP DATABASE IF EXISTS {DB_NAME};", "-c", f"CREATE DATABASE {DB_NAME} TEMPLATE omnidesk_demo_rust;"],
+                       check=True, capture_output=True)
+        vals = {}
+        for line in open(os.path.join(ROOT, ".env")):
+            line = line.strip()
+            if line and not line.startswith("#") and "=" in line:
+                k, v = line.split("=", 1)
+                vals[k.strip()] = v.strip()
+        env = os.environ.copy()
+        env["DATABASE_URL"] = vals["DATABASE_URL"].replace("@postgres:5432", "@127.0.0.1:54388").rsplit("/", 1)[0] + "/" + DB_NAME
+        env["REDIS_URL"] = vals["REDIS_URL"].replace("@redis:6379", "@127.0.0.1:6388").rsplit("/", 1)[0] + "/15"
+        env["API_PORT"] = str(RUST_PORT)
+        env["STORAGE_DIR"] = storage_dir
+        env["RELEASES_DIR"] = "/tmp/nonexistent-releases-for-parity"
+        env["SEED_DEMO_DATA"] = "false"
+        proc = subprocess.Popen([RUST_BIN, "--mode", "serve"], cwd=ROOT, env=env,
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        try:
+            for _ in range(60):
+                try:
+                    st, _, _ = req("GET", "/api/health", port=RUST_PORT)
+                    if st == 200:
+                        break
+                except Exception:
+                    time.sleep(0.25)
+            else:
+                raise RuntimeError("rust server not ready")
+            url = f"/api/v1/public/site-assets/{DOCS_SITE}/{asset_uuid}.png"
+            st, hdrs, data = req("GET", url, port=RUST_PORT)
+            assert st == 200 and data == png_bytes, (st, data[:40])
+            assert hdrs.get("content-type") == "image/png"
+            assert hdrs.get("x-content-type-options") == "nosniff"
+            assert hdrs.get("cache-control") == "public, max-age=604800, immutable"
+            st, hdrs, data = req("GET", f"/api/v1/public/site-assets/not-a-uuid/{asset_uuid}.png", port=RUST_PORT)
+            assert st == 404
+            st, hdrs, data = req("GET", f"/api/v1/public/site-assets/{DOCS_SITE}/{uuid.uuid4()}.png", port=RUST_PORT)
+            assert st == 404
+            st, hdrs, data = req("GET", f"/api/v1/public/site-assets/{DOCS_SITE}/{uuid.uuid4()}.svg", port=RUST_PORT)
+            assert st == 404
+            st, hdrs, data = req("GET", f"/api/v1/public/site-assets/{DOCS_SITE}/..%2F..%2Fetc%2Fpasswd", port=RUST_PORT)
+            assert st == 404
+            print("  OK site-assets served with headers; invalid/nonexistent/svg/traversal -> 404")
+        finally:
+            proc.terminate()
+            try:
+                proc.communicate(timeout=5)
+            except Exception:
+                proc.kill()
+
+        print("\nNGINX GRAY ROUTING + ROLLBACK E2E: ALL PASS")
+    finally:
+        stop_nginx()
+        for s in mocks:
+            s.shutdown()
+
+
+if __name__ == "__main__":
+    main()

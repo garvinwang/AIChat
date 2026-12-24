@@ -49,7 +49,7 @@ server {
 
     # 独立 AI 客服对话页（平台管理域名、独立 Agent 客服域名、客户自定义域名均放行）
     location ^~ /chat/ {
-        proxy_pass http://${API_UPSTREAM};
+        proxy_pass http://${RUST_UPSTREAM};
         proxy_http_version 1.1;
         proxy_read_timeout 30s;
         proxy_set_header Host $http_host;
@@ -68,7 +68,7 @@ server {
 
     # 客户对话 SSE 流式端点（两类域名均放行，显式关闭代理缓冲确保逐字流式输出）
     location = /api/v1/widget/chat/stream {
-        proxy_pass http://${API_UPSTREAM}/api/v1/widget/chat/stream;
+        proxy_pass http://${RUST_UPSTREAM}/api/v1/widget/chat/stream;
         proxy_http_version 1.1;
         proxy_set_header Connection "";
         proxy_buffering off;
@@ -84,7 +84,7 @@ server {
     # 嵌入式客服挂件公开接口（两类域名均放行）
     location ^~ /api/v1/widget/ {
         client_max_body_size 4m;
-        proxy_pass http://${API_UPSTREAM}/api/v1/widget/;
+        proxy_pass http://${RUST_UPSTREAM}/api/v1/widget/;
         proxy_http_version 1.1;
         proxy_read_timeout 90s;
         proxy_set_header Host $http_host;
@@ -96,7 +96,7 @@ server {
     # 公开 FAQ JSON、反馈与 TLS 放行接口（两类域名均放行）
     location ^~ /api/v1/public/ {
         client_max_body_size 2m;
-        proxy_pass http://${API_UPSTREAM}/api/v1/public/;
+        proxy_pass http://${RUST_UPSTREAM}/api/v1/public/;
         proxy_http_version 1.1;
         proxy_read_timeout 30s;
         proxy_set_header Host $http_host;
@@ -208,7 +208,7 @@ server {
     location = /faq {
         error_page 418 = @faq_portal;
         if ($is_console_host = 0) { return 418; }
-        proxy_pass http://${API_UPSTREAM}/faq;
+        proxy_pass http://${RUST_UPSTREAM}/faq;
         proxy_http_version 1.1;
         proxy_set_header Host $http_host;
         proxy_set_header X-Forwarded-Host $http_host;
@@ -220,7 +220,7 @@ server {
     location ^~ /faq/ {
         error_page 418 = @faq_portal;
         if ($is_console_host = 0) { return 418; }
-        proxy_pass http://${API_UPSTREAM};
+        proxy_pass http://${RUST_UPSTREAM};
         proxy_http_version 1.1;
         proxy_set_header Host $http_host;
         proxy_set_header X-Forwarded-Host $http_host;
@@ -232,7 +232,7 @@ server {
     location = /sitemap-faq.xml {
         error_page 418 = @faq_portal;
         if ($is_console_host = 0) { return 418; }
-        proxy_pass http://${API_UPSTREAM}/sitemap-faq.xml;
+        proxy_pass http://${RUST_UPSTREAM}/sitemap-faq.xml;
         proxy_http_version 1.1;
         proxy_set_header Host $http_host;
         proxy_set_header X-Forwarded-Host $http_host;
@@ -243,7 +243,7 @@ server {
     location @faq_portal {
         rewrite ^/$ /_portal break;
         rewrite ^/(.+)$ /_portal/$1 break;
-        proxy_pass http://${API_UPSTREAM};
+        proxy_pass http://${RUST_UPSTREAM};
         proxy_http_version 1.1;
         proxy_read_timeout 30s;
         proxy_set_header Host $http_host;

@@ -95,3 +95,14 @@ scrypt password hashes.
   with `window.__OMNIDESK_CHAT_BOOT__` payload, ticket consumption, handoff user/conversation,
   disabled/paused pages, platform-path redirect rules
 - E2E + Node parity: `python3 rust/scripts/test_chat_page.py`
+
+## P1 Nginx gray routing (task 2.9)
+
+- `infra/nginx/default.conf.template` proxies public prefixes (`/chat/`, `/faq`, `/faq/`,
+  `/sitemap-faq.xml`, `@faq_portal`, `/api/v1/widget/`, `/api/v1/public/`) to `${RUST_UPSTREAM}`;
+  admin `/api/`, `/socket.io/`, knowledge/system deploy remain on `${API_UPSTREAM}`.
+- Dev: `RUST_UPSTREAM` defaults to `host.docker.internal:3101` (run Rust with `API_PORT=3101`).
+- Prod: `rust-api` service (see `rust/Dockerfile`), default `RUST_UPSTREAM=rust-api:3100`.
+- Rollback without touching template/code: set `RUST_UPSTREAM=api:3100` (prod) or
+  `RUST_UPSTREAM=host.docker.internal:3100` (dev) and restart gateway.
+- E2E: `python3 rust/scripts/test_nginx_gray.py`
