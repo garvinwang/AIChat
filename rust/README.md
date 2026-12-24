@@ -67,3 +67,9 @@ scrypt password hashes.
 - `POST /api/v1/widget/handoff-ticket` — one-time ticket stored at Redis `od:chat_ticket:{token}` (EX 60)
 - `GET /api/v1/widget/conversations/:id/messages` — stateless HMAC `syncToken` verification + incremental messages
 - E2E test: `python3 rust/scripts/test_handoff_sync.py`
+
+## P1 lead capture (task 2.5)
+
+- `POST /api/v1/widget/lead` — public lead capture (captureChannel 6 types, dedup merge, confirm message)
+- Background AI cleaning: `POST {AI_ENGINE_URL}/v1/leads/clean` with local fallback (`api-local-fallback`)
+- E2E test: `python3 rust/scripts/test_widget_lead.py`

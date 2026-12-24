@@ -73,3 +73,28 @@ fn api_fallback(session: &ChatSession, message: &str) -> Value {
         "detectedLead": null
     })
 }
+
+/// Port of AiClientService.cleanLead(): POST Python /v1/leads/clean (25s timeout).
+/// Returns None on transport/HTTP/parse error so the caller can use the local fallback.
+pub async fn clean_lead(
+    http: &reqwest::Client,
+    base_url: &str,
+    token: &str,
+    payload: &Value,
+) -> Option<Value> {
+    let res = http
+        .post(format!("{base_url}/v1/leads/clean"))
+        .header("Content-Type", "application/json")
+        .header("X-Internal-Token", token)
+        .timeout(Duration::from_millis(25000))
+        .json(payload)
+        .send()
+        .await;
+    match res {
+        Ok(resp) if resp.status().is_success() => match resp.json::<Value>().await {
+            Ok(v) if v.is_object() => Some(v),
+            _ => None,
+        },
+        _ => None,
+    }
+}

@@ -564,7 +564,17 @@ pub async fn chat_stream_handler(
         return ApiError::Internal("redis unavailable".into()).into_response();
     };
 
-    let session = match prepare_chat_session(&state.db, &mut redis, &crypto, &input, &req_info).await
+    let session = match prepare_chat_session(
+        &state.db,
+        &mut redis,
+        &crypto,
+        &input,
+        &req_info,
+        &state.http,
+        &cfg.ai_engine_url,
+        &cfg.internal_api_token,
+    )
+    .await
     {
         Ok(s) => s,
         Err(err) => return prepare_error_response(err),

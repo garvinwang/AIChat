@@ -22,6 +22,7 @@ mod unconverted;
 mod util;
 mod widget;
 mod widget_stream;
+mod widget_lead;
 mod widget_sync;
 
 use axum::http::{HeaderName, Request};
@@ -83,6 +84,7 @@ fn build_router(state: Arc<AppState>) -> Router {
         .route("/healthz", get(healthz))
         .route("/api/health", get(health::api_health))
         .route("/api/v1/widget/chat/stream", post(widget_stream::chat_stream_handler))
+        .route("/api/v1/widget/lead", post(widget_lead::submit_lead_handler))
         .route(
             "/api/v1/widget/handoff-ticket",
             post(widget_sync::create_handoff_ticket_handler),

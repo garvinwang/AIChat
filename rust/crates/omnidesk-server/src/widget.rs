@@ -327,8 +327,8 @@ pub(crate) struct SiteRow {
 
 pub(crate) struct LoadedSite {
     pub(crate) site: SiteRow,
-    chat_mode: String,
-    marketing_config: MarketingConfig,
+    pub(crate) chat_mode: String,
+    pub(crate) marketing_config: MarketingConfig,
     extra_allowed_hosts: Vec<String>,
 }
 
@@ -460,6 +460,9 @@ pub async fn prepare_chat_session(
     crypto: &Crypto,
     input: &ChatInput,
     req_info: &RequestInfo,
+    http: &reqwest::Client,
+    ai_engine_url: &str,
+    internal_token: &str,
 ) -> Result<ChatSession, ApiError> {
     let d = &input.raw;
     let ip = req_info.client_ip();
@@ -715,23 +718,28 @@ pub async fn prepare_chat_session(
     let detected = detect_lead_in_text(&d.message);
     if let Some(det) = &detected {
         if det.phone.is_some() || det.wechat.is_some() {
-            let params = UpsertLeadParams {
-                site_id: site.id,
-                site_name: site.name.clone(),
-                conversation_id: Some(conversation_id),
+            let params = UpsertLeadParams::simple_chat(
+                site.id,
+                site.name.clone(),
+                Some(conversation_id),
                 visitor_id,
-                phone: det.phone.clone(),
-                wechat: det.wechat.clone(),
-                source_url: d.current_url.clone(),
-                intent_summary: Some(js_slice(&d.message, 180)),
-                raw_text: Some(d.message.clone()),
-                capture_channel: "chat_text".to_string(),
-                entry_channel: Some(
-                    normalize_entry_channel(d.entry_channel.as_deref()).to_string(),
-                ),
-                skip_clean: false,
-            };
-            match upsert_lead(pool, &params, DEFAULT_TENANT_ID).await {
+                det.phone.clone(),
+                det.wechat.clone(),
+                d.current_url.clone(),
+                Some(js_slice(&d.message, 180)),
+                Some(d.message.clone()),
+                Some(normalize_entry_channel(d.entry_channel.as_deref()).to_string()),
+            );
+            match upsert_lead(
+                pool,
+                &params,
+                DEFAULT_TENANT_ID,
+                http,
+                ai_engine_url,
+                internal_token,
+            )
+            .await
+            {
                 Ok(_) => {
                     lead_captured = true;
                 }

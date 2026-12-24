@@ -71,7 +71,19 @@ pub async fn run_session_parity() -> Result<(), Box<dyn std::error::Error>> {
         }
     };
 
-    match prepare_chat_session(&pool, &mut redis, &crypto, &input, &req_info).await {
+    let http = reqwest::Client::new();
+    match prepare_chat_session(
+        &pool,
+        &mut redis,
+        &crypto,
+        &input,
+        &req_info,
+        &http,
+        &cfg.ai_engine_url,
+        &cfg.internal_api_token,
+    )
+    .await
+    {
         Ok(session) => println!("{}", json!({ "ok": session })),
         Err(err) => println!(
             "{}",
