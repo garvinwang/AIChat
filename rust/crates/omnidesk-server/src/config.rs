@@ -29,6 +29,9 @@ pub struct Config {
     pub storage_dir: String,
     pub releases_dir: String,
     pub ai_engine_url: String,
+    pub llm_api_key: String,
+    pub llm_base_url: String,
+    pub llm_model: String,
     pub admin_init_username: String,
     pub admin_init_password: String,
     pub admin_init_name: String,
@@ -94,6 +97,15 @@ impl Config {
                 .unwrap_or_else(|| "http://127.0.0.1:8100".to_string())
                 .trim_end_matches('/')
                 .to_string(),
+            llm_api_key: get("LLM_API_KEY")
+                .filter(|v| !v.is_empty())
+                .or_else(|| get("OPENAI_API_KEY").filter(|v| !v.is_empty()))
+                .unwrap_or_default(),
+            llm_base_url: get("LLM_BASE_URL")
+                .unwrap_or_else(|| "https://api.openai.com/v1".to_string())
+                .trim_end_matches('/')
+                .to_string(),
+            llm_model: get("LLM_MODEL").unwrap_or_else(|| "gpt-4o-mini".to_string()),
             admin_init_username: get("ADMIN_INIT_USERNAME").unwrap_or_else(|| "admin".to_string()),
             admin_init_password: get("ADMIN_INIT_PASSWORD").unwrap_or_else(|| "admin".to_string()),
             admin_init_name: get("ADMIN_INIT_NAME")

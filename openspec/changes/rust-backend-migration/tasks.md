@@ -26,7 +26,7 @@
 
 ## 3. P2 — AI 运行时移植（下线 FastAPI）
 
-- [ ] 3.1 移植多供应商 LLM 网关：chat/stream/embedding + 场景路由 + `ai_providers.*_enc` 解密（复用 P0 AES）；验证主备降级与模型标识返回与 Python 一致
+- [x] 3.1 移植多供应商 LLM 网关：chat/stream/embedding + 场景路由 + `ai_providers.*_enc` 解密（复用 P0 AES）；验证主备降级与模型标识返回与 Python 一致
 - [ ] 3.2 移植 `normalize_embedding_1536` 与 Hybrid RAG（pgvector 余弦 + 全文 + FAQ，站点隔离）；验证检索结果与 Python `hybrid_search_chunks` 对齐
 - [ ] 3.3 移植人设/话术状态机：system prompt 构建、`chatMode` 三态、留电卡片时机、术语清洗、确定性兜底；验证典型对话 JSON 与 Python `_finalize_chat_payload` 对齐
 - [ ] 3.4 移植线索清洗、FAQ 生成/挖掘、会话质检管线；验证关键字段与 Python 一致

@@ -114,3 +114,15 @@ scrypt password hashes.
 - Load: `python3 rust/scripts/load_test_sse.py --target rust|node --concurrency 1000 --hold 2.5`
   - Result on this machine: Rust 1000/1000 ok, peak RSS 135.7 MB, elapsed 5.22 s;
     Node (apps/api dist) 1000/1000 ok, peak RSS 255.9 MB, elapsed 9.98 s.
+
+## P2 AI gateway (task 3.1)
+
+- `ai_gateway.rs` — port of `apps/ai-engine/app/gateway.py`: tenant/site scene routing
+  (30s resolver cache + invalidate), `ai_providers.api_key_enc` / `extra_headers_enc` AES decrypt
+  (P0 implementation), OpenAI-compatible / Anthropic / Gemini chat + streaming + embeddings,
+  `normalize_embedding_1536`, rerank, provider/embedding probes, fetch-models, daily token budget,
+  and `ai_usage_logs` accounting.
+- HTTP endpoints: `POST /v1/runtime/cache/invalidate|test-provider|fetch-models|test-embedding`
+  and `POST /v1/embeddings` (guarded by `X-Internal-Token`).
+- Parity probe: `--mode gateway-probe` (Rust) vs `rust/scripts/parity_ai_gateway.py` (Python).
+- E2E: `python3 rust/scripts/test_ai_gateway.py` (outputs, outbound requests, usage logs, HTTP endpoints).

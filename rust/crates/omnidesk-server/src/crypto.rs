@@ -33,6 +33,35 @@ pub struct AdminJwtPayload {
     pub exp: i64,
 }
 
+/// Byte-compatible port of gateway.py `decrypt_secret` (aes-256-gcm, key =
+/// sha256(APP_MASTER_KEY), payload `v1:{iv_b64}:{tag_b64}:{data_b64}`). Non-`v1:` values
+/// are returned verbatim.
+pub fn decrypt_secret_with_key(master_key: &[u8; 32], ciphertext: &str) -> Result<String, String> {
+    if ciphertext.is_empty() {
+        return Ok(String::new());
+    }
+    if !ciphertext.starts_with("v1:") {
+        return Ok(ciphertext.to_string());
+    }
+    let parts: Vec<&str> = ciphertext.split(':').collect();
+    if parts.len() != 4 {
+        return Err("Invalid encrypted payload format".to_string());
+    }
+    let iv = STANDARD.decode(parts[1]).map_err(|e| e.to_string())?;
+    let tag = STANDARD.decode(parts[2]).map_err(|e| e.to_string())?;
+    let data = STANDARD.decode(parts[3]).map_err(|e| e.to_string())?;
+    if iv.len() != 12 || tag.len() != 16 {
+        return Err("Invalid encrypted payload format".to_string());
+    }
+    let mut combined = data;
+    combined.extend_from_slice(&tag);
+    let cipher = Aes256Gcm::new_from_slice(master_key).expect("key length");
+    let plaintext = cipher
+        .decrypt(Nonce::from_slice(&iv), combined.as_ref())
+        .map_err(|_| "Decryption failed".to_string())?;
+    String::from_utf8(plaintext).map_err(|e| e.to_string())
+}
+
 pub struct Crypto {
     master_key: [u8; 32],
     jwt_secret: String,
@@ -77,35 +106,7 @@ impl Crypto {
     }
 
     pub fn decrypt(&self, ciphertext: &str) -> Result<String, String> {
-        if ciphertext.is_empty() {
-            return Ok(String::new());
-        }
-        if !ciphertext.starts_with("v1:") {
-            return Ok(ciphertext.to_string());
-        }
-        let parts: Vec<&str> = ciphertext.split(':').collect();
-        if parts.len() != 4 {
-            return Err("Invalid encrypted payload format".to_string());
-        }
-        let iv = STANDARD
-            .decode(parts[1])
-            .map_err(|e| e.to_string())?;
-        let tag = STANDARD
-            .decode(parts[2])
-            .map_err(|e| e.to_string())?;
-        let data = STANDARD
-            .decode(parts[3])
-            .map_err(|e| e.to_string())?;
-        if iv.len() != 12 || tag.len() != 16 {
-            return Err("Invalid encrypted payload format".to_string());
-        }
-        let mut combined = data;
-        combined.extend_from_slice(&tag);
-        let cipher = Aes256Gcm::new_from_slice(&self.master_key).expect("key length");
-        let plaintext = cipher
-            .decrypt(Nonce::from_slice(&iv), combined.as_ref())
-            .map_err(|_| "Decryption failed".to_string())?;
-        String::from_utf8(plaintext).map_err(|e| e.to_string())
+        decrypt_secret_with_key(&self.master_key, ciphertext)
     }
 
     pub fn sign_jwt(&self, payload: &AdminJwtPayload) -> String {

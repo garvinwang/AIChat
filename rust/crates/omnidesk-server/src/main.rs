@@ -1,5 +1,7 @@
 mod ai_client;
+mod ai_gateway;
 mod ai_health;
+mod ai_runtime;
 mod auth;
 mod chat_page;
 mod chat_page_config;
@@ -62,6 +64,8 @@ enum Mode {
     SessionParity,
     /// Verification helper: consume a handoff ticket from stdin JSON
     TicketConsume,
+    /// Verification helper: run AI gateway actions from stdin JSON (task 3.1 parity)
+    GatewayProbe,
 }
 
 #[derive(Debug, Parser)]
@@ -114,6 +118,11 @@ fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/v1/public/faq-domain/allow-tls", get(faq_public::allow_tls))
         .route("/api/v1/public/custom-domain/allow-tls", get(faq_public::allow_tls))
         .route("/chat/{site_key}", get(chat_page_render::render_platform_chat_page))
+        .route("/v1/runtime/cache/invalidate", post(ai_runtime::invalidate_cache))
+        .route("/v1/runtime/test-provider", post(ai_runtime::test_provider))
+        .route("/v1/runtime/fetch-models", post(ai_runtime::fetch_models))
+        .route("/v1/runtime/test-embedding", post(ai_runtime::test_embedding))
+        .route("/v1/embeddings", post(ai_runtime::create_embeddings))
         .route(
             "/api/v1/public/site-assets/{site_id}/{filename}",
             get(site_assets::get_public_brand_asset),
@@ -176,11 +185,18 @@ async fn run_serve(cfg: Config) -> Result<(), Box<dyn std::error::Error>> {
         }
     };
     let http = reqwest::Client::new();
+    let resolver = Arc::new(ai_gateway::RuntimeResolver::from_config(pool.clone(), &cfg));
+    let ai = Arc::new(ai_gateway::ProviderGateway::new(
+        resolver,
+        pool.clone(),
+        http.clone(),
+    ));
     let state = Arc::new(AppState {
         cfg: cfg.clone(),
         db: pool,
         redis,
         http,
+        ai,
     });
 
     let app = build_router(state);
@@ -230,5 +246,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         Mode::SessionParity => parity::run_session_parity().await,
         Mode::TicketConsume => parity::run_ticket_consume().await,
+        Mode::GatewayProbe => parity::run_gateway_probe().await,
     }
 }
