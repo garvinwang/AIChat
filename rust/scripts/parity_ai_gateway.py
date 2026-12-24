@@ -10,7 +10,8 @@ import sys
 sys.path.insert(0, "/app/apps/ai-engine")
 
 import psycopg  # noqa: E402
-from app.gateway import DATABASE_URL, ProviderGateway, RuntimeResolver  # noqa: E402
+from app.gateway import DATABASE_URL, ProviderGateway, RuntimeResolver, normalize_embedding_1536  # noqa: E402
+from app.rag_and_docs import _tokenize, find_duplicate_chunk, hybrid_search_chunks  # noqa: E402
 
 
 async def dispatch(resolver, gateway, a):
@@ -98,6 +99,25 @@ async def dispatch(resolver, gateway, a):
         return resolver.get_active_chat_runtime(tenant, site_id)
     if action == "active_embedding":
         return resolver.get_active_embedding_runtime(tenant, site_id)
+    if action == "rag_search":
+        items, engine = await hybrid_search_chunks(
+            gateway=gateway,
+            tenant_id=tenant,
+            query=a.get("query") or "",
+            site_id=site_id,
+            audience=a.get("audience"),
+            top_k=a.get("topK", 5),
+            include_published_faqs=a.get("includePublishedFaqs", True),
+        )
+        return {"items": items, "engine": engine}
+    if action == "find_duplicate":
+        cid, score = await find_duplicate_chunk(gateway, tenant, a.get("questionText") or "")
+        return [cid, score]
+    if action == "normalize":
+        out, orig = normalize_embedding_1536(a.get("vector") or [])
+        return {"vector": out, "origDim": orig}
+    if action == "tokenize":
+        return _tokenize(a.get("text") or "")
     if action == "sql":
         chunks = [c.strip() for c in (a.get("sql") or "").split(";") if c.strip()]
         with psycopg.connect(DATABASE_URL) as conn:

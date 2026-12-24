@@ -248,3 +248,62 @@ pub async fn create_embeddings(
         }
     }
 }
+
+
+pub async fn rag_search(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    if let Err(resp) = verify_internal_token(&state, &headers) {
+        return resp;
+    }
+    let obj = match parse_body(&body) {
+        Ok(o) => o,
+        Err(resp) => return resp,
+    };
+    let tenant_id = match req_string(&obj, "tenantId") {
+        Ok(v) => v,
+        Err(resp) => return resp,
+    };
+    let query = match req_string(&obj, "query") {
+        Ok(v) => v,
+        Err(resp) => return resp,
+    };
+    let site_id = match opt_string(&obj, "siteId") {
+        Ok(v) => v,
+        Err(resp) => return resp,
+    };
+    let audience = match opt_string(&obj, "audience") {
+        Ok(v) => v,
+        Err(resp) => return resp,
+    };
+    let top_k = match obj.get("topK") {
+        None | Some(Value::Null) => 5i64,
+        Some(Value::Number(n)) => n.as_i64().unwrap_or(5),
+        _ => {
+            return (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                Json(json!({ "detail": "Invalid field: topK" })),
+            )
+                .into_response()
+        }
+    };
+    let (items, engine) = crate::ai_rag::hybrid_search_chunks(
+        &state.ai,
+        &state.db,
+        &tenant_id,
+        &query,
+        site_id.as_deref(),
+        audience.as_deref(),
+        top_k,
+        true,
+    )
+    .await;
+    Json(json!({
+        "query": query,
+        "engine": engine,
+        "items": items,
+    }))
+    .into_response()
+}

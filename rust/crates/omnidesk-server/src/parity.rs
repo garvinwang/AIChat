@@ -270,6 +270,39 @@ pub async fn run_gateway_probe() -> Result<(), Box<dyn std::error::Error>> {
             }
             "active_chat" => resolver.get_active_chat_runtime(tenant, site_id).await,
             "active_embedding" => resolver.get_active_embedding_runtime(tenant, site_id).await,
+            "rag_search" => {
+                let query = a.get("query").and_then(|v| v.as_str()).unwrap_or("");
+                let audience = a.get("audience").and_then(|v| v.as_str());
+                let top_k = a.get("topK").and_then(|v| v.as_i64()).unwrap_or(5);
+                let include = a
+                    .get("includePublishedFaqs")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(true);
+                let (items, engine) = crate::ai_rag::hybrid_search_chunks(
+                    &gateway, &pool, tenant, query, site_id, audience, top_k, include,
+                )
+                .await;
+                json!({"items": items, "engine": engine})
+            }
+            "find_duplicate" => {
+                let question = a.get("questionText").and_then(|v| v.as_str()).unwrap_or("");
+                let (cid, score) =
+                    crate::ai_rag::find_duplicate_chunk(&gateway, &pool, tenant, question).await;
+                json!([cid, score])
+            }
+            "tokenize" => {
+                let text = a.get("text").and_then(|v| v.as_str()).unwrap_or("");
+                json!(crate::ai_rag::tokenize(text))
+            }
+            "normalize" => {
+                let v: Vec<f64> = a
+                    .get("vector")
+                    .and_then(|v| v.as_array())
+                    .map(|arr| arr.iter().filter_map(|x| x.as_f64()).collect())
+                    .unwrap_or_default();
+                let (out, orig) = crate::ai_gateway::normalize_embedding_1536(&v);
+                json!({"vector": out, "origDim": orig})
+            }
             "sql" => {
                 let sql = a.get("sql").and_then(|v| v.as_str()).unwrap_or("");
                 match sqlx::raw_sql(sql).execute(&pool).await {

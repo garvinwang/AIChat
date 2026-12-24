@@ -126,3 +126,13 @@ scrypt password hashes.
   and `POST /v1/embeddings` (guarded by `X-Internal-Token`).
 - Parity probe: `--mode gateway-probe` (Rust) vs `rust/scripts/parity_ai_gateway.py` (Python).
 - E2E: `python3 rust/scripts/test_ai_gateway.py` (outputs, outbound requests, usage logs, HTTP endpoints).
+
+## P2 Hybrid RAG (task 3.2)
+
+- `ai_rag.rs` — port of `rag_and_docs.py` `hybrid_search_chunks` / `find_duplicate_chunk` /
+  tokenizer / vector literal + Python-compatible rounding: pgvector cosine Top-20 scoped to
+  `embedding_model`, BM25 + pg_trgm Top-60, published FAQ direct retrieval (+ duplicate source
+  skip), RRF fusion, site/audience isolation, optional rerank (`+rerank` engine labels).
+- `normalize_embedding_1536` parity covered by probe action (`normalize`).
+- HTTP endpoint: `POST /v1/rag/search` (`{"query","engine","items"}`).
+- E2E: `python3 rust/scripts/test_hybrid_rag.py`
