@@ -81,10 +81,10 @@
   // 4. Open embedded AIChat Widget
   document.querySelectorAll('[data-open-widget="true"]').forEach(function (btn) {
     btn.addEventListener('click', function () {
-      if (window.OmniDesk && typeof window.OmniDesk.open === 'function') {
-        window.OmniDesk.open();
+      if (window.Smart && typeof window.Smart.open === 'function') {
+        window.Smart.open();
       } else {
-        var launcher = document.querySelector('#omnidesk-widget-root button, .od-launcher');
+        var launcher = document.querySelector('#smart-widget-root button, .od-launcher');
         if (launcher && typeof launcher.click === 'function') {
           launcher.click();
         }

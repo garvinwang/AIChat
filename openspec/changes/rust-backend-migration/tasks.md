@@ -2,7 +2,7 @@
 
 ## 1. P0 — Rust 脚手架与硬 gate
 
-- [x] 1.1 创建 `rust/` Cargo 工作区（workspace `Cargo.toml`）与 `omnidesk-server` 二进制 crate，实现 `--mode serve|worker` 参数骨架；验证 `cargo build`/`cargo run -- --mode serve` 可启动
+- [x] 1.1 创建 `rust/` Cargo 工作区（workspace `Cargo.toml`）与 `smart-server` 二进制 crate，实现 `--mode serve|worker` 参数骨架；验证 `cargo build`/`cargo run -- --mode serve` 可启动
 - [x] 1.2 接入与现网一致的 env（`DATABASE_URL`/`REDIS_URL`/`APP_MASTER_KEY`/`JWT_SECRET`/`INTERNAL_API_TOKEN`/`STORAGE_DIR` 等），支持读取根 `.env`；验证缺失弱密钥在 `NODE_ENV=production` 时按现状拒绝启动
 - [x] 1.3 建立 `sqlx` PG 连接池与 Redis 客户端（含 Pub/Sub）；实现 `/healthz` 与 `/api/health`，返回依赖状态字段与旧版 `/api/health` 一致；验证 `curl /api/health` 输出字段与现网对齐
 - [x] 1.4 接入 `tracing` 结构化日志与统一错误体；验证请求带 request-id 与分级日志
@@ -35,15 +35,15 @@
 ## 4. P3 — 管理台 + 实时 + 热发布收敛（下线 NestJS）
 
 - [x] 4.1 移植鉴权：JWT(HS256) + CLI 设备令牌（`OMD-XXXXXX` 短码配对）+ 权限域 + 吊销；验证未授权 401、越权被拒、吊销即失效
-- [x] 4.2 管理台 24 控制器按域分批迁移（sites/auth/users/dashboard/knowledge/faq/prompts/keywords/leads/ai-providers/audit/analytics/cli/releases/system/jobs）；每批用 `omnidesk` CLI 与 Console 单页回归验证
+- [x] 4.2 管理台 24 控制器按域分批迁移（sites/auth/users/dashboard/knowledge/faq/prompts/keywords/leads/ai-providers/audit/analytics/cli/releases/system/jobs）；每批用 `smart` CLI 与 Console 单页回归验证
 - [x] 4.3 后台实时：原生 WS `/ws` + Redis Pub/Sub 扇出 `conversation:updated`/`lead:captured`；`InboxPage`/`LeadsPage` 由 `socket.io-client` 改为原生 WS client；验证双实例下跨实例事件可达
 - [x] 4.4 持久化任务队列：`async_jobs` + `FOR UPDATE SKIP LOCKED` worker + 「running 超时无心跳→重回 queued」清扫器 + 进度上报；验证 worker 崩溃后任务被重领且不重复
 - [x] 4.5 热发布：验证前端三端静态热发布链路多实例一致 + `system deploy` 滚动/蓝绿 + 秒级回滚；验证升级期间在途会话/任务无丢失
-- [x] 4.6 `omnidesk` CLI 全命令回归 + Console 全页面回归；验证无需改 CLI/前端即可全量通过
+- [x] 4.6 `smart` CLI 全命令回归 + Console 全页面回归；验证无需改 CLI/前端即可全量通过
 - [x] 4.7 从编排移除 api/ai-engine，清理 npm workspace 与脚本；验证 `docker compose config` 无残留、生产仅剩 Rust + Nginx + PG + Redis
 
 ## 5. 集成验收（滚动红线）
 
 - [x] 5.1 节点 1→N 扩容压测：验证广播/队列/限流/一次性票据跨实例无错乱、无重复消费
 - [x] 5.2 对外 URL 与 JSON 结构回归：对比旧栈快照，验证三端公开契约与 CLI 输出零回退
-- [x] 5.3 迁移期旧栈 `npm run typecheck`/`build` 保持通过；最终下线后核对文档（`README.md`、`skills/omnidesk-admin/SKILL.md`）不含旧栈残留
+- [x] 5.3 迁移期旧栈 `npm run typecheck`/`build` 保持通过；最终下线后核对文档（`README.md`、`skills/smart-admin/SKILL.md`）不含旧栈残留

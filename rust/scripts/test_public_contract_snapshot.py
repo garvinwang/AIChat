@@ -7,7 +7,7 @@ parity gate during tasks 2.x–4.x):
 - public C-end URLs (widget bootstrap/ping/chat stream, FAQ JSON/SSR, standalone chat page,
   sitemap, custom domain)
 - admin Console API JSON shapes
-- unchanged omnidesk CLI JSON output shapes
+- unchanged smart CLI JSON output shapes
 Run with `--write` only when intentionally updating the snapshot fixture.
 """
 import base64
@@ -24,17 +24,17 @@ import urllib.error
 import urllib.request
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-RUST_BIN = os.path.join(ROOT, "rust", "target", "debug", "omnidesk-server")
-CLI = os.path.join(ROOT, "apps", "cli", "dist", "omnidesk.mjs")
+RUST_BIN = os.path.join(ROOT, "rust", "target", "debug", "smart-server")
+CLI = os.path.join(ROOT, "apps", "cli", "dist", "smart.mjs")
 FIXTURE = os.path.join(ROOT, "rust", "scripts", "fixtures", "old_stack_contract_snapshot.json")
-DB = "omnidesk_contract_rust"
+DB = "smart_contract_rust"
 REDIS_DB = "10"
 PORT = 3195
 TENANT = "11111111-1111-4111-8111-111111111111"
 CORP_ID = "22222222-2222-4222-8222-222222222201"
 DOCS_SITE = "22222222-2222-4222-8222-222222222203"
-STORAGE = "/tmp/omnidesk-contract-storage"
-RELEASES = "/tmp/omnidesk-contract-releases"
+STORAGE = "/tmp/smart-contract-storage"
+RELEASES = "/tmp/smart-contract-releases"
 
 VALS = {}
 for line in open(os.path.join(ROOT, ".env")):
@@ -46,7 +46,7 @@ for line in open(os.path.join(ROOT, ".env")):
 
 def psql(sql, db=DB):
     p = subprocess.run(
-        ["docker", "exec", "omnidesk-postgres", "psql", "-U", "omnidesk", "-d", db,
+        ["docker", "exec", "smart-postgres", "psql", "-U", "smart", "-d", db,
          "-At", "-F", "\t", "-v", "ON_ERROR_STOP=1", "-c", sql],
         capture_output=True, text=True,
     )
@@ -57,7 +57,7 @@ def psql(sql, db=DB):
 
 def redis_flush():
     p = subprocess.run(
-        ["docker", "exec", "-e", f"REDISCLI_AUTH={VALS['REDIS_PASSWORD']}", "omnidesk-redis",
+        ["docker", "exec", "-e", f"REDISCLI_AUTH={VALS['REDIS_PASSWORD']}", "smart-redis",
          "redis-cli", "-n", REDIS_DB, "FLUSHDB"],
         capture_output=True, text=True,
     )
@@ -151,8 +151,8 @@ def wait_health(port):
 def main():
     write_mode = "--write" in sys.argv
     subprocess.run(
-        ["docker", "exec", "omnidesk-postgres", "psql", "-U", "omnidesk", "-d", "postgres",
-         "-c", f"DROP DATABASE IF EXISTS {DB};", "-c", f"CREATE DATABASE {DB} TEMPLATE omnidesk_demo_rust;"],
+        ["docker", "exec", "smart-postgres", "psql", "-U", "smart", "-d", "postgres",
+         "-c", f"DROP DATABASE IF EXISTS {DB};", "-c", f"CREATE DATABASE {DB} TEMPLATE smart_demo_rust;"],
         check=True, capture_output=True,
     )
     redis_flush()
@@ -173,8 +173,8 @@ def main():
     token = sign_jwt(admin_id, "admin", "super_admin", admin_name)
     conv_id = psql(f"SELECT id FROM conversations WHERE site_id='{CORP_ID}' ORDER BY created_at LIMIT 1")
 
-    home = tempfile.mkdtemp(prefix="omnidesk-contract-home-")
-    os.makedirs(os.path.join(home, ".omnidesk"), exist_ok=True)
+    home = tempfile.mkdtemp(prefix="smart-contract-home-")
+    os.makedirs(os.path.join(home, ".smart"), exist_ok=True)
     json.dump({
         "defaultProfile": "default",
         "profiles": {"default": {
@@ -183,7 +183,7 @@ def main():
             "scopes": ["read", "ops:write", "web:deploy", "auth:admin"],
             "savedAt": time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime()),
         }},
-    }, open(os.path.join(home, ".omnidesk", "credentials.json"), "w"))
+    }, open(os.path.join(home, ".smart", "credentials.json"), "w"))
 
     env = os.environ.copy()
     env.update(VALS)
@@ -202,7 +202,7 @@ def main():
     env["ALLOW_PRIVATE_AI_ENDPOINTS"] = "true"
     env.pop("AUTH_DEV_BYPASS", None)
 
-    logf = open("/tmp/omnidesk-contract-server.log", "w")
+    logf = open("/tmp/smart-contract-server.log", "w")
     proc = subprocess.Popen([RUST_BIN, "--mode", "serve"], cwd=ROOT, env=env,
                             stdout=logf, stderr=subprocess.STDOUT)
     cli_env = os.environ.copy()
@@ -234,7 +234,7 @@ def main():
             ("public-faq-sitemap", "GET", "/sitemap-faq.xml", faq_headers, False, None, "xml", "<urlset"),
             ("public-faq-custom-domain", "GET", "/_portal", custom_headers, False, None, "html", "<html"),
             ("public-chat-page", "GET", "/chat/sk_live_corp_9f2a", faq_headers, False, None, "html",
-             "__OMNIDESK_CHAT_BOOT__"),
+             "__SMART_CHAT_BOOT__"),
             ("admin-me", "GET", "/api/v1/auth/me", {}, True, None, "json", None),
             ("admin-sites", "GET", "/api/v1/sites", {}, True, None, "json", None),
             ("admin-site-diagnostics", "GET", f"/api/v1/sites/{CORP_ID}/diagnostics", {}, True, None, "json", None),

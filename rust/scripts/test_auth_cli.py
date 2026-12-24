@@ -21,9 +21,9 @@ import urllib.parse
 from datetime import datetime, timezone
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-RUST_BIN = os.path.join(ROOT, "rust", "target", "debug", "omnidesk-server")
-RUST_DB = "omnidesk_auth_rust"
-NODE_DB = "omnidesk_auth_node"
+RUST_BIN = os.path.join(ROOT, "rust", "target", "debug", "smart-server")
+RUST_DB = "smart_auth_rust"
+NODE_DB = "smart_auth_node"
 RUST_PORT = 3119
 BASE = f"http://127.0.0.1:{RUST_PORT}"
 NODE_REDIS = "10"
@@ -81,7 +81,7 @@ REDIS_PW = VALS.get("REDIS_PASSWORD", "")
 
 def psql(sql, db):
     p = subprocess.run(
-        ["docker", "exec", "omnidesk-postgres", "psql", "-U", "omnidesk", "-d", db,
+        ["docker", "exec", "smart-postgres", "psql", "-U", "smart", "-d", db,
          "-At", "-F", "\t", "-v", "ON_ERROR_STOP=1", "-c", sql],
         capture_output=True, text=True,
     )
@@ -92,7 +92,7 @@ def psql(sql, db):
 
 def redis_cli(args, db):
     p = subprocess.run(
-        ["docker", "exec", "-e", f"REDISCLI_AUTH={REDIS_PW}", "omnidesk-redis",
+        ["docker", "exec", "-e", f"REDISCLI_AUTH={REDIS_PW}", "smart-redis",
          "redis-cli", "-n", db, *args],
         capture_output=True, text=True,
     )
@@ -152,7 +152,7 @@ def env_base(which):
     env["REDIS_URL"] = redis_base + "/" + (RUST_REDIS if which == "rust" else NODE_REDIS)
     env["PUBLIC_API_URL"] = PUBLIC_API_URL
     env["PUBLIC_WEB_URL"] = PUBLIC_WEB_URL
-    env["STORAGE_DIR"] = "/tmp/omnidesk-p0-storage"
+    env["STORAGE_DIR"] = "/tmp/smart-p0-storage"
     env["SEED_DEMO_DATA"] = "false"
     env.pop("AUTH_DEV_BYPASS", None)
     return env
@@ -259,7 +259,7 @@ def redact(obj):
 def norm_cookies(cookies):
     out = []
     for c in cookies:
-        c = re.sub(r"^omnidesk_session=[^;]*", "omnidesk_session=<session>", c)
+        c = re.sub(r"^smart_session=[^;]*", "smart_session=<session>", c)
         c = re.sub(r"Expires=[^;]+", "Expires=<ts>", c)
         out.append(c)
     return out
@@ -348,7 +348,7 @@ def scenario(d: Driver):
     }, r["body"]["user"]
     assert len(r["setCookies"]) == 1, r["setCookies"]
     ck = r["setCookies"][0]
-    assert ck.startswith(f"omnidesk_session={admin_tok}; Max-Age=604800; Path=/; Expires="), ck
+    assert ck.startswith(f"smart_session={admin_tok}; Max-Age=604800; Path=/; Expires="), ck
     assert ck.endswith("; HttpOnly; Secure; SameSite=Lax"), ck
     exp_match = re.search(r"Expires=([^;]+)", ck)
     exp_dt = datetime.strptime(exp_match.group(1), "%a, %d %b %Y %H:%M:%S GMT").replace(tzinfo=timezone.utc)
@@ -370,7 +370,7 @@ def scenario(d: Driver):
 
     # ---- T5 me with valid tokens ----
     rec("me-admin-bearer", d.call("me", headers=H(token=admin_tok, ip="10.9.0.10")))
-    rec("me-admin-cookie", d.call("me", headers=H(cookie=f"omnidesk_session={admin_tok}", ip="10.9.0.10")))
+    rec("me-admin-cookie", d.call("me", headers=H(cookie=f"smart_session={admin_tok}", ip="10.9.0.10")))
 
     # ---- T6 CLI static devices auth/scopes/revocation flags ----
     rec("me-cli-admin", d.call("me", headers=H(token=TOK_ADMIN, ip="10.9.0.11")))
@@ -383,9 +383,9 @@ def scenario(d: Driver):
     # ---- T7 logout ----
     r = d.call("logout", headers=H(token=admin_tok, ip="10.9.0.12"))
     assert r["status"] == 201 and r["body"] == {"ok": True}, r
-    assert r["setCookies"] == ["omnidesk_session=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT"], r["setCookies"]
+    assert r["setCookies"] == ["smart_session=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT"], r["setCookies"]
     rec("logout-bearer", r)
-    r = d.call("logout", headers=H(cookie=f"omnidesk_session={admin_tok}", ip="10.9.0.12"))
+    r = d.call("logout", headers=H(cookie=f"smart_session={admin_tok}", ip="10.9.0.12"))
     rec("logout-cookie", r)
     r = d.call("logout", headers=H(token="invalid.token.value", ip="10.9.0.12"))
     rec("logout-invalid", r)
@@ -723,9 +723,9 @@ def audit_snapshot(d):
 def setup_dbs():
     for db in (RUST_DB, NODE_DB):
         subprocess.run(
-            ["docker", "exec", "omnidesk-postgres", "psql", "-U", "omnidesk", "-d", "postgres",
+            ["docker", "exec", "smart-postgres", "psql", "-U", "smart", "-d", "postgres",
              "-c", f"DROP DATABASE IF EXISTS {db};",
-             "-c", f"CREATE DATABASE {db} TEMPLATE omnidesk_demo_rust;"],
+             "-c", f"CREATE DATABASE {db} TEMPLATE smart_demo_rust;"],
             check=True, capture_output=True,
         )
     for db in (RUST_DB, NODE_DB):

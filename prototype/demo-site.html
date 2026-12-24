@@ -64,7 +64,7 @@
   </footer>
 
   <!-- Real Shadow DOM Embeddable AI Customer Service Widget -->
-  <script src="./omnidesk-embed.js" data-site-key="sk_live_corp_9f2a"></script>
+  <script src="./smart-embed.js" data-site-key="sk_live_corp_9f2a"></script>
 
   <script>
     (function () {
@@ -90,8 +90,8 @@
         $("#btnToggleIdentity").textContent = state.loggedIn ? "已登录：林致远 (点击退出)" : "登录模拟：林致远";
         $$(".nav-route").forEach((b) => b.classList.toggle("on", b.dataset.route === state.route));
 
-        if (window.OmniDesk) {
-          window.OmniDesk.setContext({
+        if (window.Smart) {
+          window.Smart.setContext({
             path: state.route,
             label: ROUTE_LABELS[state.route],
             user: state.loggedIn ? { id: "usr_88421", name: "林致远", hmacVerified: true } : null
@@ -258,7 +258,7 @@
               <pre>&lt;!-- 放置于宿主网页 &lt;/body&gt; 前 --&gt;
 &lt;script
   async
-  src="https://cdn.omnidesk.ai/sdk/loader.js"
+  src="https://cdn.smart.ai/sdk/loader.js"
   data-site-key="sk_live_corp_9f2a"
 &gt;&lt;/script&gt;</pre>
             </div>
@@ -273,7 +273,7 @@
   .update(\`\${user.id}:\${timestamp}\`)
   .digest("hex");
 
-window.OmniDesk?.setContext({
+window.Smart?.setContext({
   path: location.pathname,
   user: { id: user.id, name: user.name, hmac }
 });</pre>
@@ -332,8 +332,8 @@ window.OmniDesk?.setContext({
         state.route = route;
         renderPage();
         syncWidgetContext();
-        if (route === "/pricing" && window.OmniDesk) {
-          window.OmniDesk.showNudge("对比版本有疑问？告诉我团队规模和接入网站数量，帮您直接测算。");
+        if (route === "/pricing" && window.Smart) {
+          window.Smart.showNudge("对比版本有疑问？告诉我团队规模和接入网站数量，帮您直接测算。");
         }
       }
 
@@ -348,7 +348,7 @@ window.OmniDesk?.setContext({
           b.onclick = () => navigate(b.dataset.nav);
         });
         $$("[data-call-ai]").forEach((b) => {
-          b.onclick = () => window.OmniDesk?.open({ prompt: b.dataset.callAi });
+          b.onclick = () => window.Smart?.open({ prompt: b.dataset.callAi });
         });
         if ($("#btnAuthInline")) {
           $("#btnAuthInline").onclick = toggleIdentity;
@@ -369,10 +369,10 @@ window.OmniDesk?.setContext({
       });
 
       $("#btnToggleIdentity").addEventListener("click", toggleIdentity);
-      $("#btnOpenWidgetTop").addEventListener("click", () => window.OmniDesk?.open({ tab: "home" }));
+      $("#btnOpenWidgetTop").addEventListener("click", () => window.Smart?.open({ tab: "home" }));
       $("#btnWidgetThemeToggle").addEventListener("click", () => {
         state.widgetDark = !state.widgetDark;
-        window.OmniDesk?.setTheme(state.widgetDark ? "dark" : "light");
+        window.Smart?.setTheme(state.widgetDark ? "dark" : "light");
         $("#btnWidgetThemeToggle").textContent = state.widgetDark ? "切换客服亮色" : "切换客服暗色";
       });
 

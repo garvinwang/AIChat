@@ -20,7 +20,7 @@
 | **6** | **历史会话挖掘 FAQ 的 PII 泄露风险**：人工对话含客户手机号、邮箱、订单号、测试密钥，直接喂给 FAQ 生成会泄露到公开知识库 | 新增**前置 PII 脱敏清洗器** + 强制草稿审核门禁（`draft` 不可自动公开），支持配置外发外部 LLM 前的敏感信息脱敏策略 |
 | **7** | **AI 费用失控与 SSRF 风险**：公开 Widget 遭遇刷量或错误配置内网地址可能导致账单爆表或内网探测 | 增加租户/场景级日 Token 预算熔断与每分钟并发限额；AI `base_url` 与爬虫 URL 增加 SSRF 校验（本地 Ollama/vLLM 需显式开启 `ALLOW_PRIVATE_AI_ENDPOINTS`） |
 | **8** | **Socket.IO 未鉴权 & 接口权限边界不清晰**：当前 `RealtimeGateway` 对所有人广播会话变更 | 明确公开路由 / 管理员路由 / CLI Scope 权限矩阵；管理端 Socket.IO 强制鉴权并隔离访客房间 |
-| **9** | **多环境误发版与版本漂移**：管理员常同时维护本地/测试/生产多套环境，单凭据易误发版；服务端升级后旧 Skill 可能参数不兼容 | `~/.omnidesk/credentials.json` 支持多 Profile（`--profile local\|prod`）；发版增加 `--dry-run` 与脏工作区提示；`auth status` 自动检查 `minCompatibleCliVersion`；首期同步将 `apps/widget` 最小工程化纳入热发版 |
+| **9** | **多环境误发版与版本漂移**：管理员常同时维护本地/测试/生产多套环境，单凭据易误发版；服务端升级后旧 Skill 可能参数不兼容 | `~/.smart/credentials.json` 支持多 Profile（`--profile local\|prod`）；发版增加 `--dry-run` 与脏工作区提示；`auth status` 自动检查 `minCompatibleCliVersion`；首期同步将 `apps/widget` 最小工程化纳入热发版 |
 
 ---
 
@@ -29,7 +29,7 @@
 本次迭代聚焦两大平台级能力升级，使客服系统（AIChat）成为**可由管理员与 AI Agent 通过 CLI 技能全量运维与迭代页面、且具备生产级多模型 AI 闭环能力**的企业级客服中台：
 
 1. **能力一：CLI 技能化运维与页面线上迭代（CLI-as-a-Skill）**
-   - 将全量后台管理与前端发版能力封装为独立 CLI（`omnidesk`）与标准 Agent Skill（`omnidesk-admin`）；
+   - 将全量后台管理与前端发版能力封装为独立 CLI（`smart`）与标准 Agent Skill（`smart-admin`）；
    - 管理员可在后台「CLI 与发布中心（`/cli`）」一键下载打包好的 Skill（内置零依赖单文件 CLI 与实例配置模板），本地安装并完成设备配对审批后，即可通过 CLI（或 Codex / Claude Code / Antigravity 加载 Skill）管理全站业务，并实现本地页面修改 → 校验构建 → 零停机发版 → 秒级回滚。
 2. **能力二：AI API 统一配置与全链路 AI 能力接入（Unified AI Runtime）**
    - 后台提供多供应商 AI API 配置（AES-256-GCM 加密存储、自动拉取模型、连通性探活）、7 大场景化模型路由（主/备模型自动故障切换 + 站点级覆写）及 Token/成本计量与预算熔断；
@@ -41,7 +41,7 @@
 | :--- | :--- | :--- |
 | **鉴权与审计** | `/api/v1/*` 与 Socket.IO 均无鉴权；无管理员表、无设备令牌、无审计日志 | 管理员登录（`scrypt` + JWT/Cookie）、CLI 设备令牌（`SHA-256` 哈希 + Scopes）、Socket.IO 鉴权、全量审计日志 |
 | **CLI 与 Skill 分发** | 仓库无 CLI；后台无 Skill 打包下载与设备审批页 | 新增 `apps/cli`、`esbuild` 单文件打包、后台动态注参生成 Skill Zip、`/cli` 设备审批与发版中心 |
-| **前端页面迭代** | Nginx 静态挂载 `./apps/console/dist:ro`；`apps/widget` 为空目录 | 共享发布卷 + 相对路径原子软链 + MinIO 冷备 + 秒级回滚；同步支持 `console` 与 `widget`（迁移包装 `omnidesk-embed.js`） |
+| **前端页面迭代** | Nginx 静态挂载 `./apps/console/dist:ro`；`apps/widget` 为空目录 | 共享发布卷 + 相对路径原子软链 + MinIO 冷备 + 秒级回滚；同步支持 `console` 与 `widget`（迁移包装 `smart-embed.js`） |
 | **AI API 配置** | `apps/ai-engine/app/main.py` 仅读 `.env` 单一 `LLM_API_KEY`；`model_policy_json` 仅存文案 | `ai_providers`（加密落库）+ `ai_scene_routes`（支持站点覆写与主备切换）+ 热失效缓存 + `ai_usage_logs` + 预算熔断 |
 | **知识库与检索** | `knowledge_chunks.embedding` 为空；检索仅靠 `ts_rank` + `pg_trgm`；仅支持文本粘贴 | 支持 MD/TXT/PDF/DOCX 上传解析、自动 Embedding（`1536` 维规范适配）、异步 `reindex`、`pgvector + BM25 + Trgm` RRF 融合 + 可选 Rerank |
 | **AI 回答与 Copilot** | 订单/账单/留资为硬编码 `if/elif`；LLM 仅做单轮兜底 | 多轮上下文 + 动态读取 `procedures` / `connectors` + 两阶段路由（`intent_router` → `chat_reply`）+ Supervisor 确定性护栏 + 增强 Copilot |
@@ -55,15 +55,15 @@
 ```mermaid
 flowchart TB
     subgraph Local["管理员本地 / AI Agent 工作台"]
-        Skill["omnidesk-admin Skill\n(SKILL.md + references + scripts)"]
-        CLI["omnidesk CLI\n(~/.omnidesk/credentials.json, 0600, 多Profile)"]
+        Skill["smart-admin Skill\n(SKILL.md + references + scripts)"]
+        CLI["smart CLI\n(~/.smart/credentials.json, 0600, 多Profile)"]
         Code["本地前端代码\n(apps/console & apps/widget)"]
         Skill --> CLI
         Code -->|"typecheck + build + sha256 + deploy"| CLI
     end
 
     subgraph Edge["边缘网关 (Nginx 1.27)"]
-        Nginx["omnidesk-gateway\n/ -> /data/releases/console/current (no-store index)\n/widget/ -> /data/releases/widget/current\n/api/ -> NestJS :3100 (upload 60m)\n/socket.io/ -> NestJS :3100 (auth)"]
+        Nginx["smart-gateway\n/ -> /data/releases/console/current (no-store index)\n/widget/ -> /data/releases/widget/current\n/api/ -> NestJS :3100 (upload 60m)\n/socket.io/ -> NestJS :3100 (auth)"]
     end
 
     subgraph API["核心业务网关 (apps/api - NestJS 11)"]
@@ -111,12 +111,12 @@ flowchart TB
 
 1. **下载 Skill 包**：管理员登录后台进入「CLI 与发布中心（`/cli`）」，点击「下载 Skill 安装包（`.zip`）」或复制附带版本号与校验值的安装引导。后端实时注入当前实例的 `serverUrl`、`webUrl`、`skillVersion` 并签名校验清单（`CHECKSUMS.sha256`）。
 2. **本地一键部署安装**：
-   - 运行 `scripts/install.sh`（macOS / Linux，支持 `--target agents|claude|codex|all`，免 `sudo` 安装到 `~/.local/bin/omnidesk`）或 `scripts/install.ps1`（Windows）；
-   - 将 Skill 目录复制到 AI 客户端技能目录（默认 `~/.agents/skills/omnidesk-admin/`，并可软链至 `~/.claude/skills/`、`~/.codex/skills/`），同时注册 `omnidesk` 全局命令。
+   - 运行 `scripts/install.sh`（macOS / Linux，支持 `--target agents|claude|codex|all`，免 `sudo` 安装到 `~/.local/bin/smart`）或 `scripts/install.ps1`（Windows）；
+   - 将 Skill 目录复制到 AI 客户端技能目录（默认 `~/.agents/skills/smart-admin/`，并可软链至 `~/.claude/skills/`、`~/.codex/skills/`），同时注册 `smart` 全局命令。
 3. **多环境设备配对与后台审批**：
    - 终端执行：
      ```bash
-     omnidesk auth login \
+     smart auth login \
        --profile prod \
        --server https://desk.example.com \
        --web-url https://desk.example.com \
@@ -125,32 +125,32 @@ flowchart TB
      ```
    - 服务端生成 10 分钟有效的配对短码（如 `OMD-7K4P`）与一次性 `pollSecret`，返回审批链接 `https://desk.example.com/cli?code=OMD-7K4P`；
    - 管理员在浏览器核对设备名、来源 IP 与申请权限域后点击「批准授权」；
-   - CLI 拉取永久令牌（前缀 `omd_dev_`，服务端仅存 `SHA-256` 哈希），写入 `~/.omnidesk/credentials.json`（强制权限 `0600`，按 `profile` 分组存储，默认使用 `defaultProfile`）。
+   - CLI 拉取永久令牌（前缀 `omd_dev_`，服务端仅存 `SHA-256` 哈希），写入 `~/.smart/credentials.json`（强制权限 `0600`，按 `profile` 分组存储，默认使用 `defaultProfile`）。
 4. **系统运维与版本兼容校验**：
-   - 每次 `omnidesk auth status --json` 同时核验服务端 `minCompatibleCliVersion`，若 CLI 过旧则明确提示重新下载 Skill 包；
+   - 每次 `smart auth status --json` 同时核验服务端 `minCompatibleCliVersion`，若 CLI 过旧则明确提示重新下载 Skill 包；
    - 所有命令输出均支持 `--json`，便于 AI Agent 无歧义解析与串联执行。
 5. **本地页面迭代与零停机上线**：
-   - 在项目仓库修改 `apps/console` 或 `apps/widget` 后，先执行 `omnidesk web deploy --dry-run` 预检，再执行 `omnidesk web deploy --target console --note "优化工作台排版" --json`；
-   - 出现任何异常，浏览器或纯终端执行 `omnidesk web rollback <releaseNo>` 秒级切回上一稳定版本。
+   - 在项目仓库修改 `apps/console` 或 `apps/widget` 后，先执行 `smart web deploy --dry-run` 预检，再执行 `smart web deploy --target console --note "优化工作台排版" --json`；
+   - 出现任何异常，浏览器或纯终端执行 `smart web rollback <releaseNo>` 秒级切回上一稳定版本。
 
 ### 3.2 Skill 压缩包标准结构
 
 ```text
-omnidesk-admin/
+smart-admin/
 ├── SKILL.md                             # 技能定义、触发边界、凭据保护红线、标准命令路由
 ├── references/
 │   ├── command-reference.md             # 全量 CLI 命令、参数、退出码与 JSON Schema 速查
 │   └── web-iteration-workflow.md        # 页面修改 -> typecheck -> dry-run -> deploy -> 验证 -> 回滚 SOP
 ├── scripts/
-│   ├── install.sh                       # macOS / Linux 免 sudo 安装 Skill + omnidesk 命令
+│   ├── install.sh                       # macOS / Linux 免 sudo 安装 Skill + smart 命令
 │   └── install.ps1                      # Windows PowerShell 安装脚本
 ├── cli/
-│   └── omnidesk.mjs                     # esbuild 单文件可执行 CLI（仅依赖 Node >= 20，零 npm 依赖）
+│   └── smart.mjs                     # esbuild 单文件可执行 CLI（仅依赖 Node >= 20，零 npm 依赖）
 ├── config.template.json                 # 下载时动态注入 { serverUrl, webUrl, skillVersion, minApiVersion, generatedAt }
 └── CHECKSUMS.sha256                     # 包内核心文件 SHA-256 完整性校验清单
 ```
 
-> **开发态与分发态同源**：仓库内新增 `apps/cli` TypeScript 子包，日常开发可直接 `npm run cli -- ...`；构建阶段通过 `esbuild` 编译输出单一 `apps/cli/dist/omnidesk.mjs`，后端 `CliModule` 打包 Skill 时直接将该产物装入压缩包，彻底消除双份维护。
+> **开发态与分发态同源**：仓库内新增 `apps/cli` TypeScript 子包，日常开发可直接 `npm run cli -- ...`；构建阶段通过 `esbuild` 编译输出单一 `apps/cli/dist/smart.mjs`，后端 `CliModule` 打包 Skill 时直接将该产物装入压缩包，彻底消除双份维护。
 
 ### 3.3 CLI 全量命令体系与通用约定
 
@@ -177,16 +177,16 @@ omnidesk-admin/
 
 1. **双目标支持（`console` + `widget`）**：
    - `console`：构建 `apps/console`（React 19 + Vite 6），产出至 `/data/releases/console/<releaseNo>/`；
-   - `widget`：将现有 [omnidesk-embed.js](../prototype/omnidesk-embed.js) 工程化迁入 `apps/widget`（Vite Library / IIFE 模式），构建产出 `omnidesk.js` 与 `release-meta.json` 至 `/data/releases/widget/<releaseNo>/`，宿主官网通过 `<script async src="https://<domain>/widget/omnidesk.js" ...>` 加载并同样享受版本化热更新与回滚。
+   - `widget`：将现有 [smart-embed.js](../prototype/smart-embed.js) 工程化迁入 `apps/widget`（Vite Library / IIFE 模式），构建产出 `smart.js` 与 `release-meta.json` 至 `/data/releases/widget/<releaseNo>/`，宿主官网通过 `<script async src="https://<domain>/widget/smart.js" ...>` 加载并同样享受版本化热更新与回滚。
 2. **本地构建与预检**：
    - 校验处于 AIChat 仓库目录；若 `git status --porcelain` 非空，默认警告提示（非交互模式下可传 `--force-dirty`）；
-   - 执行 `typecheck` + `build`；校验必选入口文件（`console` 需含 `index.html`，`widget` 需含 `omnidesk.js`）；
+   - 执行 `typecheck` + `build`；校验必选入口文件（`console` 需含 `index.html`，`widget` 需含 `smart.js`）；
    - 递归扫描产物，拒绝任何软链与非法后缀，计算所有文件与整包 `SHA-256`，生成 `release-meta.json`（含 `target`, `gitCommit`, `gitDirty`, `note`, `fileCount`, `totalBytes`, `sha256`, `builtAt`）；
    - 若带 `--dry-run`，输出校验报告后直接退出；否则打 `.tar.gz` 上传至 `POST /api/v1/releases/deploy`。
 3. **服务端校验、归档与跨平台原子切换**：
    - 校验整包 `SHA-256`、文件数上限（≤ 2000）、大小上限（≤ 50MB）、禁止任何 `..` / 绝对路径 / 软链条目（防 Zip-Slip）、校验静态资产后缀白名单；
    - 分配唯一发布号 `WEB-YYYYMMDD-NNN`（或 `WIDGET-YYYYMMDD-NNN`），写入最终版 `release-meta.json`；
-   - 将原始 `.tar.gz` 持久化上传至 MinIO `s3://omnidesk-assets/releases/<target>/<releaseNo>.tar.gz`；
+   - 将原始 `.tar.gz` 持久化上传至 MinIO `s3://smart-assets/releases/<target>/<releaseNo>.tar.gz`；
    - 解压到共享目录 `./data/releases/<target>/<releaseNo>/`；
    - **跨平台 POSIX 原子切换（解决 macOS 宿主机与 Linux Docker 兼容问题）**：
      - 创建**相对路径**临时软链：`fs.symlinkSync(releaseNo, path.join(targetDir, `.current.${Date.now()}.tmp`))`；
@@ -198,7 +198,7 @@ omnidesk-admin/
    - **严格分级缓存**（防止浏览器缓存旧 `index.html` 引发白屏）：
      - `location = /index.html` 与 `location = /release-meta.json`：`add_header Cache-Control "no-cache, no-store, must-revalidate" always;`
      - `location /assets/`：`add_header Cache-Control "public, max-age=31536000, immutable" always;`
-     - `location /widget/`：指向 `/data/releases/widget/current/`，`omnidesk.js` 设置 `Cache-Control "public, max-age=300, must-revalidate"`；
+     - `location /widget/`：指向 `/data/releases/widget/current/`，`smart.js` 设置 `Cache-Control "public, max-age=300, must-revalidate"`；
    - **上传体积放开**：`/api/v1/releases/deploy` 设置 `client_max_body_size 60m;`，`/api/v1/knowledge/sources/upload` 设置 `client_max_body_size 25m;`；
    - **内网隔离收口**：移除 Nginx 公开转发整个 `/ai-engine/` 的规则，仅保留健康检查或全部经由 NestJS `/api/` 统一代理鉴权。
 5. **发版后自动核验**：CLI 收到服务端返回后，自动请求线上 `GET /release-meta.json`（带防缓存参数）比对 `releaseNo` 与 `sha256`，确认线上真实生效后才返回成功。
@@ -288,7 +288,7 @@ omnidesk-admin/
 1. **三类触发入口**：
    - 会话被标记 `resolved` 时自动入队异步分析任务（不阻塞主响应）；
    - 工作台右侧点击「AI 分析 / 重跑分析」（`POST /api/v1/conversations/:id/analyze`）；
-   - 「质检与智能分析（`/analytics`）」页一键批量补跑，或 CLI 执行 `omnidesk qa run --limit 50 --wait`。
+   - 「质检与智能分析（`/analytics`）」页一键批量补跑，或 CLI 执行 `smart qa run --limit 50 --wait`。
 2. **结构化分析产物（写入 `qa_evaluations` 并回写 `conversations`）**：
    - `summary`（客户诉求 / 处理过程 / 结论）、`intent_category`（意图大类）、`tags_json`（细粒度标签）、`sentiment`（情绪状态）；
    - `accuracy_score`（回答准确度 0–100）、`tone_score`（服务语气 0–100）、`compliance_score`（护栏合规分 0–100）、`resolved`（是否真正解决）；
@@ -401,7 +401,7 @@ omnidesk-admin/
 │   ├── 人机协同工作台 (/inbox)         [增强：右侧面板新增「AI 自动分析摘要/质检卡片」与一键重跑]
 │   └── 质检与智能分析 (/analytics)     [新增：质检明细、意图分布、知识缺口榜单 + 一键生成 FAQ + 批量分析任务进度]
 ├── 多网页端适配
-│   ├── 多站点接入 (/sites)             [增强：可配置站点级 AI 场景路由覆写；嵌入码指向热更新 /widget/omnidesk.js]
+│   ├── 多站点接入 (/sites)             [增强：可配置站点级 AI 场景路由覆写；嵌入码指向热更新 /widget/smart.js]
 │   └── 多端嵌入沙盒 (/sandbox)
 ├── AI 能力中心
 │   ├── AI 模型与接口 (/ai-providers)   [新增：多供应商 API Key 加密配置、探活、7 大场景路由表、预算上限、Token 用量面板]
@@ -446,26 +446,26 @@ omnidesk-admin/
 ### Phase 3：CLI 工具、设备配对与 Skill 后台打包分发（2–3 天）
 
 - **交付物**：
-  1. 新建 `apps/cli` 子包，实现全量运维命令、`--json` 输出、多 Profile 凭据存储（`~/.omnidesk/credentials.json`, `0600`）、版本兼容提醒、`--wait` 异步任务轮询；
+  1. 新建 `apps/cli` 子包，实现全量运维命令、`--json` 输出、多 Profile 凭据存储（`~/.smart/credentials.json`, `0600`）、版本兼容提醒、`--wait` 异步任务轮询；
   2. 实现 `CliModule`：设备配对短码、轮询签发永久令牌、设备列表/吊销（Redis 即时黑名单）、Scope 权限校验；
-  3. 制作 `omnidesk-admin` Skill 模板与 `esbuild` 单文件打包流水线，实现 `GET /api/v1/cli/skill-package` 动态注参打包下载 + `CHECKSUMS.sha256` + `install.sh / install.ps1`；
+  3. 制作 `smart-admin` Skill 模板与 `esbuild` 单文件打包流水线，实现 `GET /api/v1/cli/skill-package` 动态注参打包下载 + `CHECKSUMS.sha256` + `install.sh / install.ps1`；
   4. `apps/console` 新增「CLI 与发布中心 (`/cli`)」的 Skill 下载、设备配对审批（`/cli?code=...` 直达）与审计日志 Tab。
 - **验收标准（DoD）**：
-  - 管理员从后台下载 Skill `.zip`，在干净目录运行安装脚本后即可直接使用 `omnidesk` 命令且 Agent 能正常加载该 Skill；
-  - 完成 `omnidesk auth login` → 后台批准 → 通过 CLI 端到端完成“查看看板、配置 AI Key、上传知识文档、执行质检分析、审核发布 FAQ”；
+  - 管理员从后台下载 Skill `.zip`，在干净目录运行安装脚本后即可直接使用 `smart` 命令且 Agent 能正常加载该 Skill；
+  - 完成 `smart auth login` → 后台批准 → 通过 CLI 端到端完成“查看看板、配置 AI Key、上传知识文档、执行质检分析、审核发布 FAQ”；
   - 后台吊销设备后，本地 CLI 立即失效（`401`）。
 
 ### Phase 4：页面线上迭代发布流水线与全链路联调验收（2 天）
 
 - **交付物**：
-  1. `apps/widget` 最小工程化构建（包装现有 `omnidesk-embed.js` 输出 `/widget/omnidesk.js`）；
+  1. `apps/widget` 最小工程化构建（包装现有 `smart-embed.js` 输出 `/widget/smart.js`）；
   2. `docker-compose.yml` 与 `infra/nginx/default.conf` 改造（共享发布卷 `./data/releases`、分级缓存、`client_max_body_size` 放开、初始化默认软链）；
   3. `ReleasesModule`：SHA-256 与 Zip-Slip 安全校验、MinIO 归档、相对路径跨平台原子软链切换、版本台账与秒级回滚；
   4. CLI `web build / deploy [--dry-run] / releases / current / rollback` + 后台 `/cli` 发版记录与回滚 UI；
   5. 全链路 E2E 回归测试与部署文档更新。
 - **验收标准（DoD）**：
-  - 本地修改 `apps/console` 与 `apps/widget` 后，执行 `omnidesk web deploy --dry-run` 预检通过，执行正式 `deploy` 后无需重启任何容器，刷新浏览器即时看到新版本且 `/release-meta.json` 一致；
-  - 执行 `omnidesk web rollback <上一版本>`，1 秒内无损回退，且整个过程在 `audit_logs` 完整可查。
+  - 本地修改 `apps/console` 与 `apps/widget` 后，执行 `smart web deploy --dry-run` 预检通过，执行正式 `deploy` 后无需重启任何容器，刷新浏览器即时看到新版本且 `/release-meta.json` 一致；
+  - 执行 `smart web rollback <上一版本>`，1 秒内无损回退，且整个过程在 `audit_logs` 完整可查。
 
 ---
 
@@ -475,5 +475,5 @@ omnidesk-admin/
 
 1. **鉴权默认策略**：默认启用真实管理员登录（`.env` 初始化超管账号），仅在 `NODE_ENV=development` 时允许开启 `AUTH_DEV_BYPASS=true` 方便本地联调。
 2. **页面迭代覆盖范围**：统一发布引擎同时支持 `console` 与 `widget`（Phase 4 同步完成 `apps/widget` 最小工程化包装并接入热发版）。
-3. **Skill 分发形态**：后台下载的 Skill 包内置 `esbuild` 单文件 `cli/omnidesk.mjs`（解压即用、零源码依赖即可全量运维；需要迭代前端页面代码时在本地仓库运行）。
+3. **Skill 分发形态**：后台下载的 Skill 包内置 `esbuild` 单文件 `cli/smart.mjs`（解压即用、零源码依赖即可全量运维；需要迭代前端页面代码时在本地仓库运行）。
 4. **AI 协议覆盖范围**：首期内置 `openai_compatible` + `anthropic` + `gemini` 三大协议轻量适配层，统一支持海内外云模型、中转站与私有 Ollama / vLLM。

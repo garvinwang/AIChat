@@ -15,13 +15,13 @@
 | **1** | **Nginx `if` 内 `proxy_pass` / `try_files` 语法陷阱与管理台域名硬编码**：Nginx 不允许在 `if` 中写 `try_files` 或带 URI 的 `proxy_pass`；且静态 `default.conf` 若未动态注入管理台 Host，生产部署换域名后会误把管理台判成客户 FAQ 域名。 | 采用官方 `nginx:1.27-alpine` 内置 `/etc/nginx/templates/default.conf.template`（从 `.env` 注入 `CONSOLE_HOST_REGEX`，默认放行 `localhost`/`127.0.0.1`）；`location /` 通过 `if ($is_console_host = 0) { return 418; }` + `error_page 418 = @faq_portal;` 转发至命名 location，并在 `@faq_portal` 中通过 `rewrite ^/(.*)$ /_portal/$1 break;` 代理给后端，100% 符合 Nginx 规范且零误伤管理台。 |
 | **2** | **NestJS 全局前缀排除（`setGlobalPrefix`）路由爆炸与直访风险**：v1.0 将 `/`, `/list`, `/p/:slug`, `/robots.txt` 等全挂在 NestJS 根路由，既容易遗漏又会与 API 根路径冲突。 | 自定义域名所有页面请求由 Nginx `@faq_portal` 统一重写到内部前缀 `/_portal/*`（`main.ts` 仅需新增排除 `_portal` 与 `_portal/*path`，管理台域名下 Nginx 封禁 `/_portal/` 直访），同时保留 `/faq`、`/faq/*path`、`/sitemap-faq.xml` 系统默认路径入口。 |
 | **3** | **多端模板引擎漂移与 CLI 单文件打包风险**：`apps/api` 未安装 `handlebars`，若 API、构建脚本与 `apps/cli`（esbuild 单文件）各自实现模板校验，极易出现“本地预览通过、线上渲染异常”的漂移。 | 新增共享工作区包 `packages/faq-engine`，统一提供 **安全沙箱 Handlebars 渲染器**（严格禁用原型链访问）、白名单 Helpers、**模板包契约校验器** 与 **标准 4 页冒烟 Fixture**；`apps/api`、`apps/faq-portal`、`apps/cli` 三端共用同一套引擎并验证 esbuild 单文件零警告打包。 |
-| **4** | **自定义域名挂载 AI 客服浮窗时的 SSE 缓冲与跨域隐患**：`apps/widget/src/omnidesk.js` 会以当前脚本所在 Origin 作为 `API_BASE`，若自定义域名未同时放行无缓冲 SSE 接口 `/api/v1/widget/chat/stream`，客服回复会失去逐字流式体验。 | Nginx 明确将 `/widget/*`、`/api/v1/widget/chat/stream`（`proxy_buffering off`）、`/api/v1/widget/*` 与 `/api/v1/public/*` 对两类 Host 放行；管理接口 `/api/*`（除上述公开/挂件接口）与 `/socket.io/` 在自定义域名上直接返回 `404`。 |
+| **4** | **自定义域名挂载 AI 客服浮窗时的 SSE 缓冲与跨域隐患**：`apps/widget/src/smart.js` 会以当前脚本所在 Origin 作为 `API_BASE`，若自定义域名未同时放行无缓冲 SSE 接口 `/api/v1/widget/chat/stream`，客服回复会失去逐字流式体验。 | Nginx 明确将 `/widget/*`、`/api/v1/widget/chat/stream`（`proxy_buffering off`）、`/api/v1/widget/*` 与 `/api/v1/public/*` 对两类 Host 放行；管理接口 `/api/*`（除上述公开/挂件接口）与 `/socket.io/` 在自定义域名上直接返回 `404`。 |
 | **5** | **Markdown 渲染缺少标题锚点 ID 且历史 `answer_html` 缓存会令 TOC 失效**：[faq-markdown.ts](../apps/api/src/lib/faq-markdown.ts#L83) 当前输出 `<h2>` 无 `id`，且数据库旧记录的 `answer_html` 也不含锚点。 | 升级 `faq-markdown.ts` 新增 `renderSafeMarkdownWithToc()`，自动为 `<h2>/<h3>` 生成确定性 `id="sec-1"` 并提取目录数组 `toc`，同时保留代码块语言标签（`data-lang`）；详情页统一基于 `answer_md` 实时渲染（配合内存缓存），确保所有存量与新增 FAQ 的 TOC 100% 生效。 |
 | **6** | **静态资源强缓存无法热更 + 多主题回滚误伤 + 原子切换遗漏 `.hbs`**：远程纯文本修改 `portal.css`（不改文件名）若设 `immutable` 缓存会死缓存 1 年；`web_releases` 回滚未按 `theme_key` 隔离会误关其他主题；`syncReleaseToActiveDir` 未把 `.hbs` 纳入 Phase 2 原子切换。 | ① 模板统一用 `{{assetUrl "portal.css"}}` 自动追加 `?v=<activeReleaseNo>` 破缓存，Nginx 设常规 `max-age=86400`，`release-meta.json` 严禁缓存；② `ReleasesController` 锁键、激活态更新与回滚全部按 `(tenant_id, target, theme_key)` 严格隔离，且发版/回滚后即时清模板内存缓存；③ 将 `.hbs`/`theme.json` 加入 Phase 2 原子替换列表。 |
 | **7** | **旁路入口未受开关约束 + 删站缓存残留 + 侧边栏加载闪烁**：`conversations.controller.ts` 解决会话自动沉淀、`GET /api/v1/public/faqs` 与反馈接口未校验两级开关；删站后 Redis 域名缓存未清理；侧边栏单拉配置会闪烁。 | ① `auto_on_resolve` 自动沉淀与所有 `/api/v1/public/faqs*` 接口全部接入两级开关校验；② `DemoSiteService.deleteSiteSafely` 及域名变更事务后主动精准失效 Redis 域名缓存；③ `GET /api/v1/dashboard/overview` 附带轻量 `moduleFlags`，`GET /api/v1/sites` 附带 `faqConfig` 与 `faqDomains`，侧边栏零额外请求、零闪烁。 |
 | **8** | **安全边界补全（XSS / 重定向循环 / 路径穿越 / 域名劫持）**：`customCss` 存在 `</style><script>` 注入风险；`redirectUrl` 可能填成本站自己造成死循环；`--theme` 参数未校验可能导致目录穿越；可能误绑后台域名。 | 落地 4 项硬安全校验：① `customCss` 入库与渲染双端清洗并限长 20KB；② `redirectUrl` 仅允许 `http/https` 且做自循环检测与运行时熔断；③ `themeKey` 严格匹配 `/^[a-z0-9][a-z0-9-]{0,47}$/`；④ 域名严格 RFC 1123 校验并禁止绑定 `localhost`/IP/管理台域名。 |
 | **9** | **双模式路由模板耦合（自定义域名 vs 系统默认路径）**：若模板内硬编码 `/faq/p/...` 或 `/p/...`，同一套主题无法同时兼容两种访问模式。 | 后端渲染上下文与 `faq-engine` 统一提供路径构造 Helpers（`{{homeUrl}}`、`{{listUrl}}`、`{{detailUrl slug}}`、`{{categoryUrl cat}}`、`{{tagUrl kw}}`、`{{sitemapUrl}}`），按访问模式自动输出 `/p/:slug` 或 `/faq/site/:siteKey/p/:slug`，同一主题两用零死链；首页热门词自动对接 `business_keywords` 命中 Top 8。 |
-| **10** | **无仓库远程预览的数据源与关闭态预览缺失**：站点前台未开放时，运营或 AI 仍需要在上线前用该站真实 FAQ 数据预览 UI 改造效果。 | 新增需 `read` 鉴权的 `GET /api/v1/faqs/portal-preview-data?siteId=` 接口（忽略前台关闭开关，返回站点完整预览快照）；`omnidesk faq-portal preview` 基于 Node 原生 `node:http` 实现零依赖热预览服务（改完模板刷新浏览器即刻生效），并支持 `--mock` 离线模式。 |
+| **10** | **无仓库远程预览的数据源与关闭态预览缺失**：站点前台未开放时，运营或 AI 仍需要在上线前用该站真实 FAQ 数据预览 UI 改造效果。 | 新增需 `read` 鉴权的 `GET /api/v1/faqs/portal-preview-data?siteId=` 接口（忽略前台关闭开关，返回站点完整预览快照）；`smart faq-portal preview` 基于 Node 原生 `node:http` 实现零依赖热预览服务（改完模板刷新浏览器即刻生效），并支持 `--mock` 离线模式。 |
 
 ---
 
@@ -50,8 +50,8 @@ flowchart TB
     end
 
     subgraph CliSkill["CLI & Skill v1.3.0 UI 迭代闭环"]
-        AiAgent["AI 客户端 + omnidesk-admin Skill v1.3.0\n(含 faq-portal-ui-workflow.md 模板契约)"]
-        CliBin["omnidesk CLI (单文件集成 faq-engine)\nfaqs config / sites faq-config / sites domains\nfaq-portal themes|pull|preview\nweb deploy|releases|rollback --target faq-portal"]
+        AiAgent["AI 客户端 + smart-admin Skill v1.3.0\n(含 faq-portal-ui-workflow.md 模板契约)"]
+        CliBin["smart CLI (单文件集成 faq-engine)\nfaqs config / sites faq-config / sites domains\nfaq-portal themes|pull|preview\nweb deploy|releases|rollback --target faq-portal"]
     end
 
     Visitor --> HostMap
@@ -222,7 +222,7 @@ apps/faq-portal/              # 官方内置 FAQ 前台主题工程
 
 ---
 
-## 5. CLI & `omnidesk-admin` Skill v1.3.0 UI 改造闭环
+## 5. CLI & `smart-admin` Skill v1.3.0 UI 改造闭环
 
 ### 5.1 扩展 `ReleasesController` 能力
 - 支持 `target = 'console' | 'widget' | 'faq-portal'` 与可选 `themeKey`（默认 `'default'`，严格校验 `/^[a-z0-9][a-z0-9-]{0,47}$/`）；
@@ -235,38 +235,38 @@ apps/faq-portal/              # 官方内置 FAQ 前台主题工程
 
 ```bash
 # 平台级 FAQ 模块与前台开关设置
-omnidesk faqs config get [--json]
-omnidesk faqs config set [--module-enabled true|false] [--hide-menu true|false] [--portal-enabled true|false] \
+smart faqs config get [--json]
+smart faqs config set [--module-enabled true|false] [--hide-menu true|false] [--portal-enabled true|false] \
   [--global-hub true|false] [--disabled-action not_found|redirect|maintenance] \
   [--redirect-url "<url>"] [--redirect-status 301|302] [--cname-target "<host>"] [--default-theme "<key>"] [--json]
 
 # 单站点 FAQ 前台配置与跳转策略
-omnidesk sites faq-config get <siteId> [--json]
-omnidesk sites faq-config set <siteId> [--faq-enabled true|false] [--portal-enabled true|false] \
+smart sites faq-config get <siteId> [--json]
+smart sites faq-config set <siteId> [--faq-enabled true|false] [--portal-enabled true|false] \
   [--disabled-action not_found|redirect|maintenance] [--redirect-url "<url>"] [--redirect-status 301|302] \
   [--preserve-path true|false] [--allow-default-path true|false] [--force-primary true|false] \
   [--include-global true|false] [--embed-widget true|false] [--seo-index true|false] \
   [--theme "<themeKey>"] [--portal-title "<标题>"] [--portal-subtitle "<副标题>"] [--home-url "<官网>"] [--json]
 
 # 站点自定义域名绑定与 DNS 检测
-omnidesk sites domains list <siteId> [--json]
-omnidesk sites domains add <siteId> --domain "<help.brand.com>" [--primary true|false] [--protocol https|http] [--json]
-omnidesk sites domains verify <siteId> <domainId> [--json]
-omnidesk sites domains set-primary <siteId> <domainId> [--json]
-omnidesk sites domains delete <siteId> <domainId> [--json]
+smart sites domains list <siteId> [--json]
+smart sites domains add <siteId> --domain "<help.brand.com>" [--primary true|false] [--protocol https|http] [--json]
+smart sites domains verify <siteId> <domainId> [--json]
+smart sites domains set-primary <siteId> <domainId> [--json]
+smart sites domains delete <siteId> <domainId> [--json]
 
 # FAQ 前台 UI 主题拉取、本地热预览、零停机发版与秒级回滚（支持无仓库远程改造！）
-omnidesk faq-portal themes [--json]
-omnidesk faq-portal pull [--theme default] [--release <releaseNo>] --out ./faq-ui-work [--json]
-omnidesk faq-portal preview --dir ./faq-ui-work [--site <siteId|siteKey>] [--port 4175] [--mock]
-omnidesk web build --target faq-portal [--theme default] [--dir ./faq-ui-work] [--json]
-omnidesk web deploy --target faq-portal [--theme default] [--dir ./faq-ui-work] --note "<说明>" [--dry-run] [--json]
-omnidesk web releases --target faq-portal [--theme default] [--json]
-omnidesk web rollback <releaseNo> --target faq-portal [--theme default] [--json]
+smart faq-portal themes [--json]
+smart faq-portal pull [--theme default] [--release <releaseNo>] --out ./faq-ui-work [--json]
+smart faq-portal preview --dir ./faq-ui-work [--site <siteId|siteKey>] [--port 4175] [--mock]
+smart web build --target faq-portal [--theme default] [--dir ./faq-ui-work] [--json]
+smart web deploy --target faq-portal [--theme default] [--dir ./faq-ui-work] --note "<说明>" [--dry-run] [--json]
+smart web releases --target faq-portal [--theme default] [--json]
+smart web rollback <releaseNo> --target faq-portal [--theme default] [--json]
 ```
 
-### 5.3 Skill 安装包升级（`omnidesk-admin` v1.2.0 → v1.3.0）
-同步更新 [cli.controller.ts](../apps/api/src/modules/cli.controller.ts) 动态打包器与仓库 `skills/omnidesk-admin/`：
+### 5.3 Skill 安装包升级（`smart-admin` v1.2.0 → v1.3.0）
+同步更新 [cli.controller.ts](../apps/api/src/modules/cli.controller.ts) 动态打包器与仓库 `skills/smart-admin/`：
 - 更新 `SKILL.md` 与 `references/command-reference.md` 纳入全部 FAQ 配置、域名管理与 `faq-portal` 命令；
 - 新增专项指南 `references/faq-portal-ui-workflow.md`：完整文档化 **三页模板数据字典（`site`、`home`、`list`、`detail`、`seo`、`pagination`）、必保留的 SEO/GEO 区块、可用 Helpers、CSS 变量体系，以及「拉取 → 改造 → 本地预览 → `--dry-run` 预检 → 零停机发布 → 绑定站点 → 线上验收 → 异常回滚」标准 SOP**。
 
@@ -301,10 +301,10 @@ omnidesk web rollback <releaseNo> --target faq-portal [--theme default] [--json]
 | **Phase 2：独立主题工程与 SSR 渲染服务** | 创建 `apps/faq-portal` 及高颜值 `default` 主题（`layout/home/list/detail/unavailable.hbs` + `partials/` + `portal.css/js`）；实现 `FaqPortalRenderService`、`FaqPublicController`（支持 `/_portal/*` 自定义域名与 `/faq/*` 默认路径双模式）、`sitemap.xml` / `robots.txt` / `llms.txt`、`allow-tls` 与 `portal-preview-data`；补齐 `conversations` 自动沉淀与公开 API 的两级开关校验。 | 首页/列表页/详情页/维护页全量 SSR 渲染通过、SEO JSON-LD 与 TOC 验证通过 |
 | **Phase 3：热发布升级与 Nginx Host 分流** | 升级 `ReleasesController` 支持 `faq-portal`、`themeKey` 隔离锁与激活态、模板契约+试渲染发版门禁、`themes` 与 `export` 接口、发版/回滚自动清缓存；更新 `infra/nginx/default.conf.template` 与 `docker-compose.yml`（含 SSE 无缓冲放行与后台安全隔离）。 | 模拟自定义 Host 命中对应站点、后台路径在客户域名返回 404、热发版与回滚即时生效 |
 | **Phase 4：管理中台 UI 升级** | 更新 `apps/console` 的 `api.ts`、`Layout.tsx`、`FaqsPage.tsx`、`SitesPage.tsx`（新增「FAQ 前台与域名」Tab）、`CliReleasePage.tsx`（新增 `faq-portal` 发布目标与 Skill v1.3.0 展示）。 | 中台全流程可配置、零闪烁、前端 `typecheck` & `build` 通过 |
-| **Phase 5：CLI、Skill v1.3.0 与全链路验收** | 升级 `apps/cli` 新增全部子命令（含零依赖 `preview` 与 `pull`）并验证 esbuild 单文件打包；升级 `cli.controller.ts` 与 `skills/omnidesk-admin` 至 v1.3.0（含 `faq-portal-ui-workflow.md`）；执行全量 `npm run typecheck && npm run build` 与 4 组端到端联调验收。 | 开关/跳转/防循环、多站自定义 Host 隔离、三页 SEO/GEO、CLI `pull→改UI→dry-run→deploy→rollback` 全链路实测通过 |
+| **Phase 5：CLI、Skill v1.3.0 与全链路验收** | 升级 `apps/cli` 新增全部子命令（含零依赖 `preview` 与 `pull`）并验证 esbuild 单文件打包；升级 `cli.controller.ts` 与 `skills/smart-admin` 至 v1.3.0（含 `faq-portal-ui-workflow.md`）；执行全量 `npm run typecheck && npm run build` 与 4 组端到端联调验收。 | 开关/跳转/防循环、多站自定义 Host 隔离、三页 SEO/GEO、CLI `pull→改UI→dry-run→deploy→rollback` 全链路实测通过 |
 
 ### 端到端验收标准
 1. **两级开关 & 跳转验收**：关闭站点前台并设为 302 跳转外链 → 访问自定义域名与默认路径均 302 跳转（且拦截自循环配置）；关闭平台级 FAQ 模块 → 自动沉淀停止、公开页与 `/api/v1/public/faqs` 受控拦截、历史数据零丢失。
 2. **多站自定义 Host 安全隔离验收**：用 `Host: help.site-a.test` 与 `Host: faq.site-b.test` 分别访问网关 → 各自渲染对应站点的首页/列表页/详情页/`sitemap.xml`/`robots.txt`/`llms.txt`；在 A 站域名访问 B 站专属 FAQ 返回 404；在客户域名访问 `/login` 或管理 API 返回 404；挂件 SSE 流式对话正常。
 3. **三页体验与 SEO/GEO 验收**：首页分类聚合与热门关键词、列表页多维筛选与真实分页、详情页 TL;DR / TOC 锚点 / 代码一键复制 / 有用性反馈 / 相关推荐 / 客服浮窗挂载、`FAQPage` + `BreadcrumbList` JSON-LD 全部实测无误。
-4. **CLI & Skill UI 改造闭环验收**：`omnidesk faq-portal pull` → 修改 `home.hbs` / `portal.css` → 故意引入语法错误验证 `--dry-run` 拦截 → 修正后 `web deploy --target faq-portal --theme custom-demo` 零停机上线 → 绑定站点即时生效 → `web rollback` 秒级切回且不影响 `default` 主题。
+4. **CLI & Skill UI 改造闭环验收**：`smart faq-portal pull` → 修改 `home.hbs` / `portal.css` → 故意引入语法错误验证 `--dry-run` 拦截 → 修正后 `web deploy --target faq-portal --theme custom-demo` 零停机上线 → 绑定站点即时生效 → `web rollback` 秒级切回且不影响 `default` 主题。

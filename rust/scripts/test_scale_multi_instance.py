@@ -29,8 +29,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import websockets
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-RUST_BIN = os.path.join(ROOT, "rust", "target", "debug", "omnidesk-server")
-DB = "omnidesk_scale_rust"
+RUST_BIN = os.path.join(ROOT, "rust", "target", "debug", "smart-server")
+DB = "smart_scale_rust"
 REDIS_DB = "11"
 TENANT = "11111111-1111-4111-8111-111111111111"
 CORP_ID = "22222222-2222-4222-8222-222222222201"
@@ -110,7 +110,7 @@ class MockAi(BaseHTTPRequestHandler):
 
 def psql(sql, db=DB):
     p = subprocess.run(
-        ["docker", "exec", "omnidesk-postgres", "psql", "-U", "omnidesk", "-d", db,
+        ["docker", "exec", "smart-postgres", "psql", "-U", "smart", "-d", db,
          "-At", "-F", "\t", "-v", "ON_ERROR_STOP=1", "-c", sql],
         capture_output=True, text=True,
     )
@@ -125,7 +125,7 @@ def psql_id(sql, db=DB):
 
 def redis_cli(args):
     p = subprocess.run(
-        ["docker", "exec", "-e", f"REDISCLI_AUTH={VALS['REDIS_PASSWORD']}", "omnidesk-redis",
+        ["docker", "exec", "-e", f"REDISCLI_AUTH={VALS['REDIS_PASSWORD']}", "smart-redis",
          "redis-cli", "-n", REDIS_DB, *args],
         capture_output=True, text=True,
     )
@@ -158,8 +158,8 @@ def env_for(port, tag):
     env["REDIS_URL"] = rb + "/" + REDIS_DB
     env["API_PORT"] = str(port)
     env["API_HOST"] = "127.0.0.1"
-    env["STORAGE_DIR"] = "/tmp/omnidesk-scale-storage"
-    env["RELEASES_DIR"] = "/tmp/omnidesk-scale-releases"
+    env["STORAGE_DIR"] = "/tmp/smart-scale-storage"
+    env["RELEASES_DIR"] = "/tmp/smart-scale-releases"
     env["PUBLIC_API_URL"] = "https://api.example.test"
     env["PUBLIC_WEB_URL"] = "https://console.example.test"
     env["SWAGGER_ENABLED"] = "false"
@@ -273,15 +273,15 @@ class WSCollector:
 
 async def main_async():
     subprocess.run(
-        ["docker", "exec", "omnidesk-postgres", "psql", "-U", "omnidesk", "-d", "postgres",
-         "-c", f"DROP DATABASE IF EXISTS {DB};", "-c", f"CREATE DATABASE {DB} TEMPLATE omnidesk_demo_rust;"],
+        ["docker", "exec", "smart-postgres", "psql", "-U", "smart", "-d", "postgres",
+         "-c", f"DROP DATABASE IF EXISTS {DB};", "-c", f"CREATE DATABASE {DB} TEMPLATE smart_demo_rust;"],
         check=True, capture_output=True,
     )
     redis_cli(["FLUSHDB"])
-    shutil.rmtree("/tmp/omnidesk-scale-storage", ignore_errors=True)
-    shutil.rmtree("/tmp/omnidesk-scale-releases", ignore_errors=True)
-    os.makedirs("/tmp/omnidesk-scale-storage", exist_ok=True)
-    os.makedirs("/tmp/omnidesk-scale-releases/system", exist_ok=True)
+    shutil.rmtree("/tmp/smart-scale-storage", ignore_errors=True)
+    shutil.rmtree("/tmp/smart-scale-releases", ignore_errors=True)
+    os.makedirs("/tmp/smart-scale-storage", exist_ok=True)
+    os.makedirs("/tmp/smart-scale-releases/system", exist_ok=True)
 
     mock_srv = ThreadingHTTPServer(("127.0.0.1", MOCK_PORT), MockAi)
     mock_srv.request_queue_size = 128
@@ -312,7 +312,7 @@ async def main_async():
     ws_clients = []
 
     def start(name, args, port):
-        log = open(f"/tmp/omnidesk-scale-{name}.log", "w")
+        log = open(f"/tmp/smart-scale-{name}.log", "w")
         logs.append(log)
         p = subprocess.Popen([RUST_BIN, *args], cwd=ROOT, env=env_for(port, name),
                              stdout=log, stderr=subprocess.STDOUT)

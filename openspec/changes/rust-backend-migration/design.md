@@ -23,7 +23,7 @@
 - 理由：`axum` 生态成熟、`sqlx` 内置连接池且支持动态 SQL（贴合现有 drizzle 语义）；`reqwest` 覆盖 AI 引擎的外部 HTTP；`handlebars` crate 对现有 `.hbs` 主题逐字兼容。
 - 备选：`actix-web`（生态略分裂，弃用）；`diesel`/`sea-orm`（对既有动态/发散 SQL 迁移成本更高，暂选 `sqlx`）；`minijinja`（语法非 Handlebars 全兼容，弃用于 SSR）。
 
-**2. 仓库布局：新增 `rust/` Cargo 工作区，单二进制 `omnidesk-server`（`--mode worker` 进入队列消费），后续拆 lib crate**
+**2. 仓库布局：新增 `rust/` Cargo 工作区，单二进制 `smart-server`（`--mode worker` 进入队列消费），后续拆 lib crate**
 - 理由：与 npm workspaces 并存、互不干扰；单二进制利于部署与滚动升级。
 - 备选：单一 crate（后续业务扩张会膨胀）；多二进制（现阶段过度拆分）。
 

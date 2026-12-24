@@ -15,10 +15,10 @@ import {
   type FaqPortalHomeContext,
   type FaqPortalListContext,
   type FaqPortalUnavailableContext,
-} from '@omnidesk/faq-engine';
+} from '@smart/faq-engine';
 
 const CLI_VERSION = '1.4.0';
-const CRED_DIR = path.join(os.homedir(), '.omnidesk');
+const CRED_DIR = path.join(os.homedir(), '.smart');
 const CRED_FILE = path.join(CRED_DIR, 'credentials.json');
 
 const ALLOWED_SOURCE_TOP_ENTRIES = [
@@ -221,7 +221,7 @@ function resolveProfile(flags: Record<string, string | boolean>): {
   const serverUrl = (
     getStrFlag(flags, 'server') ||
     cred?.serverUrl ||
-    process.env.OMNIDESK_SERVER_URL ||
+    process.env.SMART_SERVER_URL ||
     'http://127.0.0.1:8788'
   ).replace(/\/+$/, '');
   return { profileName, cred, serverUrl };
@@ -243,7 +243,7 @@ function fail(message: string, code = 1, asJson = false): never {
   if (asJson) {
     console.error(JSON.stringify({ ok: false, error: message, exitCode: code }));
   } else {
-    console.error(`[omnidesk] 错误: ${message}`);
+    console.error(`[smart] 错误: ${message}`);
   }
   process.exit(code);
 }
@@ -258,7 +258,7 @@ async function apiRequest<T = any>(
   const { cred, serverUrl } = resolveProfile(flags);
   const requireAuth = options?.requireAuth !== false;
   if (requireAuth && !cred?.token) {
-    fail('当前 Profile 未绑定设备令牌，请先执行: omnidesk auth login --server <url> --name "<设备名>"', 3, asJson);
+    fail('当前 Profile 未绑定设备令牌，请先执行: smart auth login --server <url> --name "<设备名>"', 3, asJson);
   }
 
   const headers: Record<string, string> = {};
@@ -308,7 +308,7 @@ async function apiDownloadBuffer(
   const asJson = getBoolFlag(flags, 'json');
   const { cred, serverUrl } = resolveProfile(flags);
   if (!cred?.token) {
-    fail('当前 Profile 未绑定设备令牌，请先执行 omnidesk auth login', 3, asJson);
+    fail('当前 Profile 未绑定设备令牌，请先执行 smart auth login', 3, asJson);
   }
   const url = `${serverUrl}${apiPath.startsWith('/') ? apiPath : `/${apiPath}`}`;
   let res: Response;
@@ -423,7 +423,7 @@ function printHelp() {
   console.log(`客服系统（AIChat）CLI v${CLI_VERSION} — 全量后台管理、AI 编排、页面与全栈系统代码在线热发布工具
 
 用法:
-  omnidesk <命令> [子命令] [选项]
+  smart <命令> [子命令] [选项]
 
 常用命令:
   auth login / status / profiles / use / logout / password / devices / revoke / pair-pending / pair-approve / pair-reject / upgrade-skill
@@ -447,7 +447,7 @@ function printHelp() {
   users list / create --username <账号> --name <姓名> --password <密码> / update <id> / reset-password <id> --password <新密码> / delete <id> / logs <id>
   jobs list / get <id> / watch <id> | audit list [--limit 50]
   web pull / build / deploy [--target console|widget|faq-portal] [--theme <key>] [--dir <dir>] --note "<说明>" [--dry-run] / releases / current / rollback <releaseNo>
-  system status / pull [--out ./omnidesk-src] / deploy [--dir <repoDir>] --note "<说明>" [--with-web true|false] [--dry-run] / releases / rollback <releaseNo>
+  system status / pull [--out ./smart-src] / deploy [--dir <repoDir>] --note "<说明>" [--with-web true|false] [--dry-run] / releases / rollback <releaseNo>
 
 全局选项:
   --json             以 JSON 格式输出结果
@@ -462,7 +462,7 @@ async function main() {
   const asJson = getBoolFlag(flags, 'json');
 
   if (flags['version']) {
-    output({ version: CLI_VERSION }, asJson, `omnidesk-cli v${CLI_VERSION}`);
+    output({ version: CLI_VERSION }, asJson, `smart-cli v${CLI_VERSION}`);
     return;
   }
   if (flags['help'] || positionals.length === 0) {
@@ -556,7 +556,7 @@ async function main() {
           fail('管理员已拒绝本次设备授权申请', 3, asJson);
         }
         if (pollRes.status === 'expired') {
-          fail('配对短码已过期，请重新执行 omnidesk auth login', 3, asJson);
+          fail('配对短码已过期，请重新执行 smart auth login', 3, asJson);
         }
       }
       fail('等待后台审批超时（10 分钟）', 5, asJson);
@@ -576,9 +576,9 @@ async function main() {
       const meta = await apiRequest<any>(flags, 'GET', '/api/v1/cli/skill-meta');
       const updateHint =
         meta?.minCompatibleCliVersion && meta.minCompatibleCliVersion > CLI_VERSION
-          ? `服务端要求 CLI >= ${meta.minCompatibleCliVersion}，请运行 omnidesk auth upgrade-skill 更新`
+          ? `服务端要求 CLI >= ${meta.minCompatibleCliVersion}，请运行 smart auth upgrade-skill 更新`
           : meta?.version && meta.version !== CLI_VERSION
-            ? `服务端已有新版 Skill (v${meta.version})，可运行 omnidesk auth upgrade-skill 同步更新`
+            ? `服务端已有新版 Skill (v${meta.version})，可运行 smart auth upgrade-skill 同步更新`
             : null;
       output(
         {
@@ -611,7 +611,7 @@ async function main() {
     }
 
     if (sub === 'use') {
-      if (!arg1) fail('请指定 Profile 名称: omnidesk auth use <profile>', 2, asJson);
+      if (!arg1) fail('请指定 Profile 名称: smart auth use <profile>', 2, asJson);
       const store = readCredStore();
       if (!store.profiles[arg1]) fail(`Profile 不存在: ${arg1}`, 2, asJson);
       store.defaultProfile = arg1;
@@ -650,7 +650,7 @@ async function main() {
     }
 
     if (sub === 'revoke') {
-      if (!arg1) fail('请提供设备 ID: omnidesk auth revoke <deviceId>', 2, asJson);
+      if (!arg1) fail('请提供设备 ID: smart auth revoke <deviceId>', 2, asJson);
       const data = await apiRequest(flags, 'POST', `/api/v1/cli/devices/${arg1}/revoke`, { body: {} });
       output(data, asJson, `已吊销设备 ${arg1}`);
       return;
@@ -663,7 +663,7 @@ async function main() {
 
     if (sub === 'pair-approve') {
       const code = arg1 || getStrFlag(flags, 'code');
-      if (!code) fail('请提供配对短码: omnidesk auth pair-approve <OMD-XXXXXX>', 2, asJson);
+      if (!code) fail('请提供配对短码: smart auth pair-approve <OMD-XXXXXX>', 2, asJson);
       const scopesRaw = getStrFlag(flags, 'scopes');
       const scopes = scopesRaw
         ? scopesRaw.split(',').map((s) => s.trim()).filter(Boolean)
@@ -679,7 +679,7 @@ async function main() {
 
     if (sub === 'pair-reject') {
       const code = arg1 || getStrFlag(flags, 'code');
-      if (!code) fail('请提供配对短码: omnidesk auth pair-reject <OMD-XXXXXX>', 2, asJson);
+      if (!code) fail('请提供配对短码: smart auth pair-reject <OMD-XXXXXX>', 2, asJson);
       output(
         await apiRequest(flags, 'POST', `/api/v1/cli/pair/${encodeURIComponent(code)}/reject`, {
           body: {},
@@ -692,7 +692,7 @@ async function main() {
     if (sub === 'upgrade-skill') {
       const installTarget = getStrFlag(flags, 'target') || 'all';
       const { buffer } = await apiDownloadBuffer(flags, '/api/v1/cli/skill-package');
-      const tmpDir = path.join(os.tmpdir(), `omnidesk-skill-up-${Date.now()}`);
+      const tmpDir = path.join(os.tmpdir(), `smart-skill-up-${Date.now()}`);
       const zipPath = path.join(tmpDir, 'skill.zip');
       fs.mkdirSync(tmpDir, { recursive: true });
       try {
@@ -708,7 +708,7 @@ async function main() {
         if (!extracted) {
           fail('本机缺少 unzip 或 python3，无法自动解压 Skill 升级包', 6, asJson);
         }
-        const skillDir = path.join(tmpDir, 'omnidesk-admin');
+        const skillDir = path.join(tmpDir, 'smart-admin');
         if (process.platform === 'win32') {
           const psRes = spawnSync(
             'powershell',
@@ -736,7 +736,7 @@ async function main() {
             bytes: buffer.length,
           },
           asJson,
-          `已从线上拉取并升级本机 omnidesk CLI 与 Skill 至 v${cfg.skillVersion || 'latest'} (${installTarget})`,
+          `已从线上拉取并升级本机 smart CLI 与 Skill 至 v${cfg.skillVersion || 'latest'} (${installTarget})`,
         );
         return;
       } finally {
@@ -869,7 +869,7 @@ async function main() {
     if (sub === 'faq-config') {
       const action = positionals[2];
       const siteId = positionals[3] || getStrFlag(flags, 'site');
-      if (!siteId) fail('请提供站点 ID: omnidesk sites faq-config get|set <siteId>', 2, asJson);
+      if (!siteId) fail('请提供站点 ID: smart sites faq-config get|set <siteId>', 2, asJson);
       if (action === 'get') {
         output(await apiRequest(flags, 'GET', `/api/v1/sites/${siteId}/faq-config`), asJson);
         return;
@@ -913,7 +913,7 @@ async function main() {
       const action = positionals[2];
       const siteId = positionals[3] || getStrFlag(flags, 'site');
       const domainId = positionals[4];
-      if (!siteId) fail('请提供站点 ID: omnidesk sites domains list|add|verify|set-primary|delete <siteId>', 2, asJson);
+      if (!siteId) fail('请提供站点 ID: smart sites domains list|add|verify|set-primary|delete <siteId>', 2, asJson);
       if (action === 'list') {
         output(await apiRequest(flags, 'GET', `/api/v1/sites/${siteId}/faq-domains`), asJson);
         return;
@@ -1321,7 +1321,7 @@ async function main() {
       const revId = positionals[3];
       const action = getStrFlag(flags, 'action') || positionals[4];
       if (!faqId || !revId || !['approve', 'reject', 'rollback'].includes(action || '')) {
-        fail('用法: omnidesk faqs revision <faqId> <revId> --action approve|reject|rollback', 2, asJson);
+        fail('用法: smart faqs revision <faqId> <revId> --action approve|reject|rollback', 2, asJson);
       }
       output(
         await apiRequest(flags, 'POST', `/api/v1/faqs/${faqId}/revisions/${revId}/${action}`, { body: {} }),
@@ -1380,7 +1380,7 @@ async function main() {
       const qs = new URLSearchParams({ theme: themeKey });
       if (releaseNo) qs.set('releaseNo', releaseNo);
       const { buffer: buf } = await apiDownloadBuffer(flags, `/api/v1/releases/faq-portal/export?${qs}`);
-      const tmpTar = path.join(os.tmpdir(), `omnidesk-pull-${themeKey}-${Date.now()}.tar.gz`);
+      const tmpTar = path.join(os.tmpdir(), `smart-pull-${themeKey}-${Date.now()}.tar.gz`);
       try {
         fs.writeFileSync(tmpTar, buf);
         fs.mkdirSync(outDir, { recursive: true });
@@ -1454,7 +1454,7 @@ async function main() {
             unavailable: snap.contexts?.unavailable || fallback.unavailable,
           };
         } catch {
-          console.error('[omnidesk] 未能拉取远端真实数据，自动回退为内置 Mock 预览数据。');
+          console.error('[smart] 未能拉取远端真实数据，自动回退为内置 Mock 预览数据。');
           const mock = buildSmokeFixtures(themeKey, 'LOCAL-MOCK');
           contexts = { ...mock, detailsBySlug: { [mock.detail.detail.slug]: mock.detail } };
         }
@@ -1539,7 +1539,7 @@ async function main() {
       });
 
       server.listen(port, '127.0.0.1', () => {
-        console.log(`\n[omnidesk] FAQ 前台热预览已启动（修改模板/CSS 后刷新浏览器即刻生效）:`);
+        console.log(`\n[smart] FAQ 前台热预览已启动（修改模板/CSS 后刷新浏览器即刻生效）:`);
         console.log(`  首页:   http://127.0.0.1:${port}/`);
         console.log(`  列表页: http://127.0.0.1:${port}/list`);
         console.log(`  详情页: http://127.0.0.1:${port}/p/${contexts.detail?.detail.slug || 'sample'}`);
@@ -1869,7 +1869,7 @@ async function main() {
       if (action === 'reset') {
         const scene = positionals[3] || getStrFlag(flags, 'scene');
         const site = getStrFlag(flags, 'site');
-        if (!scene || !site) fail('请提供场景名与 --site <siteId>: omnidesk ai routes reset <scene> --site <siteId>', 2, asJson);
+        if (!scene || !site) fail('请提供场景名与 --site <siteId>: smart ai routes reset <scene> --site <siteId>', 2, asJson);
         output(
           await apiRequest(flags, 'DELETE', `/api/v1/ai/routes/${scene}?siteId=${encodeURIComponent(site)}`),
           asJson,
@@ -2098,7 +2098,7 @@ async function main() {
       const qs = new URLSearchParams({ target, theme: themeKey });
       if (releaseNo) qs.set('releaseNo', releaseNo);
       const { buffer: buf } = await apiDownloadBuffer(flags, `/api/v1/releases/export?${qs}`);
-      const tmpTar = path.join(os.tmpdir(), `omnidesk-webpull-${target}-${Date.now()}.tar.gz`);
+      const tmpTar = path.join(os.tmpdir(), `smart-webpull-${target}-${Date.now()}.tar.gz`);
       try {
         fs.writeFileSync(tmpTar, buf);
         fs.mkdirSync(outDir, { recursive: true });
@@ -2135,7 +2135,7 @@ async function main() {
       return;
     }
     if (sub === 'rollback') {
-      if (!arg1) fail('请提供发布版本号: omnidesk web rollback <releaseNo>', 2, asJson);
+      if (!arg1) fail('请提供发布版本号: smart web rollback <releaseNo>', 2, asJson);
       const res = await apiRequest(flags, 'POST', `/api/v1/releases/${arg1}/rollback`, { body: {} });
       output(res, asJson, `已成功回滚至 ${arg1}`);
       return;
@@ -2156,7 +2156,7 @@ async function main() {
             fail('未检测到 AIChat 仓库目录；外部机器请通过 --dir <主题目录> 指定 FAQ 主题目录', 6, asJson);
           }
           if (!getBoolFlag(flags, 'skip-build') && fs.existsSync(path.join(repoRoot, 'apps/faq-portal/package.json'))) {
-            if (!asJson) console.log('[omnidesk] 正在执行 npm run build:faq-portal...');
+            if (!asJson) console.log('[smart] 正在执行 npm run build:faq-portal...');
             const buildProc = spawnSync('npm', ['run', 'build:faq-portal'], {
               cwd: repoRoot,
               stdio: asJson ? 'pipe' : 'inherit',
@@ -2175,14 +2175,14 @@ async function main() {
           fail(`FAQ 主题契约与试渲染预检未通过: ${validation.errors.join(' | ')}`, 6, asJson);
         }
       } else {
-        requiredEntry = target === 'widget' ? 'omnidesk.js' : 'index.html';
+        requiredEntry = target === 'widget' ? 'smart.js' : 'index.html';
         if (customDirFlag && fs.existsSync(path.join(path.resolve(customDirFlag), requiredEntry))) {
           // Direct prebuilt/pulled directory deploy (no local repo required)
           distDir = path.resolve(customDirFlag);
         } else {
           if (!repoRoot) {
             fail(
-              `未检测到源码仓库且指定目录不含 ${requiredEntry}；可先执行 omnidesk system pull --out ./src 拉取源码，或通过 --dir <产物目录> 指定包含 ${requiredEntry} 的目录`,
+              `未检测到源码仓库且指定目录不含 ${requiredEntry}；可先执行 smart system pull --out ./src 拉取源码，或通过 --dir <产物目录> 指定包含 ${requiredEntry} 的目录`,
               6,
               asJson,
             );
@@ -2191,7 +2191,7 @@ async function main() {
           distDir = path.join(repoRoot, 'apps', target, 'dist');
 
           if (!getBoolFlag(flags, 'skip-build')) {
-            if (!asJson) console.log(`[omnidesk] 正在执行 npm run ${workspaceScript}...`);
+            if (!asJson) console.log(`[smart] 正在执行 npm run ${workspaceScript}...`);
             const buildProc = spawnSync('npm', ['run', workspaceScript], {
               cwd: repoRoot,
               stdio: asJson ? 'pipe' : 'inherit',
@@ -2235,7 +2235,7 @@ async function main() {
         return;
       }
 
-      const tmpTar = path.join(os.tmpdir(), `omnidesk-${target}-${themeKey}-${Date.now()}.tar.gz`);
+      const tmpTar = path.join(os.tmpdir(), `smart-${target}-${themeKey}-${Date.now()}.tar.gz`);
       try {
         const tarArgs = [
           '--exclude=.DS_Store',
@@ -2340,9 +2340,9 @@ async function main() {
     }
 
     if (sub === 'pull') {
-      const outDir = path.resolve(getStrFlag(flags, 'out') || './omnidesk-source');
+      const outDir = path.resolve(getStrFlag(flags, 'out') || './smart-source');
       const { buffer: buf, headers } = await apiDownloadBuffer(flags, '/api/v1/system/source-export');
-      const tmpTar = path.join(os.tmpdir(), `omnidesk-syspull-${Date.now()}.tar.gz`);
+      const tmpTar = path.join(os.tmpdir(), `smart-syspull-${Date.now()}.tar.gz`);
       try {
         fs.writeFileSync(tmpTar, buf);
         fs.mkdirSync(outDir, { recursive: true });
@@ -2378,11 +2378,11 @@ async function main() {
         (!fs.existsSync(path.join(repoRoot, 'rust/Cargo.toml')) &&
           !fs.existsSync(path.join(repoRoot, 'apps/api/package.json')))
       ) {
-        fail('未找到有效的 AIChat 源码根目录（可通过 --dir <源码目录> 指定，或先执行 omnidesk system pull）', 6, asJson);
+        fail('未找到有效的 AIChat 源码根目录（可通过 --dir <源码目录> 指定，或先执行 smart system pull）', 6, asJson);
       }
 
       if (!getBoolFlag(flags, 'skip-typecheck') && fs.existsSync(path.join(repoRoot, 'node_modules'))) {
-        if (!asJson) console.log('[omnidesk] 正在执行本地 TypeScript 类型预检 (npm run typecheck)...');
+        if (!asJson) console.log('[smart] 正在执行本地 TypeScript 类型预检 (npm run typecheck)...');
         const tc = spawnSync('npm', ['run', 'typecheck'], {
           cwd: repoRoot,
           stdio: asJson ? 'pipe' : 'inherit',
@@ -2417,7 +2417,7 @@ async function main() {
         // optional
       }
 
-      const tmpBase = path.join(os.tmpdir(), `omnidesk-syspack-${Date.now()}`);
+      const tmpBase = path.join(os.tmpdir(), `smart-syspack-${Date.now()}`);
       const listFile = `${tmpBase}.list`;
       const tmpTar = `${tmpBase}.tar.gz`;
       try {
@@ -2457,11 +2457,11 @@ async function main() {
         const note = getStrFlag(flags, 'note') || `CLI 全栈代码在线更新 (${gitCommit || 'local'})`;
 
         if (!asJson) {
-          console.log(`[omnidesk] 正在上传源码包 (${(tarBuf.length / 1024).toFixed(1)} KB) 并在服务端执行热编译...`);
+          console.log(`[smart] 正在上传源码包 (${(tarBuf.length / 1024).toFixed(1)} KB) 并在服务端执行热编译...`);
         }
 
         const form = new FormData();
-        form.append('bundle', new Blob([tarBuf], { type: 'application/gzip' }), 'omnidesk-system.tar.gz');
+        form.append('bundle', new Blob([tarBuf], { type: 'application/gzip' }), 'smart-system.tar.gz');
         form.append('note', note);
         form.append('sha256', sha256);
         form.append('withWeb', String(withWeb));
@@ -2481,7 +2481,7 @@ async function main() {
           releaseVerified: true,
         };
         if (deployRes.restarting) {
-          if (!asJson) console.log('[omnidesk] 服务端编译完成，正在等待进程平滑重启与健康核验...');
+          if (!asJson) console.log('[smart] 服务端编译完成，正在等待进程平滑重启与健康核验...');
           postRestart = await waitForSystemRestart(flags, deployRes.release?.releaseNo);
         }
 
@@ -2506,10 +2506,10 @@ async function main() {
     }
 
     if (sub === 'rollback') {
-      if (!arg1) fail('请提供系统发布号: omnidesk system rollback <SYS-YYYYMMDD-NNN>', 2, asJson);
+      if (!arg1) fail('请提供系统发布号: smart system rollback <SYS-YYYYMMDD-NNN>', 2, asJson);
       const withWeb = flags['with-web'] !== undefined ? getBoolFlag(flags, 'with-web') : true;
       const shouldRestart = flags['restart'] !== undefined ? getBoolFlag(flags, 'restart') : true;
-      if (!asJson) console.log(`[omnidesk] 正在服务端恢复历史源码快照 ${arg1} 并重新编译...`);
+      if (!asJson) console.log(`[smart] 正在服务端恢复历史源码快照 ${arg1} 并重新编译...`);
       const rbRes = await apiRequest<{
         ok: boolean;
         activeReleaseNo: string;
@@ -2535,10 +2535,10 @@ async function main() {
     }
   }
 
-  fail(`未知命令: ${positionals.join(' ')}（运行 omnidesk --help 查看帮助）`, 2, asJson);
+  fail(`未知命令: ${positionals.join(' ')}（运行 smart --help 查看帮助）`, 2, asJson);
 }
 
 main().catch((err) => {
-  console.error('[omnidesk] 未捕获异常:', err instanceof Error ? err.message : String(err));
+  console.error('[smart] 未捕获异常:', err instanceof Error ? err.message : String(err));
   process.exit(5);
 });

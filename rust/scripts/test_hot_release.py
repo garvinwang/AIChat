@@ -27,19 +27,19 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-RUST_BIN = os.path.join(ROOT, "rust", "target", "debug", "omnidesk-server")
-DB = "omnidesk_hot_release_rust"
+RUST_BIN = os.path.join(ROOT, "rust", "target", "debug", "smart-server")
+DB = "smart_hot_release_rust"
 REDIS_DB = "7"
 TENANT = "11111111-1111-4111-8111-111111111111"
 PORT_A, PORT_B, PORT_C = 3160, 3161, 3162
 SUP_PORT, SUP_CTRL = 3170, 3171
 MOCK_PORT = 18235
 
-FAKE_REPO = "/tmp/omnidesk-hot-repo"
-REL_DIR = "/tmp/omnidesk-hot-releases"
-REL_COLD = "/tmp/omnidesk-hot-releases-cold"
-STORE_DIR = "/tmp/omnidesk-hot-storage"
-BUILD_LOG = "/tmp/omnidesk-hot-build.log"
+FAKE_REPO = "/tmp/smart-hot-repo"
+REL_DIR = "/tmp/smart-hot-releases"
+REL_COLD = "/tmp/smart-hot-releases-cold"
+STORE_DIR = "/tmp/smart-hot-storage"
+BUILD_LOG = "/tmp/smart-hot-build.log"
 
 VALS = {}
 for line in open(os.path.join(ROOT, ".env")):
@@ -136,7 +136,7 @@ class MockAi(BaseHTTPRequestHandler):
 
 def psql(sql, db=DB):
     p = subprocess.run(
-        ["docker", "exec", "omnidesk-postgres", "psql", "-U", "omnidesk", "-d", db,
+        ["docker", "exec", "smart-postgres", "psql", "-U", "smart", "-d", db,
          "-At", "-F", "\t", "-v", "ON_ERROR_STOP=1", "-c", sql],
         capture_output=True, text=True,
     )
@@ -147,7 +147,7 @@ def psql(sql, db=DB):
 
 def redis_flush():
     p = subprocess.run(
-        ["docker", "exec", "-e", f"REDISCLI_AUTH={VALS['REDIS_PASSWORD']}", "omnidesk-redis",
+        ["docker", "exec", "-e", f"REDISCLI_AUTH={VALS['REDIS_PASSWORD']}", "smart-redis",
          "redis-cli", "-n", REDIS_DB, "FLUSHDB"],
         capture_output=True, text=True,
     )
@@ -221,7 +221,7 @@ def http_req(port, method, path, body=None, headers=None, timeout=60):
 
 
 def multipart_body(fields, file_field, filename, file_bytes, content_type="application/gzip"):
-    boundary = "----omnidesk-hot-" + hashlib.md5(str(time.time()).encode()).hexdigest()
+    boundary = "----smart-hot-" + hashlib.md5(str(time.time()).encode()).hexdigest()
     parts = []
     for k, v in fields.items():
         parts.append(f"--{boundary}\r\nContent-Disposition: form-data; name=\"{k}\"\r\n\r\n{v}\r\n".encode())
@@ -291,8 +291,8 @@ def wait_until(fn, timeout=25.0, interval=0.1, desc="condition"):
 
 def multipart_source_tar():
     return make_tar_gz({
-        "package.json": json.dumps({"name": "omnidesk"}),
-        "apps/api/package.json": json.dumps({"name": "@omnidesk/api"}),
+        "package.json": json.dumps({"name": "smart"}),
+        "apps/api/package.json": json.dumps({"name": "@smart/api"}),
         "rust/Cargo.toml": "[workspace]\nmembers = []\n",
     })
 
@@ -340,8 +340,8 @@ def read_slots():
 
 def main():
     subprocess.run(
-        ["docker", "exec", "omnidesk-postgres", "psql", "-U", "omnidesk", "-d", "postgres",
-         "-c", f"DROP DATABASE IF EXISTS {DB};", "-c", f"CREATE DATABASE {DB} TEMPLATE omnidesk_demo_rust;"],
+        ["docker", "exec", "smart-postgres", "psql", "-U", "smart", "-d", "postgres",
+         "-c", f"DROP DATABASE IF EXISTS {DB};", "-c", f"CREATE DATABASE {DB} TEMPLATE smart_demo_rust;"],
         check=True, capture_output=True,
     )
     redis_flush()
@@ -368,7 +368,7 @@ def main():
     logs = []
 
     def start(name, args, env, cwd=FAKE_REPO):
-        log = open(f"/tmp/omnidesk-hot-{name}.log", "w")
+        log = open(f"/tmp/smart-hot-{name}.log", "w")
         p = subprocess.Popen([RUST_BIN, *args], cwd=cwd, env=env, stdout=log, stderr=subprocess.STDOUT)
         procs.append(p)
         logs.append(log)
@@ -390,7 +390,7 @@ def main():
             "assets/app.js": "console.log('console-v1');",
         }, "console v1")
         widget_v1, _ = deploy_release(PORT_A, token, "widget", {
-            "omnidesk.js": "window.__OMNIDESK_RELEASE__='widget-v1';",
+            "smart.js": "window.__SMART_RELEASE__='widget-v1';",
             "chat-page.js": "console.log('chat-page-v1');",
             "chat-page.css": "body{color:#111}",
         }, "widget v1")
@@ -408,7 +408,7 @@ def main():
         st, html_a, _ = http_req(PORT_A, "GET", "/chat/sk_live_corp_9f2a", headers={"Host": "www.liekan.ai"})
         st_b, html_b, _ = http_req(PORT_B, "GET", "/chat/sk_live_corp_9f2a", headers={"Host": "www.liekan.ai"})
         assert st == st_b == 200 and html_a == html_b, (st, st_b)
-        assert "widget-v1" in open(os.path.join(REL_DIR, "widget", "current", "omnidesk.js")).read()
+        assert "widget-v1" in open(os.path.join(REL_DIR, "widget", "current", "smart.js")).read()
         assert "console-v1" in open(os.path.join(REL_DIR, "console", "current", "index.html")).read()
         for port in (PORT_A, PORT_B):
             st, exp, _ = http_req(port, "GET", "/api/v1/releases/export?target=widget", headers=auth)
@@ -423,7 +423,7 @@ def main():
         assert st == 200 and cur["active"]["faq-portal"]["default"]["releaseNo"] == faq_v1, cur
         st, html, _ = http_req(PORT_C, "GET", "/faq", headers=HOST_HDR)
         assert st == 200 and "HOT-FAQ-V1" in html
-        assert "widget-v1" in open(os.path.join(REL_COLD, "widget", "current", "omnidesk.js")).read()
+        assert "widget-v1" in open(os.path.join(REL_COLD, "widget", "current", "smart.js")).read()
         assert "console-v1" in open(os.path.join(REL_COLD, "console", "current", "index.html")).read()
         print("  OK cold instance synced console/widget/faq-portal from storage and rendered SSR")
 
@@ -433,7 +433,7 @@ def main():
             "assets/app.js": "console.log('console-v2');",
         }, "console v2")
         widget_v2, _ = deploy_release(PORT_B, token, "widget", {
-            "omnidesk.js": "window.__OMNIDESK_RELEASE__='widget-v2';",
+            "smart.js": "window.__SMART_RELEASE__='widget-v2';",
             "chat-page.js": "console.log('chat-page-v2');",
             "chat-page.css": "body{color:#222}",
         }, "widget v2")
@@ -463,19 +463,19 @@ def main():
             assert cur["active"]["console"]["releaseNo"] == console_v1
             assert cur["active"]["widget"]["releaseNo"] == widget_v1
             assert cur["active"]["faq-portal"]["default"]["releaseNo"] == faq_v1
-        assert "widget-v1" in open(os.path.join(REL_DIR, "widget", "current", "omnidesk.js")).read()
+        assert "widget-v1" in open(os.path.join(REL_DIR, "widget", "current", "smart.js")).read()
         assert "console-v1" in open(os.path.join(REL_DIR, "console", "current", "index.html")).read()
         print("  OK all three targets rolled back to v1 in <5s and consistent on all instances")
 
         print("=== T4 supervisor blue/green deploy with in-flight SSE + async job ===")
         sup_env = base_env()
         sup_env["API_PORT"] = str(SUP_PORT)
-        sup_env["OMNIDESK_SUPERVISOR_PORT"] = str(SUP_CTRL)
-        sup_env["OMNIDESK_ROLLOUT_TIMEOUT_SEC"] = "25"
-        sup_env["OMNIDESK_DRAIN_TIMEOUT_SEC"] = "30"
-        sup_env["OMNIDESK_BUILT_BINARY_PATH"] = "rust/target/release/omnidesk-server"
-        sup_env["OMNIDESK_SYSTEM_BUILD_CMD"] = (
-            f"echo build >> {BUILD_LOG}; mkdir -p rust/target/release; cp '{RUST_BIN}' rust/target/release/omnidesk-server"
+        sup_env["SMART_SUPERVISOR_PORT"] = str(SUP_CTRL)
+        sup_env["SMART_ROLLOUT_TIMEOUT_SEC"] = "25"
+        sup_env["SMART_DRAIN_TIMEOUT_SEC"] = "30"
+        sup_env["SMART_BUILT_BINARY_PATH"] = "rust/target/release/smart-server"
+        sup_env["SMART_SYSTEM_BUILD_CMD"] = (
+            f"echo build >> {BUILD_LOG}; mkdir -p rust/target/release; cp '{RUST_BIN}' rust/target/release/smart-server"
         )
         sup = start("supervisor", ["--mode", "supervisor"], sup_env)
         wait_health(SUP_PORT)

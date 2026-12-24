@@ -8,7 +8,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 
 def _get_master_key() -> bytes:
-    raw = os.getenv("APP_MASTER_KEY", "omnidesk_dev_master_key_replace_in_prod_32bytes")
+    raw = os.getenv("APP_MASTER_KEY", "smart_dev_master_key_replace_in_prod_32bytes")
     return hashlib.sha256(raw.encode("utf-8")).digest()
 
 

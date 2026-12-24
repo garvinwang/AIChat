@@ -1,8 +1,8 @@
 # AIChat 新架构设计文档：Rust 单一后端与水平扩展部署
 
-> 版本：2.0（终态架构）  
-> 适用代码：`rust/crates/omnidesk-server`、`apps/{console,widget,faq-portal,cli}`、`packages/*`、`infra/`  
-> 关联变更：`openspec/changes/rust-backend-migration`（33/33 任务已完成）  
+> 版本：2.0（终态架构）
+> 适用代码：`rust/crates/smart-server`、`apps/{console,widget,faq-portal,cli}`、`packages/*`、`infra/`
+> 关联变更：`openspec/changes/rust-backend-migration`（33/33 任务已完成）
 > 历史设计：[`02-技术架构与技术栈设计.md`](./02-技术架构与技术栈设计.md)、[`docs/superpowers/specs/2026-12-24-rust-backend-migration-design.md`](./superpowers/specs/2026-12-24-rust-backend-migration-design.md)
 
 ---
@@ -11,7 +11,7 @@
 
 ### 1.1 一句话结论
 
-AIChat 的终态后端是**一个 Rust 可执行文件 `omnidesk-server`**（通过 `--mode serve | worker | supervisor` 承担 API/SSE/WS、持久化队列消费与蓝绿发布），配合 **Nginx 边缘网关 + PostgreSQL 16(pgvector) + Redis 7 + 本地共享存储**，完全替代原来的 NestJS(`apps/api`) + FastAPI(`apps/ai-engine`) 双运行时。
+AIChat 的终态后端是**一个 Rust 可执行文件 `smart-server`**（通过 `--mode serve | worker | supervisor` 承担 API/SSE/WS、持久化队列消费与蓝绿发布），配合 **Nginx 边缘网关 + PostgreSQL 16(pgvector) + Redis 7 + 本地共享存储**，完全替代原来的 NestJS(`apps/api`) + FastAPI(`apps/ai-engine`) 双运行时。
 
 ### 1.2 终态拓扑
 
@@ -19,17 +19,17 @@ AIChat 的终态后端是**一个 Rust 可执行文件 `omnidesk-server`**（通
 flowchart TB
   subgraph Client["客户端 / 触点"]
     C1["运营管理中台 Console<br/>React 19 + Vite"]
-    C2["访客悬浮挂件 widget<br/>omnidesk.js (Shadow DOM)"]
+    C2["访客悬浮挂件 widget<br/>smart.js (Shadow DOM)"]
     C3["独立对话页 chat-page<br/>SSR + chat-page.js"]
     C4["FAQ 帮助中心 faq-portal<br/>SSR Handlebars 主题"]
-    C5["omnidesk CLI / AI Agent Skill"]
+    C5["smart CLI / AI Agent Skill"]
   end
 
   subgraph Edge["边缘层 · Nginx Gateway"]
     NG["多域名分流 ($is_console_host)<br/>/api /ws /widget /faq /chat /ai-engine<br/>SSE 零缓冲 / 静态发布挂载"]
   end
 
-  subgraph Rust["单一 Rust 后端 · omnidesk-server"]
+  subgraph Rust["单一 Rust 后端 · smart-server"]
     SUP["--mode supervisor<br/>蓝绿槽位管理 / 优雅排空"]
     S1["--mode serve · blue<br/>HTTP API · SSE · WS · SSR"]
     S2["--mode serve · green<br/>SO_REUSEPORT 同端口热备"]
@@ -66,7 +66,7 @@ flowchart TB
 
 | 原则 | 落地方式 |
 | --- | --- |
-| 单一语言、单一二进制 | 业务 API、AI 运行时、SSR、实时 WS、任务队列、发布控制器全部在 `omnidesk-server` 内；无内部 HTTP 双跳 |
+| 单一语言、单一二进制 | 业务 API、AI 运行时、SSR、实时 WS、任务队列、发布控制器全部在 `smart-server` 内；无内部 HTTP 双跳 |
 | 无状态水平扩展 | `serve` 实例不保存会话内存态；上下文从 PostgreSQL 读取；协调状态在 Redis；任务是数据库行 |
 | 数据与协调分离 | 持久化事实源：PostgreSQL；临时协调/广播/限流：Redis；大文件：本地共享卷或 `STORAGE_DIR` |
 | 对外契约不变 | 保留原 `/api/v1/**`、`/api/v1/widget/**`、`/api/v1/public/**`、`/faq/**`、`/chat/:siteKey`、`/ws`、CLI 输出与三端前端契约 |
@@ -81,13 +81,13 @@ flowchart TB
 
 ### 2.1 可执行模式
 
-`omnidesk-server` 通过 clap 参数 `--mode` 选择运行模式：
+`smart-server` 通过 clap 参数 `--mode` 选择运行模式：
 
 | 模式 | 用途 | 是否监听端口 | 说明 |
 | --- | --- | --- | --- |
 | `serve` | HTTP API / SSE / WS / SSR 全量服务 | 是（`API_HOST:API_PORT`） | 无状态可多实例；启动时自动跑迁移、种子、初始化发布目录与实时订阅 |
 | `worker` | `async_jobs` 持久化任务队列消费者 | 否 | 可多实例；PostgreSQL `FOR UPDATE SKIP LOCKED` 领取；受 `JOB_QUEUE_CONSUMER_ENABLED` 控制 |
-| `supervisor` | 蓝绿发布守护进程（生产 PID1） | 控制面 `127.0.0.1:${OMNIDESK_SUPERVISOR_PORT}`（默认 API_PORT+1） | 管理 blue/green 两个 `serve` 子进程；提供 `/rollout`、`/state` 控制 API |
+| `supervisor` | 蓝绿发布守护进程（生产 PID1） | 控制面 `127.0.0.1:${SMART_SUPERVISOR_PORT}`（默认 API_PORT+1） | 管理 blue/green 两个 `serve` 子进程；提供 `/rollout`、`/state` 控制 API |
 | `migrate` | 仅执行迁移与默认 bootstrap 后退出 | 否 | CI/运维手工迁移 |
 | `crypto-gate` / `session-parity` / `ticket-consume` / `gateway-probe` | 对拍/验收辅助模式 | 否 | 保留用于跨语言互操作 gate 与历史 parity/回归脚本 |
 
@@ -99,27 +99,27 @@ flowchart TB
  2. 建立 PostgreSQL 连接池（sqlx PgPool）
  3. run_migrate：幂等基础 schema + schema_migrations 版本链（002~014）+ 默认管理员/路由/bootstrap
  4. 按配置运行 seed（SEED_DEMO_DATA=true 时演示数据）
- 5. 启动 Realtime Hub：Redis 发布队列 + Pub/Sub 订阅（omnidesk:realtime）
+ 5. 启动 Realtime Hub：Redis 发布队列 + Pub/Sub 订阅（smart:realtime）
  6. 初始化默认发布目录（console/widget/faq-portal 的 INIT 基线）
  7. sync_active_web_releases：从共享存储回填 active web 发布版本
  8. 以 SO_REUSEPORT 绑定 API 监听端口（支持蓝绿同端口重叠）
- 9. 写 OMNIDESK_READY_FILE（pid / releaseNo / slot / startedAt），通知 supervisor 就绪
+ 9. 写 SMART_READY_FILE（pid / releaseNo / slot / startedAt），通知 supervisor 就绪
 10. 启动后台任务：每 RELEASES_SYNC_INTERVAL_SEC（默认 2s）同步 active 静态发布
 11. axum::serve 开始接收流量（含 /api、SSE、/ws、SSR、内部 /v1/*）
 
 关闭（SIGTERM / SIGINT）
  1. 触发 graceful shutdown：停止 accept 新连接
- 2. 等待在途 HTTP/SSE/WS 连接自然收尾（排空上限 OMNIDESK_DRAIN_TIMEOUT_SEC，默认 120s）
+ 2. 等待在途 HTTP/SSE/WS 连接自然收尾（排空上限 SMART_DRAIN_TIMEOUT_SEC，默认 120s）
  3. 超时后进程强制退出，防止旧槽位永久占用
 ```
 
 ### 2.3 `supervisor` 蓝绿发布模型
 
-`rust/crates/omnidesk-server/src/supervisor.rs` 实现进程内蓝绿控制器，适合当前 Docker Compose / systemd 单机多实例部署，无需引入额外编排器：
+`rust/crates/smart-server/src/supervisor.rs` 实现进程内蓝绿控制器，适合当前 Docker Compose / systemd 单机多实例部署，无需引入额外编排器：
 
 ```mermaid
 sequenceDiagram
-  participant Admin as API 调用方 (omnidesk system deploy)
+  participant Admin as API 调用方 (smart system deploy)
   participant Old as 旧槽位 serve (blue)
   participant Sup as supervisor (PID1)
   participant New as 新槽位 serve (green)
@@ -128,9 +128,9 @@ sequenceDiagram
   Admin->>Old: POST /api/v1/system/deploy
   Old->>Old: 校验/应用源码 → 构建新二进制 → 安装 releases/system/bin/<relNo>/
   Old->>Sup: POST /rollout {releaseNo, binaryPath} + X-Supervisor-Token
-  Sup->>New: spawn omnidesk-server --mode serve (OMNIDESK_SLOT=green, READY_FILE)
+  Sup->>New: spawn smart-server --mode serve (SMART_SLOT=green, READY_FILE)
   New->>New: 迁移/初始化/绑定同端口(SO_REUSEPORT)/写 ready 文件
-  Sup->>New: 轮询 ready 文件（OMNIDESK_ROLLOUT_TIMEOUT_SEC，默认 45s）
+  Sup->>New: 轮询 ready 文件（SMART_ROLLOUT_TIMEOUT_SEC，默认 45s）
   Sup->>Old: 新槽位就绪后发送 SIGTERM（旧连接继续排空）
   Sup->>FS: 持久化 active=green / previous=blue
   Sup-->>Old: 返回 rollout 结果
@@ -141,9 +141,9 @@ sequenceDiagram
 关键设计点：
 - **同端口重叠**：监听 socket 设置 `SO_REUSEPORT`，新槽位可在旧槽位未退出前绑定同一 `API_PORT`，避免端口切换空窗。
 - **就绪门控**：新槽位完成迁移/初始化并绑定监听后才写 ready 文件；未就绪失败则 supervisor 放弃切换，旧槽位继续服务。
-- **排空**：旧槽位收到 `SIGTERM` 后 `axum::serve` 优雅关闭；`OMNIDESK_DRAIN_TIMEOUT_SEC` 兜底强制退出（默认 120s），期间已建立的 SSE/长请求可完成。
+- **排空**：旧槽位收到 `SIGTERM` 后 `axum::serve` 优雅关闭；`SMART_DRAIN_TIMEOUT_SEC` 兜底强制退出（默认 120s），期间已建立的 SSE/长请求可完成。
 - **状态持久化**：`RELEASES_DIR/system/slots.json` 记录 active/previous slot、releaseNo、binary、pid；supervisor 重启时优先恢复已安装的 active 二进制，否则使用自身可执行文件启动初始槽位 `BOOT-INIT`。
-- **控制面安全**：control API 只监听 `127.0.0.1`，使用 `OMNIDESK_SUPERVISOR_TOKEN` 校验；子进程通过环境变量继承 URL/token。
+- **控制面安全**：control API 只监听 `127.0.0.1`，使用 `SMART_SUPERVISOR_TOKEN` 校验；子进程通过环境变量继承 URL/token。
 - **秒级回滚**：回滚到带已安装二进制的 release 时，不重新编译，直接调用 `/rollout` 切换二进制槽位（实测 ~0.1–0.2s）。
 
 ### 2.4 `worker` 队列消费循环
@@ -151,7 +151,7 @@ sequenceDiagram
 - 每实例独立循环：`poll_interval_ms` 轮询 → `claim_next_job`（单条 SQL 原子领取）→ 执行对应 executor → 更新状态与结果。
 - 长任务通过进度更新刷新 `started_at` 作为租约心跳；同时有独立 heartbeat 任务周期性续租。
 - 清扫器周期性把 `running` 且 `started_at < NOW() - stale` 的行重置回 `queued`（`progress=0`，清空错误/完成时间），随后任意 worker 可重新领取。
-- 任务状态变更通过 `realtime::emit_job_updated` 发布到 Redis `omnidesk:realtime`，所有实例的 WS 客户端都能收到 `job:updated`。
+- 任务状态变更通过 `realtime::emit_job_updated` 发布到 Redis `smart:realtime`，所有实例的 WS 客户端都能收到 `job:updated`。
 - 支持类型：`qa_batch`（批量质检分析）、`kb_reindex`（知识库重建/向量化）、`faq_generate`（从文档生成 FAQ）、`faq_mine`（从会话挖掘 FAQ）。
 
 ---
@@ -177,7 +177,7 @@ sequenceDiagram
 
 ### 3.2 源码模块地图
 
-`rust/crates/omnidesk-server/src/`（约 6.2 万行 Rust）：
+`rust/crates/smart-server/src/`（约 6.2 万行 Rust）：
 
 | 模块 | 职责 |
 | --- | --- |
@@ -211,9 +211,9 @@ sequenceDiagram
 | Workspace | 技术 | 与后端关系 |
 | --- | --- | --- |
 | `apps/console` | React 19 + Vite 6 + TanStack Query + React Router | 使用 `/api/v1/**` JWT/Cookie 鉴权；Inbox/Leads 使用原生 WebSocket `/ws` |
-| `apps/widget` | 原生 JS/CSS 构建（esbuild 风格构建脚本） | `omnidesk.js`、`chat-page.js`、`chat-page.css` 静态热发布产物，由 Nginx `/widget/` 挂载 |
+| `apps/widget` | 原生 JS/CSS 构建（esbuild 风格构建脚本） | `smart.js`、`chat-page.js`、`chat-page.css` 静态热发布产物，由 Nginx `/widget/` 挂载 |
 | `apps/faq-portal` | 主题模板 + 构建脚本 | `themes/default/*.hbs` + assets 交由 Rust SSR 渲染 |
-| `apps/cli` | TypeScript + esbuild 单文件 `omnidesk.mjs` | 调 `/api/v1/**`；全管理命令与热发布；并在 `skills/omnidesk-admin/cli/omnidesk.mjs` 同步分发 |
+| `apps/cli` | TypeScript + esbuild 单文件 `smart.mjs` | 调 `/api/v1/**`；全管理命令与热发布；并在 `skills/smart-admin/cli/smart.mjs` 同步分发 |
 | `packages/faq-engine` | TS / Handlebars | 仍作为 CLI/faq-portal 本地主题校验与构建工具链；Rust 端 `faq_engine.rs` 渲染保持契约一致 |
 | `packages/ui-tokens` | CSS tokens | Console 通过相对路径引入 |
 | `packages/shared` | 共享 TS 类型 | 前端/工具类型补充 |
@@ -257,7 +257,7 @@ sequenceDiagram
 
 - `POST /api/v1/widget/lead`：Origin + 限流 → 线索规范化/去重/入库 → 可选 AI 清洗 → 写 audit/realtime `lead:captured`（初始与清洗完成事件）。
 - `POST /api/v1/widget/handoff-ticket`：生成 Redis `od:chat_ticket:ct_<36hex>`（TTL 60s）并返回 ticket；服务端校验站点、可选会话归属、HMAC。
-- `GET /chat/:siteKey?ticket=...`：`consume_handoff_ticket` 使用 Redis **`GETDEL` 原子消费**，跨实例并发仅一个请求能读到上下文；随后把 `handoffConversation`、预填文本、来源 URL 等注入 `window.__OMNIDESK_CHAT_BOOT__` SSR 页面。
+- `GET /chat/:siteKey?ticket=...`：`consume_handoff_ticket` 使用 Redis **`GETDEL` 原子消费**，跨实例并发仅一个请求能读到上下文；随后把 `handoffConversation`、预填文本、来源 URL 等注入 `window.__SMART_CHAT_BOOT__` SSR 页面。
 - `GET /api/v1/widget/conversations/:id/messages`：根据 `syncToken = HMAC(sync:{siteKey}:{conversationId}:{visitorUid})` 校验后增量拉取坐席回复，严格过滤 `internal_note = TRUE`。
 
 ### 4.3 FAQ 门户与独立对话页 SSR
@@ -277,7 +277,7 @@ sequenceDiagram
 
 - 路由均为 `/api/v1/**`，使用 `auth.rs::require_auth`：
   1. `Authorization: Bearer <JWT 或 CLI token>`；
-  2. Cookie `omnidesk_session`（管理员登录会话，HttpOnly/SameSite=Lax/Secure-in-prod）；
+  2. Cookie `smart_session`（管理员登录会话，HttpOnly/SameSite=Lax/Secure-in-prod）；
   3. 开发环境 `AUTH_DEV_BYPASS=true` 可绕过（生产强制忽略）。
 - 权限域：`read`、`ops:write`、`web:deploy`、`auth:admin`（CLI 设备令牌可请求/审批子集；super_admin 拥有全部）。
 - 兼容旧 NestJS HTTP 约定：
@@ -292,13 +292,13 @@ sequenceDiagram
 flowchart LR
   A["Console WS client<br/>(InboxPage / LeadsPage)"] -->|"ws://host/ws?token= | Cookie | Bearer"| N["Nginx /ws"]
   N --> S1["serve 实例 A"]
-  S1 -->|"PUBLISH envelope"| R[("Redis channel omnidesk:realtime")]
+  S1 -->|"PUBLISH envelope"| R[("Redis channel smart:realtime")]
   R --> S1
   R --> S2["serve 实例 B"]
   S2 --> B["WS client B"]
 ```
 
-- 鉴权：`Authorization: Bearer`、query `?token=`/`?access_token=`、Cookie `omnidesk_session`，或 development dev bypass；连接成功发送 `{"event":"connected","payload":{}}`。
+- 鉴权：`Authorization: Bearer`、query `?token=`/`?access_token=`、Cookie `smart_session`，或 development dev bypass；连接成功发送 `{"event":"connected","payload":{}}`。
 - 客户端消息：
   - `{"event":"ping"}` → `pong`；
   - `{"event":"conversation:join","conversationId":"..."}` → 仅该连接订阅此会话的 `message:new`，返回 `conversation:joined`。
@@ -318,7 +318,7 @@ sequenceDiagram
   participant PG as PostgreSQL async_jobs
   participant W1 as worker-1
   participant W2 as worker-2
-  participant R as Redis omnidesk:realtime
+  participant R as Redis smart:realtime
   participant WS as WS 客户端
 
   API->>PG: INSERT async_jobs(status=queued, type, payload)
@@ -337,7 +337,7 @@ sequenceDiagram
 ```
 
 - 队列 API 端点（serve 仅入队，不执行）：`POST /api/v1/analytics/run-batch`、`/api/v1/knowledge/reindex`、`/api/v1/faq/generate-from-source`、`/api/v1/faq/mine-from-conversations` 等返回 `{job}`。
-- `GET /api/v1/jobs`、`/api/v1/jobs/:id` 查询进度；`omnidesk jobs watch <id>` 轮询。
+- `GET /api/v1/jobs`、`/api/v1/jobs/:id` 查询进度；`smart jobs watch <id>` 轮询。
 - 调优环境变量：`ASYNC_JOB_STALE_SEC`（默认 120）、`ASYNC_JOB_HEARTBEAT_SEC`（默认 stale/3，至少 1）、`ASYNC_JOB_SWEEP_SEC`（默认 2）、`ASYNC_JOB_POLL_MS`（默认 250）、`JOB_QUEUE_CONSUMER_ENABLED`（生产 worker 默认 true）。
 
 ### 4.7 AI 运行时（进程内服务）
@@ -420,7 +420,7 @@ flowchart TB
 | `faq:domain:{clean_host}` | String | 30s（`__NONE__` 10s） | FAQ 自定义域名 → siteId 缓存 |
 | `chat:domain:{clean_host}` | String | 30s（`__NONE__` 10s） | 独立客服域名 → siteId/站点信息缓存 |
 | `cli:revoked:{token_hash}` | String | 30 天/按实现 | CLI 设备令牌吊销快速标记（配合 DB status） |
-| `omnidesk:realtime` | Pub/Sub channel | - | 所有 serve 实例实时事件扇出信封 |
+| `smart:realtime` | Pub/Sub channel | - | 所有 serve 实例实时事件扇出信封 |
 | `job` / `audit` 等临时键 | - | - | 任务与登录限流辅助状态 |
 
 原则：Redis 只存**可丢失/可重建的协调态**（缓存、计数、短期票据、广播、吊销快标记）；事实数据与任务状态全部落 PostgreSQL，因此 Redis 重启或短暂不可用时不影响数据正确性（实时事件降级本地广播、限流/票据需要 Redis 才能跨实例安全）。
@@ -436,7 +436,7 @@ STORAGE_DIR/                         # 业务文件（配置 STORAGE_DIR；生�
     widget/<releaseNo>.tar.gz
     faq-portal/<themeKey>/<releaseNo>.tar.gz
     system/<releaseNo>.tar.gz
-    system/bin/<releaseNo>/omnidesk-server
+    system/bin/<releaseNo>/smart-server
 
 RELEASES_DIR/                        # 静态热发布与系统产物（生产 /data/releases，Nginx 只读挂载）
   console/
@@ -448,7 +448,7 @@ RELEASES_DIR/                        # 静态热发布与系统产物（生产 /
     current/ · FAQ-INIT-000/ ...
   system/
     SYS-INIT-000.tar.gz · SYS-<date>-NNN.tar.gz   # 源码快照
-    bin/<releaseNo>/omnidesk-server               # 已安装二进制（回滚复用）
+    bin/<releaseNo>/smart-server               # 已安装二进制（回滚复用）
     slots.json                                    # supervisor 蓝绿状态
     .slots/blue.<releaseNo>.ready / green.<...>.ready
 ```
@@ -462,9 +462,9 @@ RELEASES_DIR/                        # 静态热发布与系统产物（生产 /
 | 能力 | 格式/算法 |
 | --- | --- |
 | 密文 | `v1:{iv_b64}:{tag_b64}:{data_b64}`；AES-256-GCM，key = `SHA-256(APP_MASTER_KEY)`，12-byte IV，16-byte tag |
-| 管理员 JWT | Header `{"alg":"HS256","typ":"JWT"}`，payload `{sub,username,name,role,tenantId,iat,exp}`，base64url 无 padding，HMAC-SHA256(`JWT_SECRET`)；会话 7 天；同时下发 HttpOnly 同源 Cookie `omnidesk_session` |
+| 管理员 JWT | Header `{"alg":"HS256","typ":"JWT"}`，payload `{sub,username,name,role,tenantId,iat,exp}`，base64url 无 padding，HMAC-SHA256(`JWT_SECRET`)；会话 7 天；同时下发 HttpOnly 同源 Cookie `smart_session` |
 | 密码 | `scrypt:{salt_hex}:{derived_hex}`，N=16384,r=8,p=1,dklen=64，salt 16 字节 hex；校验常量时间 |
-| syncToken | `HMAC-SHA256(syncSecret, "sync:{siteKey}:{conversationId}:{visitorUid}")` hex；`syncSecret` 取 `JWT_SECRET`（为空时 fallback `omnidesk-widget-sync-fallback-key`） |
+| syncToken | `HMAC-SHA256(syncSecret, "sync:{siteKey}:{conversationId}:{visitorUid}")` hex；`syncSecret` 取 `JWT_SECRET`（为空时 fallback `smart-widget-sync-fallback-key`） |
 | Handoff auth | `{exp}.{hex(HMAC-SHA256("hauth:{siteKey}:{externalUserId}:{exp}"))}` |
 | 解密降级 | 非 `v1:` 前缀密文原样返回（兼容明文历史数据与本地开发） |
 
@@ -498,7 +498,7 @@ RELEASES_DIR/                        # 静态热发布与系统产物（生产 /
 
 | 服务 | 镜像/构建 | 端口 | 关键挂载/环境 | 健康检查 |
 | --- | --- | --- | --- | --- |
-| `postgres` | `pgvector/pgvector:pg16` | host `127.0.0.1:54388→5432` | `omnidesk_postgres_data`；`./infra/postgres/init:/docker-entrypoint-initdb.d:ro` | `pg_isready` |
+| `postgres` | `pgvector/pgvector:pg16` | host `127.0.0.1:54388→5432` | `smart_postgres_data`；`./infra/postgres/init:/docker-entrypoint-initdb.d:ro` | `pg_isready` |
 | `redis` | `redis:7-alpine` | host `127.0.0.1:6388→6379` | AOF 持久化；密码认证 | `redis-cli ping` |
 | `rust-api` | `rust/Dockerfile`（builder + runtime 带 cargo） | 容器内 `3100`；supervisor 控制 `3101` | `command: --mode supervisor`；`./data/releases:/data/releases` rw；`./data/storage`；`./rust:/app/rust` + `rust_target` 缓存；`infra/postgres/init`、前端 dist/themes 只读 | `/api/health` |
 | `rust-worker` | 同一镜像 | 无 | `command: --mode worker`；`JOB_QUEUE_CONSUMER_ENABLED=true`；共享 PG/Redis/storage，releases 只读 | 依赖 rust-api 健康 |
@@ -530,13 +530,13 @@ RELEASES_DIR/                        # 静态热发布与系统产物（生产 /
 | 变量 | 默认/示例 | 说明 |
 | --- | --- | --- |
 | `NODE_ENV` | `development` / `production` | production 下强密钥校验与 Cookie Secure |
-| `DATABASE_URL` | `postgresql://omnidesk:...@postgres:5432/omnidesk` | PG 连接串 |
+| `DATABASE_URL` | `postgresql://smart:...@postgres:5432/smart` | PG 连接串 |
 | `REDIS_URL` | `redis://:...@redis:6379/0` | Redis 连接串 |
 | `APP_MASTER_KEY` / `JWT_SECRET` / `INTERNAL_API_TOKEN` | 生产必须强随机 | AES 主密钥 / JWT 签名 / 内部端点 token |
 | `API_HOST` / `API_PORT` | `0.0.0.0` / `3100` | serve 监听地址 |
-| `OMNIDESK_SUPERVISOR_PORT` | `API_PORT+1` (3101) | supervisor 控制端口（容器内） |
-| `OMNIDESK_DRAIN_TIMEOUT_SEC` | `120` | 优雅排空上限 |
-| `OMNIDESK_ROLLOUT_TIMEOUT_SEC` | `45` | 新槽位 ready 等待上限 |
+| `SMART_SUPERVISOR_PORT` | `API_PORT+1` (3101) | supervisor 控制端口（容器内） |
+| `SMART_DRAIN_TIMEOUT_SEC` | `120` | 优雅排空上限 |
+| `SMART_ROLLOUT_TIMEOUT_SEC` | `45` | 新槽位 ready 等待上限 |
 | `STORAGE_DIR` | `./data/storage` / `/data/storage` | 本地存储根目录 |
 | `RELEASES_DIR` | `./data/releases` / `/data/releases` | 静态/系统发布根目录 |
 | `RELEASES_SYNC_INTERVAL_SEC` | `2` | 多实例 active 发布同步周期（0 关闭） |
@@ -551,14 +551,14 @@ RELEASES_DIR/                        # 静态热发布与系统产物（生产 /
 | `LLM_API_KEY` / `LLM_BASE_URL` / `LLM_MODEL` | 可选 | 无数据库 provider 时的环境兜底 |
 | `API_UPSTREAM` / `RUST_UPSTREAM` / `AI_UPSTREAM` | `rust-api:3100`（生产） | Nginx 上游（可灰度/回滚配置） |
 | `GATEWAY_BIND_IP` / `GATEWAY_PORT` | `127.0.0.1` / `8788`（prod 默认 `18788`） | 宿主机网关绑定 |
-| `OMNIDESK_SYSTEM_BUILD_CMD` / `OMNIDESK_BUILT_BINARY_PATH` / `OMNIDESK_SYSTEM_BUILD_TIMEOUT_SEC` | 可选 | Rust 在线发布构建钩子（默认 `cargo build --release --bin omnidesk-server`） |
+| `SMART_SYSTEM_BUILD_CMD` / `SMART_BUILT_BINARY_PATH` / `SMART_SYSTEM_BUILD_TIMEOUT_SEC` | 可选 | Rust 在线发布构建钩子（默认 `cargo build --release --bin smart-server`） |
 
 ### 7.4 宿主机 systemd 与宝塔部署
 
-- `infra/systemd/omnidesk-api.service`：`WorkingDirectory=/opt/omnidesk`，`ExecStart=/opt/omnidesk/omnidesk-server --mode supervisor`，`Restart=always`。
-- `infra/systemd/omnidesk-worker.service`：`ExecStart=/opt/omnidesk/omnidesk-server --mode worker`，默认开启队列消费。
-- `infra/baota/bootstrap-baota.sh`：零冲突高位端口（Gateway/PG/Redis）、自动生成强密钥 `.env`、执行 `docker compose -p omnidesk -f docker-compose.yml -f docker-compose.prod.yml up -d --build` 并通过网关 `/api/health` 验收。
-- 同机水平扩展：可额外启动多个 `omnidesk-server --mode serve` 进程（不同 `API_PORT`）或容器副本 + 多个 `--mode worker`，共享同一 `DATABASE_URL`、`REDIS_URL`、`STORAGE_DIR`、`RELEASES_DIR`；Nginx 通过多实例 upstream / `RUST_UPSTREAM` 分发。跨实例依赖已全部落在 PG/Redis/共享卷，无需进程内共享。
+- `infra/systemd/smart-api.service`：`WorkingDirectory=/opt/smart`，`ExecStart=/opt/smart/smart-server --mode supervisor`，`Restart=always`。
+- `infra/systemd/smart-worker.service`：`ExecStart=/opt/smart/smart-server --mode worker`，默认开启队列消费。
+- `infra/baota/bootstrap-baota.sh`：零冲突高位端口（Gateway/PG/Redis）、自动生成强密钥 `.env`、执行 `docker compose -p smart -f docker-compose.yml -f docker-compose.prod.yml up -d --build` 并通过网关 `/api/health` 验收。
+- 同机水平扩展：可额外启动多个 `smart-server --mode serve` 进程（不同 `API_PORT`）或容器副本 + 多个 `--mode worker`，共享同一 `DATABASE_URL`、`REDIS_URL`、`STORAGE_DIR`、`RELEASES_DIR`；Nginx 通过多实例 upstream / `RUST_UPSTREAM` 分发。跨实例依赖已全部落在 PG/Redis/共享卷，无需进程内共享。
 
 ---
 
@@ -569,7 +569,7 @@ RELEASES_DIR/                        # 静态热发布与系统产物（生产 /
 | 类型 | 目标 | 链路 | 生效/回滚 |
 | --- | --- | --- | --- |
 | 前端静态发布 | `console`、`widget`、`faq-portal`（按 `themeKey`） | CLI/API 上传 tar.gz → 校验入口与安全 → 解压到 `RELEASES_DIR/<target>/<releaseNo>/` → 存储归档 → `sync_release_to_active_dir` 原子刷新 `current`（先 assets 后入口/模板）→ `web_releases` 记录 active | Nginx 静态即时生效（shared volume）；回滚只需重新切换 `current` 到历史 release；多实例被 `sync_active_web_releases` 启动+周期同步保持一致 |
-| 服务端系统发布 | `system` | CLI/API 上传源码 tar.gz → 校验/解压 → 备份当前源码 → 应用源码 → `cargo build --release --bin omnidesk-server`（或构建钩子）→ 安装 `RELEASES_DIR/system/bin/<releaseNo>/` + 归档 `STORAGE_DIR/releases/system/` → `web_releases(target=system)` 记录 → supervisor `/rollout` 蓝绿切换 | 新槽位就绪接收流量、旧槽位 SIGTERM 排空；回滚直接复用历史已安装二进制调用 `/rollout`（无需编译，~0.1s 级） |
+| 服务端系统发布 | `system` | CLI/API 上传源码 tar.gz → 校验/解压 → 备份当前源码 → 应用源码 → `cargo build --release --bin smart-server`（或构建钩子）→ 安装 `RELEASES_DIR/system/bin/<releaseNo>/` + 归档 `STORAGE_DIR/releases/system/` → `web_releases(target=system)` 记录 → supervisor `/rollout` 蓝绿切换 | 新槽位就绪接收流量、旧槽位 SIGTERM 排空；回滚直接复用历史已安装二进制调用 `/rollout`（无需编译，~0.1s 级） |
 
 ### 8.2 多实例一致性与在途状态
 
@@ -584,17 +584,17 @@ RELEASES_DIR/                        # 静态热发布与系统产物（生产 /
 
 ```bash
 # 前端三端
-omnidesk web build --target console --dir ./apps/console/dist --json
-omnidesk web deploy --target console --dir ./apps/console/dist --note "运营看板更新" --json
-omnidesk web deploy --target widget --dir ./apps/widget/dist --note "挂件更新" --json
-omnidesk web deploy --target faq-portal --theme default --dir ./apps/faq-portal/themes/default --note "帮助中心改版" --json
-omnidesk web rollback <WEB-YYYYMMDD-NNN> --json
+smart web build --target console --dir ./apps/console/dist --json
+smart web deploy --target console --dir ./apps/console/dist --note "运营看板更新" --json
+smart web deploy --target widget --dir ./apps/widget/dist --note "挂件更新" --json
+smart web deploy --target faq-portal --theme default --dir ./apps/faq-portal/themes/default --note "帮助中心改版" --json
+smart web rollback <WEB-YYYYMMDD-NNN> --json
 
 # 服务端二进制蓝绿发布 / 秒级回滚
-omnidesk system deploy --dir . --note "Rust 后端升级" --json
-omnidesk system status --json
-omnidesk system releases --json
-omnidesk system rollback <SYS-YYYYMMDD-NNN> --json
+smart system deploy --dir . --note "Rust 后端升级" --json
+smart system status --json
+smart system releases --json
+smart system rollback <SYS-YYYYMMDD-NNN> --json
 ```
 
 ---
@@ -678,7 +678,7 @@ P4 验收：1→N 扩容压测、公开 URL/JSON 契约快照、文档与构建�
 | `admin_conversations.rs` | `/api/v1/conversations*`（messages、takeover、handback、resolve、analyze、copilot）、`/api/v1/leads*`（export、parse-preview、ingest、batch-clean、clean） |
 | `admin_releases.rs` | `/api/v1/releases*`（current、faq-portal/themes、export、deploy、rollback）、`/api/v1/system*`（status、source-export、deploy、rollback） |
 | `admin_misc.rs` | `/api/v1/widget/{bootstrap,ping,chat,feedback}`、`/api/v1/sites/{id}/assets/upload` |
-| `supervisor.rs` | 控制面（仅 `127.0.0.1:OMNIDESK_SUPERVISOR_PORT` + token）：`POST /rollout`、`GET /state` |
+| `supervisor.rs` | 控制面（仅 `127.0.0.1:SMART_SUPERVISOR_PORT` + token）：`POST /rollout`、`GET /state` |
 
 ---
 

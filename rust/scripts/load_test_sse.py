@@ -15,7 +15,7 @@ import threading
 import time
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-RUST_BIN = os.path.join(ROOT, "rust", "target", "debug", "omnidesk-server")
+RUST_BIN = os.path.join(ROOT, "rust", "target", "debug", "smart-server")
 MOCK_PORT = 18250
 RUST_PORT = 3110
 NODE_PORT = 3111
@@ -187,15 +187,15 @@ def main():
 
     vals = load_dotenv()
     target = args.target
-    db_name = "omnidesk_load_rust" if target == "rust" else "omnidesk_load_node"
+    db_name = "smart_load_rust" if target == "rust" else "smart_load_node"
     redis_db = "14" if target == "rust" else "15"
     port = RUST_PORT if target == "rust" else NODE_PORT
 
-    subprocess.run(["docker", "exec", "omnidesk-postgres", "psql", "-U", "omnidesk", "-d", "postgres",
-                    "-c", f"DROP DATABASE IF EXISTS {db_name};", "-c", f"CREATE DATABASE {db_name} TEMPLATE omnidesk_demo_rust;"],
+    subprocess.run(["docker", "exec", "smart-postgres", "psql", "-U", "smart", "-d", "postgres",
+                    "-c", f"DROP DATABASE IF EXISTS {db_name};", "-c", f"CREATE DATABASE {db_name} TEMPLATE smart_demo_rust;"],
                    check=True, capture_output=True)
     pw = vals.get("REDIS_PASSWORD", "")
-    subprocess.run(["docker", "exec", "-e", f"REDISCLI_AUTH={pw}", "omnidesk-redis",
+    subprocess.run(["docker", "exec", "-e", f"REDISCLI_AUTH={pw}", "smart-redis",
                     "redis-cli", "-n", redis_db, "FLUSHDB"], check=True, capture_output=True)
 
     mock = MockAi(args.hold)
@@ -214,7 +214,7 @@ def main():
     env["API_HOST"] = "127.0.0.1"
     env["API_PORT"] = str(port)
     env["AI_ENGINE_URL"] = f"http://127.0.0.1:{MOCK_PORT}"
-    env["STORAGE_DIR"] = "/tmp/omnidesk-load-storage"
+    env["STORAGE_DIR"] = "/tmp/smart-load-storage"
     env["RELEASES_DIR"] = "/tmp/nonexistent-releases-for-parity"
     env["SEED_DEMO_DATA"] = "false"
     env["AUTH_DEV_BYPASS"] = "false"
@@ -223,7 +223,7 @@ def main():
         cmd = [RUST_BIN, "--mode", "serve"]
     else:
         cmd = ["node", os.path.join(ROOT, "apps/api/dist/main.js")]
-    log_path = f"/tmp/omnidesk-load-{target}.log"
+    log_path = f"/tmp/smart-load-{target}.log"
     logf = open(log_path, "w")
     proc = subprocess.Popen(cmd, cwd=ROOT, env=env, stdout=logf, stderr=subprocess.STDOUT)
     summary = {"target": target, "concurrency": args.concurrency, "hold": args.hold}

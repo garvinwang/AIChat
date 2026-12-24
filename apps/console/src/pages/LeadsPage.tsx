@@ -675,7 +675,7 @@ export function LeadsPage() {
             className="btn btn-sm"
             onClick={() => {
               const qs = selectedSiteId !== 'all' ? `?siteId=${selectedSiteId}` : '';
-              void downloadWithAuth(`/api/v1/leads/export${qs}`, 'omnidesk-leads.csv')
+              void downloadWithAuth(`/api/v1/leads/export${qs}`, 'smart-leads.csv')
                 .then(() => showToast('结构化线索 CSV 已导出'))
                 .catch((err: Error) => showToast(err.message));
             }}

@@ -1,4 +1,4 @@
--- OmniDesk AI 增量迁移 014: 知识库编辑器原文持久化、切片模式配置与历史切片原文回填
+-- Smart AI 增量迁移 014: 知识库编辑器原文持久化、切片模式配置与历史切片原文回填
 
 -- 1. 扩展 knowledge_sources 支持原文存储与切片策略配置
 ALTER TABLE knowledge_sources

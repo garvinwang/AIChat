@@ -33,7 +33,7 @@
 ### 非目标（明确不做）
 
 - **不改数据库。** PG 16 + pgvector 的 schema、迁移脚本、种子数据全部原样复用。
-- **不改公共 API 契约与 URL。** 三个前端、`omnidesk` CLI、外部 Webhook、独立域名行为均不改变。迁移期内 Nginx 按路径灰度把 `/api` 请求路由到 Rust，对外语义不变。
+- **不改公共 API 契约与 URL。** 三个前端、`smart` CLI、外部 Webhook、独立域名行为均不改变。迁移期内 Nginx 按路径灰度把 `/api` 请求路由到 Rust，对外语义不变。
 - **不引入新数据存储/消息中间件。** 任务队列用现有 `async_jobs` 表 + `FOR UPDATE SKIP LOCKED`；扇出用现有 Redis Pub/Sub。
 - **不做本地模型推理 / 不换 LLM 供应商网关。** AI 运行时继续是「外部 HTTP + SQL」。
 
@@ -91,10 +91,10 @@
 ```mermaid
 flowchart TB
   subgraph Frontend["三端前端（不变）"]
-    W["挂件 omnidesk.js / 独立页 chat-page.js（SSE）"]
+    W["挂件 smart.js / 独立页 chat-page.js（SSE）"]
     C["React 管理台 console（原生 WS）"]
     F["FAQ 门户 faq-portal（SSR，静态资产走 Nginx）"]
-    CLI["omnidesk CLI（HTTP，契约不变）"]
+    CLI["smart CLI（HTTP，契约不变）"]
   end
 
   subgraph LB["Nginx 边缘网关（不变，唯一结算点）"]
@@ -163,7 +163,7 @@ flowchart TB
   - 验收：`/v1/*` 全端点行为对齐；背后不再有 Python；「一门语言」在 AI 侧达成。
 
 - **P3 · 管理台 CRUD + 实时 + 热发布收敛，下线 NestJS**：
-  - 24 个控制器按域分批迁到 Rust（Console 前端**零改动**，同 `/api` 契约）；`omnidesk` CLI 全量回归。
+  - 24 个控制器按域分批迁到 Rust（Console 前端**零改动**，同 `/api` 契约）；`smart` CLI 全量回归。
   - 异步任务（`kb_reindex`/`qa_batch`/FAQ 生成挖掘）迁到 PG 队列 + worker；后台实时换原生 WS（Console 2 个页面改 client）。
   - **零停机热发布重设计**：前端三端静态产物（console/widget/faq-portal 的 js/css/img）热发布保持现状（Nginx 静态挂载，天然多实例一致）；`system deploy`（服务端代码）从「单节点写卷 + 重启」改为「构建新二进制 → 编排器滚动/蓝绿重启」（方向见「已定决策」第 7 条）。
   - 下线 `apps/api`；移除旧编排；保留 `packages/faq-engine` 仅作为 `.hbs` 模板资产。
@@ -173,7 +173,7 @@ flowchart TB
 ## 已定决策（其中 ①–③ 为需求方拍板，其余为本人调用，请一并审阅）
 
 1. **Rust 技术栈**：`axum` + `tokio` + `sqlx`（PG，`PgPool`）+ `reqwest` + `serde`/`serde_json` + `handlebars`（服务端模板，渲染现有 `.hbs`）+ `tracing` + `tokio-tungstenite`（原生 WS）+ `redis`/`fred`（含 Pub/Sub）。（我的调用）
-2. **仓库布局**：新增顶级 `rust/` Cargo 工作区，与 npm workspaces 并存；初始二进制 crate `omnidesk-server`（默认 `serve`，`--mode worker` 进入队列消费模式），后续可拆 lib crate（`omni-db`/`omni-runtime`/`omni-ai`/`omni-ssr`）。（我的调用）
+2. **仓库布局**：新增顶级 `rust/` Cargo 工作区，与 npm workspaces 并存；初始二进制 crate `smart-server`（默认 `serve`，`--mode worker` 进入队列消费模式），后续可拆 lib crate（`omni-db`/`omni-runtime`/`omni-ai`/`omni-ssr`）。（我的调用）
 3. **灰度结算点**：Nginx 增加基于 URL 前缀的 `RUST_UPSTREAM` 分流；公开域（`/chat`、`/faq`、`/_portal`）P1 切，`/api` 下按控制器域分批在 P2/P3 切，CLI 与 Console 全程不感知。（我的调用）
 4. **任务队列（不动 DB、无新中间件）**：沿用 `async_jobs` 表；因现无「重试」状态，新增一个租约/领取列（如 `claimed_by`/`lease_until`），用 `FOR UPDATE SKIP LOCKED` 领取，多 worker 并行安全，崩溃按租期自动重领；**切换期禁止旧进程内 runner 与新 worker 同时消费**（由 Nginx 切流或特性开关 gate）。（我的调用）
 5. **加密与验签互操作（正确性红线，字节级）**：
@@ -208,8 +208,8 @@ flowchart TB
 
 ## 改动清单（落地范围概览；细节留实施者按里程碑展开）
 
-- **新增**：`rust/` Cargo 工作区（`omnidesk-server` + 未来 lib crates）；Rust 迁移器；CI 编译 job。
-- **修改**：`infra/nginx/default.conf.template`（`RUST_UPSTREAM` 灰度分流）；`docker-compose.prod.yml`（P1 增 rust 服务，P2/P3 依次移除 ai-engine/api）；`apps/console`（仅 P3 的 2 个页面 WS client）；`README.md` 与 `skills/omnidesk-admin/SKILL.md`（架构图与运维说明，终态）。
+- **新增**：`rust/` Cargo 工作区（`smart-server` + 未来 lib crates）；Rust 迁移器；CI 编译 job。
+- **修改**：`infra/nginx/default.conf.template`（`RUST_UPSTREAM` 灰度分流）；`docker-compose.prod.yml`（P1 增 rust 服务，P2/P3 依次移除 ai-engine/api）；`apps/console`（仅 P3 的 2 个页面 WS client）；`README.md` 与 `skills/smart-admin/SKILL.md`（架构图与运维说明，终态）。
 - **不变（迁移期冻结）**：`apps/api`、`apps/ai-engine` 业务代码；`db` 迁移与 schema；三端前端公开契约；CLI 契约；数据库与 Redis。
 
 ---
@@ -219,7 +219,7 @@ flowchart TB
 - **P0**：CI 编译通过；加密三方 round-trip + JWT/HMAC 对齐全绿；迁移器对现网 schema 快照跑完结构一致。
 - **P1**：关闭旧 api 实例后，C 端挂件/独立页/FAQ 门户全流程跑通；SSE 事件序列与现网一致；1k 并发 SSE 长连接下单机资源明显优于旧栈。
 - **P2**：`/v1/*` 全端点行为对齐，下线 ai-engine 后无回归；`ai_providers.*_enc` 解密正确。
-- **P3**：`omnidesk` CLI 全命令 + Console 全页面回归；有状态（承接中任务/在途会话）在滚动升级期间零丢失；节点 1→N 后广播/队列/限流无跨实例错乱；旧 api/ai-engine 从编排移除且 `docker compose config` 无残留。
+- **P3**：`smart` CLI 全命令 + Console 全页面回归；有状态（承接中任务/在途会话）在滚动升级期间零丢失；节点 1→N 后广播/队列/限流无跨实例错乱；旧 api/ai-engine 从编排移除且 `docker compose config` 无残留。
 - **回归红线（贯穿全程）**：旧栈 `npm run typecheck`/`build` 仍绿；对外 URL 与 JSON 结构不回退。
 
 ---

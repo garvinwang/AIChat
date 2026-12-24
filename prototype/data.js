@@ -1,6 +1,6 @@
 /* 客服系统 (AIChat) Interactive Prototype Dataset */
 
-window.OMNIDESK_DATA = {
+window.SMART_DATA = {
   metrics: {
     aiResolutionRate: { value: "78.4%", delta: "+4.2%", tone: "green", note: "较上周 74.2%" },
     todaySessions: { value: "1,428", delta: "+186", tone: "blue", note: "覆盖 4 个在线站点" },
@@ -254,7 +254,7 @@ window.OMNIDESK_DATA = {
           sender: "ai",
           time: "09:24",
           confidence: 0.93,
-          text: "支持自动更新。在站点配置开启「SPA 路由自动监听」后，loader.js 会自动监听 History pushState 与 popstate 事件并同步最新 URL 与标题。\n\n若需额外传递业务属性（如当前项目 ID），可在路由切换后调用：\nwindow.OmniDesk?.setContext({ pageType: 'project', projectId: 'pj_01' });",
+          text: "支持自动更新。在站点配置开启「SPA 路由自动监听」后，loader.js 会自动监听 History pushState 与 popstate 事件并同步最新 URL 与标题。\n\n若需额外传递业务属性（如当前项目 ID），可在路由切换后调用：\nwindow.Smart?.setContext({ pageType: 'project', projectId: 'pj_01' });",
           citations: ["《Widget SDK SPA 适配文档》", "《Context Bridge API 参考》"]
         }
       ]

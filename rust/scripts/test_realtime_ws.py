@@ -15,8 +15,8 @@ import urllib.request
 import websockets
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-RUST_BIN = os.path.join(ROOT, "rust", "target", "debug", "omnidesk-server")
-DB = "omnidesk_ws_rust"
+RUST_BIN = os.path.join(ROOT, "rust", "target", "debug", "smart-server")
+DB = "smart_ws_rust"
 REDIS_DB = "15"
 TENANT = "11111111-1111-4111-8111-111111111111"
 CORP_ID = "22222222-2222-4222-8222-222222222201"
@@ -39,7 +39,7 @@ VALS = load_env()
 
 def psql(sql, db=DB):
     p = subprocess.run(
-        ["docker", "exec", "omnidesk-postgres", "psql", "-U", "omnidesk", "-d", db,
+        ["docker", "exec", "smart-postgres", "psql", "-U", "smart", "-d", db,
          "-At", "-F", "\t", "-v", "ON_ERROR_STOP=1", "-c", sql],
         capture_output=True, text=True,
     )
@@ -50,7 +50,7 @@ def psql(sql, db=DB):
 
 def redis_cli(args):
     p = subprocess.run(
-        ["docker", "exec", "-e", f"REDISCLI_AUTH={VALS['REDIS_PASSWORD']}", "omnidesk-redis",
+        ["docker", "exec", "-e", f"REDISCLI_AUTH={VALS['REDIS_PASSWORD']}", "smart-redis",
          "redis-cli", "-n", REDIS_DB, *args],
         capture_output=True, text=True,
     )
@@ -81,8 +81,8 @@ def env_for(port, tag):
     env["REDIS_URL"] = rb + "/" + REDIS_DB
     env["API_PORT"] = str(port)
     env["API_HOST"] = "127.0.0.1"
-    env["STORAGE_DIR"] = f"/tmp/omnidesk-ws-storage-{tag}"
-    env["RELEASES_DIR"] = f"/tmp/omnidesk-ws-releases-{tag}"
+    env["STORAGE_DIR"] = f"/tmp/smart-ws-storage-{tag}"
+    env["RELEASES_DIR"] = f"/tmp/smart-ws-releases-{tag}"
     env["PUBLIC_API_URL"] = "https://api.example.test"
     env["PUBLIC_WEB_URL"] = "https://console.example.test"
     env["SWAGGER_ENABLED"] = "false"
@@ -137,16 +137,16 @@ async def expect_no_event(ws, event_name, timeout=0.5):
 
 async def main_async():
     subprocess.run(
-        ["docker", "exec", "omnidesk-postgres", "psql", "-U", "omnidesk", "-d", "postgres",
-         "-c", f"DROP DATABASE IF EXISTS {DB};", "-c", f"CREATE DATABASE {DB} TEMPLATE omnidesk_demo_rust;"],
+        ["docker", "exec", "smart-postgres", "psql", "-U", "smart", "-d", "postgres",
+         "-c", f"DROP DATABASE IF EXISTS {DB};", "-c", f"CREATE DATABASE {DB} TEMPLATE smart_demo_rust;"],
         check=True, capture_output=True,
     )
     redis_cli(["FLUSHDB"])
     for tag in ("a", "b"):
-        shutil.rmtree(f"/tmp/omnidesk-ws-storage-{tag}", ignore_errors=True)
-        shutil.rmtree(f"/tmp/omnidesk-ws-releases-{tag}", ignore_errors=True)
-        os.makedirs(f"/tmp/omnidesk-ws-storage-{tag}", exist_ok=True)
-        os.makedirs(f"/tmp/omnidesk-ws-releases-{tag}/system", exist_ok=True)
+        shutil.rmtree(f"/tmp/smart-ws-storage-{tag}", ignore_errors=True)
+        shutil.rmtree(f"/tmp/smart-ws-releases-{tag}", ignore_errors=True)
+        os.makedirs(f"/tmp/smart-ws-storage-{tag}", exist_ok=True)
+        os.makedirs(f"/tmp/smart-ws-releases-{tag}/system", exist_ok=True)
     admin_id = psql("SELECT id FROM admin_users WHERE username='admin'")
     admin_name = psql("SELECT name FROM admin_users WHERE username='admin'")
     token = sign_jwt(admin_id, "admin", "super_admin", admin_name)
@@ -199,7 +199,7 @@ async def main_async():
         # ---- T2 connect variants (cookie / query / bearer header) ----
         print("=== T2 connect variants + heartbeat + dual-instance fan-out ===")
         ws_a = await websockets.connect(
-            f"ws://127.0.0.1:{PORT_A}/ws", additional_headers={"Cookie": f"omnidesk_session={token}"}
+            f"ws://127.0.0.1:{PORT_A}/ws", additional_headers={"Cookie": f"smart_session={token}"}
         )
         ws_b = await websockets.connect(f"ws://127.0.0.1:{PORT_A}/ws?token={token}")
         ws_c = await websockets.connect(

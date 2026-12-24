@@ -18,8 +18,8 @@ import urllib.error
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-RUST_BIN = os.path.join(ROOT, "rust", "target", "debug", "omnidesk-server")
-DB_NAME = "omnidesk_stream_test"
+RUST_BIN = os.path.join(ROOT, "rust", "target", "debug", "smart-server")
+DB_NAME = "smart_stream_test"
 PORT = 3101
 MOCK_PORT = 8123
 BASE = f"http://127.0.0.1:{PORT}"
@@ -89,7 +89,7 @@ VALS = load_env()
 
 def psql(sql, db=DB_NAME):
     p = subprocess.run(
-        ["docker", "exec", "omnidesk-postgres", "psql", "-U", "omnidesk", "-d", db, "-At", "-F", "\t", "-c", sql],
+        ["docker", "exec", "smart-postgres", "psql", "-U", "smart", "-d", db, "-At", "-F", "\t", "-c", sql],
         capture_output=True, text=True,
     )
     if p.returncode != 0:
@@ -142,11 +142,11 @@ def sse_post(payload, extra_headers=None):
 
 
 def main():
-    subprocess.run(["docker", "exec", "omnidesk-postgres", "psql", "-U", "omnidesk", "-d", "postgres",
-                    "-c", f"DROP DATABASE IF EXISTS {DB_NAME};", "-c", f"CREATE DATABASE {DB_NAME} TEMPLATE omnidesk_demo_rust;"],
+    subprocess.run(["docker", "exec", "smart-postgres", "psql", "-U", "smart", "-d", "postgres",
+                    "-c", f"DROP DATABASE IF EXISTS {DB_NAME};", "-c", f"CREATE DATABASE {DB_NAME} TEMPLATE smart_demo_rust;"],
                    check=True, capture_output=True)
     pw = VALS.get("REDIS_PASSWORD", "")
-    subprocess.run(["docker", "exec", "-e", f"REDISCLI_AUTH={pw}", "omnidesk-redis", "redis-cli", "-n", "3", "FLUSHDB"],
+    subprocess.run(["docker", "exec", "-e", f"REDISCLI_AUTH={pw}", "smart-redis", "redis-cli", "-n", "3", "FLUSHDB"],
                    check=True, capture_output=True)
 
     mock = HTTPServer(("127.0.0.1", MOCK_PORT), MockAi)
@@ -164,7 +164,7 @@ def main():
         "API_PORT": str(PORT),
         # dead legacy engine URL: must not be used at all
         "AI_ENGINE_URL": "http://127.0.0.1:9",
-        "STORAGE_DIR": "/tmp/omnidesk-p0-storage",
+        "STORAGE_DIR": "/tmp/smart-p0-storage",
         "SEED_DEMO_DATA": "false",
     })
     proc = subprocess.Popen([RUST_BIN, "--mode", "serve"], cwd=ROOT, env=env,

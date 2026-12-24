@@ -3,8 +3,8 @@
 
   function openChat() {
     try {
-      if (window.OmniDesk && typeof window.OmniDesk.open === 'function') {
-        window.OmniDesk.open();
+      if (window.Smart && typeof window.Smart.open === 'function') {
+        window.Smart.open();
       }
     } catch (err) {
       /* widget is not ready yet — ignore */

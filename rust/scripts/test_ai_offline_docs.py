@@ -4,7 +4,7 @@
 - /health (local AI health report)
 - /internal/reload
 - HTTP document endpoints parity
-- Rust runtime fully functional with legacy omnidesk-ai-engine containers stopped
+- Rust runtime fully functional with legacy smart-ai-engine containers stopped
 """
 import base64
 import http.client
@@ -17,9 +17,9 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-RUST_BIN = os.path.join(ROOT, "rust", "target", "debug", "omnidesk-server")
-RUST_DB = "omnidesk_docs_rust"
-NODE_DB = "omnidesk_docs_py"
+RUST_BIN = os.path.join(ROOT, "rust", "target", "debug", "smart-server")
+RUST_DB = "smart_docs_rust"
+NODE_DB = "smart_docs_py"
 MOCK_PORT = 18350
 RUST_PORT = 3116
 TENANT = "11111111-1111-4111-8111-111111111111"
@@ -44,12 +44,12 @@ def load_env():
 
 VALS = load_env()
 HOST_DB_PASS = urllib.parse.urlparse(VALS["DATABASE_URL"]).password or ""
-PY_DB_URL = f"postgresql://omnidesk:{HOST_DB_PASS}@postgres:5432/{NODE_DB}"
+PY_DB_URL = f"postgresql://smart:{HOST_DB_PASS}@postgres:5432/{NODE_DB}"
 
 
 def psql(sql, db):
     p = subprocess.run(
-        ["docker", "exec", "omnidesk-postgres", "psql", "-U", "omnidesk", "-d", db, "-At", "-F", "\t", "-v", "ON_ERROR_STOP=1", "-c", sql],
+        ["docker", "exec", "smart-postgres", "psql", "-U", "smart", "-d", db, "-At", "-F", "\t", "-v", "ON_ERROR_STOP=1", "-c", sql],
         capture_output=True, text=True,
     )
     if p.returncode != 0:
@@ -120,7 +120,7 @@ buf = io.BytesIO()
 doc.save(buf)
 print(base64.b64encode(buf.getvalue()).decode())
 '''
-    p = subprocess.run(["docker", "exec", "omnidesk-ai-engine", "python", "-c", script],
+    p = subprocess.run(["docker", "exec", "smart-ai-engine", "python", "-c", script],
                        capture_output=True, text=True, timeout=60)
     if p.returncode != 0:
         raise RuntimeError(p.stderr)
@@ -255,7 +255,7 @@ def rust_env(env_extra=None, db=RUST_DB):
     env["DATABASE_URL"] = f"{base_db}/{db}"
     env["APP_MASTER_KEY"] = VALS.get("APP_MASTER_KEY", "")
     env["NODE_ENV"] = "development"
-    env["OMNIDESK_SUPERVISED"] = "false"
+    env["SMART_SUPERVISED"] = "false"
     if env_extra:
         env.update(env_extra)
     return env
@@ -283,7 +283,7 @@ def run_py_probe(payload, env_extra=None):
            "-e", f"APP_MASTER_KEY={VALS.get('APP_MASTER_KEY', '')}"]
     for k, v in envs.items():
         cmd += ["-e", f"{k}={v}"]
-    cmd += ["omnidesk-ai-engine", "python", "-c", PY_PROBE_SCRIPT]
+    cmd += ["smart-ai-engine", "python", "-c", PY_PROBE_SCRIPT]
     p = subprocess.run(
         cmd, input=json.dumps(payload, ensure_ascii=False), capture_output=True, text=True, timeout=240,
     )
@@ -401,8 +401,8 @@ def http_req(method, path, headers=None, payload=None, port=RUST_PORT, raw_body=
 
 def main():
     for db in (RUST_DB, NODE_DB):
-        subprocess.run(["docker", "exec", "omnidesk-postgres", "psql", "-U", "omnidesk", "-d", "postgres",
-                        "-c", f"DROP DATABASE IF EXISTS {db};", "-c", f"CREATE DATABASE {db} TEMPLATE omnidesk_demo_rust;"],
+        subprocess.run(["docker", "exec", "smart-postgres", "psql", "-U", "smart", "-d", "postgres",
+                        "-c", f"DROP DATABASE IF EXISTS {db};", "-c", f"CREATE DATABASE {db} TEMPLATE smart_demo_rust;"],
                        check=True, capture_output=True)
     seed_target(RUST_DB, "rust")
     seed_target(NODE_DB, "py")
@@ -559,7 +559,7 @@ def main():
         print("=== T4 /health parity ===")
         r, _, _ = run_batch("ai health configured", [{"action": "ai_health"}], check_requests=True, check_usage=False)
         assert r[0]["status"] == "ok" and r[0]["mode"] == "hybrid-rag-deterministic"
-        assert r[0]["service"] == "omnidesk-ai-engine" and r[0]["version"] == "0.3.0" and r[0]["postgres"] == "ok"
+        assert r[0]["service"] == "smart-ai-engine" and r[0]["version"] == "0.3.0" and r[0]["postgres"] == "ok"
         # add a chat-capable provider temporarily -> unified-llm+hybrid-rag
         exec_both(
             "INSERT INTO ai_providers (id, tenant_id, name, provider_type, base_url, api_key_enc, api_key_masked, "
@@ -589,7 +589,7 @@ def main():
             })
             if env_extra:
                 senv.update(env_extra)
-            logf = open("/tmp/omnidesk-docs-http.log", "a")
+            logf = open("/tmp/smart-docs-http.log", "a")
             proc = subprocess.Popen([RUST_BIN, "--mode", "serve"], cwd=ROOT, env=senv, stdout=logf, stderr=subprocess.STDOUT)
             for _ in range(120):
                 try:
@@ -599,7 +599,7 @@ def main():
                 except Exception:
                     pass
                 time.sleep(0.25)
-            raise RuntimeError("rust server not ready (see /tmp/omnidesk-docs-http.log)")
+            raise RuntimeError("rust server not ready (see /tmp/smart-docs-http.log)")
 
         server, logf = start_server(RUST_DB)
         IH = {"X-Internal-Token": INTERNAL_TOKEN}
@@ -650,8 +650,8 @@ def main():
         print("  OK documents/health/reload HTTP parity + token/validation")
 
         # ---------------- T6 fully offline C-end smoke (ai-engine container stopped) ----------------
-        print("=== T6 Rust runtime with legacy omnidesk-ai-engine stopped ===")
-        subprocess.run(["docker", "stop", "omnidesk-ai-engine"], check=True, capture_output=True)
+        print("=== T6 Rust runtime with legacy smart-ai-engine stopped ===")
+        subprocess.run(["docker", "stop", "smart-ai-engine"], check=True, capture_output=True)
         ai_engine_stopped = True
         server, logf = start_server(RUST_DB)
         try:
@@ -732,7 +732,7 @@ def main():
             server = None
             logf.close()
             if ai_engine_stopped:
-                subprocess.run(["docker", "start", "omnidesk-ai-engine"], check=False, capture_output=True)
+                subprocess.run(["docker", "start", "smart-ai-engine"], check=False, capture_output=True)
                 ai_engine_stopped = False
                 time.sleep(1)
 
@@ -745,7 +745,7 @@ def main():
             except Exception:
                 server.kill()
         if ai_engine_stopped:
-            subprocess.run(["docker", "start", "omnidesk-ai-engine"], check=False, capture_output=True)
+            subprocess.run(["docker", "start", "smart-ai-engine"], check=False, capture_output=True)
         mock_srv.shutdown()
 
 

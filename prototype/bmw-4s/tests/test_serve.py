@@ -64,7 +64,7 @@ class ServeTests(unittest.TestCase):
             try:
                 status, _body = _get(site, "/api/v1/widget/bootstrap")
                 self.assertEqual(status, 404)
-                status2, _body2 = _get(site, "/widget/omnidesk.js")
+                status2, _body2 = _get(site, "/widget/smart.js")
                 self.assertEqual(status2, 404)
             finally:
                 _stop(site)

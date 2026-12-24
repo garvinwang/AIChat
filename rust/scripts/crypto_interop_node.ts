@@ -3,9 +3,9 @@ import crypto from 'node:crypto';
 
 const masterKey = crypto
   .createHash('sha256')
-  .update(process.env.APP_MASTER_KEY || 'omnidesk_dev_master_key_replace_in_prod_32bytes', 'utf8')
+  .update(process.env.APP_MASTER_KEY || 'smart_dev_master_key_replace_in_prod_32bytes', 'utf8')
   .digest();
-const jwtSecret = process.env.JWT_SECRET || 'omnidesk_dev_jwt_secret_replace_in_prod';
+const jwtSecret = process.env.JWT_SECRET || 'smart_dev_jwt_secret_replace_in_prod';
 
 function encrypt(plaintext: string): string {
   const iv = crypto.randomBytes(12);
@@ -65,7 +65,7 @@ const syncSecret =
   process.env.JWT_SECRET ||
   process.env.SESSION_SECRET ||
   process.env.ENCRYPTION_KEY ||
-  'omnidesk-widget-sync-fallback-key';
+  'smart-widget-sync-fallback-key';
 
 const now = Math.floor(Date.now() / 1000);
 const exp = now + 7200;

@@ -1,4 +1,4 @@
--- OmniDesk AI 增量迁移 002: CLI 技能化运维 + AI 能力中心 + 异步任务与审计
+-- Smart AI 增量迁移 002: CLI 技能化运维 + AI 能力中心 + 异步任务与审计
 
 -- 0. 迁移记录表
 CREATE TABLE IF NOT EXISTS schema_migrations (

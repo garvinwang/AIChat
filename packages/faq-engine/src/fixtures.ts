@@ -40,7 +40,7 @@ function baseContext(themeKey: string, releaseNo: string) {
       assetBase: `/faq-assets/${themeKey}`,
       assetVersion: releaseNo,
       feedbackApiBase: '/api/v1/public/faqs',
-      widgetScriptUrl: '/widget/omnidesk.js',
+      widgetScriptUrl: '/widget/smart.js',
     },
     customCss: '',
     nowYear: 2026,
@@ -54,7 +54,7 @@ const sampleCards: FaqCardItem[] = [
     url: '/p/spa-route-context-tracking',
     question: 'React / Next.js 单页应用接入客服 Widget 后，切换路由上下文会自动同步吗？',
     summary:
-      '支持自动同步。开启 SPA 路由自动监听后自动追踪 pushState 与 popstate 事件，也可通过 window.OmniDesk.setContext 传入业务属性。',
+      '支持自动同步。开启 SPA 路由自动监听后自动追踪 pushState 与 popstate 事件，也可通过 window.Smart.setContext 传入业务属性。',
     category: '技术接入',
     categoryUrl: '/category/%E6%8A%80%E6%9C%AF%E6%8E%A5%E5%85%A5',
     keywords: ['SPA 路由', 'Next.js', 'Widget 接入'],
@@ -219,7 +219,7 @@ export function buildSmokeFixtures(
       question: sampleCards[0].question,
       summary: sampleCards[0].summary,
       answerHtml:
-        '<h2 id="sec-1">核心结论</h2><p>开启 SPA 路由自动监听即可自动同步上下文。</p><h2 id="sec-2">代码示例</h2><pre data-lang="javascript"><code>window.OmniDesk?.setContext({ page: "pricing" });</code></pre>',
+        '<h2 id="sec-1">核心结论</h2><p>开启 SPA 路由自动监听即可自动同步上下文。</p><h2 id="sec-2">代码示例</h2><pre data-lang="javascript"><code>window.Smart?.setContext({ page: "pricing" });</code></pre>',
       category: sampleCards[0].category,
       categoryUrl: sampleCards[0].categoryUrl,
       keywords: sampleCards[0].keywords.map((k) => ({

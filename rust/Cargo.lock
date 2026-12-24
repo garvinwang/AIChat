@@ -1684,47 +1684,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "omnidesk-server"
-version = "0.1.0"
-dependencies = [
- "aes-gcm",
- "axum",
- "base64 0.22.1",
- "chrono",
- "clap",
- "encoding_rs",
- "fancy-regex",
- "flate2",
- "futures-util",
- "handlebars",
- "hex",
- "hmac",
- "jsonwebtoken",
- "libc",
- "pdf-extract",
- "quick-xml",
- "rand 0.8.8",
- "redis",
- "reqwest",
- "scrypt",
- "serde",
- "serde_json",
- "sha2",
- "socket2 0.5.10",
- "sqlx",
- "tar",
- "thiserror",
- "tokio",
- "tower",
- "tower-http",
- "tracing",
- "tracing-subscriber",
- "url",
- "uuid",
- "zip",
-]
-
-[[package]]
 name = "once_cell"
 version = "1.21.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2567,6 +2526,47 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a45c9b37f353e2af7d6d19bee9af91fb0c46dec0cdf92fa014e882ee916cb56b"
 dependencies = [
  "serde",
+]
+
+[[package]]
+name = "smart-server"
+version = "0.1.0"
+dependencies = [
+ "aes-gcm",
+ "axum",
+ "base64 0.22.1",
+ "chrono",
+ "clap",
+ "encoding_rs",
+ "fancy-regex",
+ "flate2",
+ "futures-util",
+ "handlebars",
+ "hex",
+ "hmac",
+ "jsonwebtoken",
+ "libc",
+ "pdf-extract",
+ "quick-xml",
+ "rand 0.8.8",
+ "redis",
+ "reqwest",
+ "scrypt",
+ "serde",
+ "serde_json",
+ "sha2",
+ "socket2 0.5.10",
+ "sqlx",
+ "tar",
+ "thiserror",
+ "tokio",
+ "tower",
+ "tower-http",
+ "tracing",
+ "tracing-subscriber",
+ "url",
+ "uuid",
+ "zip",
 ]
 
 [[package]]

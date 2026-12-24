@@ -93,7 +93,7 @@ Expected: `reject-ok`（三个恶意键全部抛错，正常键 `sites/x/brand/a
 
 - [ ] **Step 4: 类型检查通过**
 
-Run: `npm run typecheck --workspace=@omnidesk/api`
+Run: `npm run typecheck --workspace=@smart/api`
 Expected: 无错误。确认 `site-assets/knowledge/faq/releases/system` 等调用处无需改动即可编译。
 
 - [ ] **Step 5: Commit**
@@ -121,11 +121,11 @@ git commit -m "refactor(api): switch StorageService to local filesystem"
 
 - [ ] **Step 2: seed 示例 `s3://` 改 `local://`**
 
-`seed.ts` 仅改两处字串：`s3://omnidesk-assets/docs/enterprise-pricing-whitepaper.pdf` → `local://docs/enterprise-pricing-whitepaper.pdf`；`s3://omnidesk-assets/docs/widget-sdk-spa-guide.md` → `local://docs/widget-sdk-spa-guide.md`。
+`seed.ts` 仅改两处字串：`s3://smart-assets/docs/enterprise-pricing-whitepaper.pdf` → `local://docs/enterprise-pricing-whitepaper.pdf`；`s3://smart-assets/docs/widget-sdk-spa-guide.md` → `local://docs/widget-sdk-spa-guide.md`。
 
 - [ ] **Step 3: 类型检查**
 
-Run: `npm run typecheck --workspace=@omnidesk/api`
+Run: `npm run typecheck --workspace=@smart/api`
 Expected: 无错误。
 
 - [ ] **Step 4: Commit**
@@ -156,7 +156,7 @@ git commit -m "refactor(api): rename health dependency minio -> storage, seed us
 
 - [ ] **Step 3: 类型检查**
 
-Run: `npm run typecheck --workspace=@omnidesk/console`
+Run: `npm run typecheck --workspace=@smart/console`
 Expected: 无错误。
 
 - [ ] **Step 4: Commit**
@@ -208,7 +208,7 @@ git commit -m "chore(api): drop @aws-sdk/client-s3 dependency"
 
 - [ ] **Step 1: 基础编排删除 minio**
 
-`docker-compose.yml`：删除 `minio:` 与 `minio-init:` 两个 service 块（第 51-91 行）、`gateway.depends_on` 中的 `minio: condition: service_healthy`、文件末尾 `volumes.omnidesk_minio_data`。
+`docker-compose.yml`：删除 `minio:` 与 `minio-init:` 两个 service 块（第 51-91 行）、`gateway.depends_on` 中的 `minio: condition: service_healthy`、文件末尾 `volumes.smart_minio_data`。
 
 - [ ] **Step 2: 生产编排改造**
 
@@ -248,7 +248,7 @@ git commit -m "chore(infra): remove MinIO, add local storage volume"
 - [ ] **Step 2: 校验无成就性 MinIO 引用**
 
 Run: `grep -n "MinIO\|minio\|S3_ENDPOINT" README.md`
-Expected: 无输出（历史文档 `docs/06`、`docs/10`、`skills/omnidesk-admin` 中的 MinIO 作为「历史迭代记录」可保留，不改）。
+Expected: 无输出（历史文档 `docs/06`、`docs/10`、`skills/smart-admin` 中的 MinIO 作为「历史迭代记录」可保留，不改）。
 
 - [ ] **Step 3: Commit**
 

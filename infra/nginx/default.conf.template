@@ -17,7 +17,7 @@ server {
     # 网关健康检查
     location = /healthz {
         default_type application/json;
-        return 200 '{"status":"ok","service":"omnidesk-gateway","mode":"fullstack-release"}';
+        return 200 '{"status":"ok","service":"smart-gateway","mode":"fullstack-release"}';
     }
 
     # 禁止外部直访内部自定义域名重写前缀及异常路径穿越

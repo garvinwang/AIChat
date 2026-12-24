@@ -1,4 +1,4 @@
-const TOKEN_KEY = 'omnidesk_admin_token';
+const TOKEN_KEY = 'smart_admin_token';
 
 export function getStoredToken(): string | null {
   try {

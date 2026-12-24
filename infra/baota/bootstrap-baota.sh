@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# OmniDesk AI 宝塔面板多站点安全隔离一键初始化与容器编排启动脚本
+# Smart AI 宝塔面板多站点安全隔离一键初始化与容器编排启动脚本
 # 保证：仅监听 127.0.0.1 高位空闲回环端口，绝不触碰宝塔原有 Nginx 全局配置、MySQL、PHP、Redis 及其他网站目录
 set -euo pipefail
 
@@ -36,7 +36,7 @@ pick_free_port() {
 }
 
 if ! command -v docker >/dev/null 2>&1; then
-  echo "[omnidesk] 错误: 未检测到 docker，请先在宝塔面板「Docker」模块一键安装 Docker 与 Docker Compose。"
+  echo "[smart] 错误: 未检测到 docker，请先在宝塔面板「Docker」模块一键安装 Docker 与 Docker Compose。"
   exit 2
 fi
 
@@ -64,10 +64,10 @@ CONSOLE_HOSTS=${DOMAIN_CLEAN},localhost,127.0.0.1
 FAQ_CNAME_TARGET=${DOMAIN_CLEAN}
 
 POSTGRES_PORT=${PG_PORT}
-POSTGRES_DB=omnidesk
-POSTGRES_USER=omnidesk
+POSTGRES_DB=smart
+POSTGRES_USER=smart
 POSTGRES_PASSWORD=${PG_PASS}
-DATABASE_URL=postgresql://omnidesk:${PG_PASS}@postgres:5432/omnidesk
+DATABASE_URL=postgresql://smart:${PG_PASS}@postgres:5432/smart
 
 REDIS_PORT=${RD_PORT}
 REDIS_PASSWORD=${RD_PASS}
@@ -94,31 +94,31 @@ SEED_DEMO_DATA=false
 JOB_QUEUE_CONSUMER_ENABLED=true
 EOF
   chmod 600 .env
-  echo "[omnidesk] 已生成生产级 .env (权限 600)，所有回环端口均已完成冲突避让检测 (GATEWAY_PORT=${GW_PORT})。"
+  echo "[smart] 已生成生产级 .env (权限 600)，所有回环端口均已完成冲突避让检测 (GATEWAY_PORT=${GW_PORT})。"
 else
-  echo "[omnidesk] 检测到已有 .env，保留现有密钥与配置不覆盖。"
+  echo "[smart] 检测到已有 .env，保留现有密钥与配置不覆盖。"
 fi
 
 mkdir -p data/releases data/storage
 
-echo "[omnidesk] 正在校验 Docker Compose 编排配置..."
-docker compose -p omnidesk -f docker-compose.yml -f docker-compose.prod.yml config -q
+echo "[smart] 正在校验 Docker Compose 编排配置..."
+docker compose -p smart -f docker-compose.yml -f docker-compose.prod.yml config -q
 
-echo "[omnidesk] 正在构建并启动独立隔离容器组 (project: omnidesk)..."
-docker compose -p omnidesk -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+echo "[smart] 正在构建并启动独立隔离容器组 (project: smart)..."
+docker compose -p smart -f docker-compose.yml -f docker-compose.prod.yml up -d --build
 
 GW_PORT_ACTUAL="$(grep -E '^GATEWAY_PORT=' .env | cut -d= -f2)"
-echo "[omnidesk] 正在等待网关与后端服务健康就绪 (127.0.0.1:${GW_PORT_ACTUAL})..."
+echo "[smart] 正在等待网关与后端服务健康就绪 (127.0.0.1:${GW_PORT_ACTUAL})..."
 for i in $(seq 1 30); do
   if curl -fsS "http://127.0.0.1:${GW_PORT_ACTUAL}/api/health" >/dev/null 2>&1; then
-    echo "[omnidesk] 服务启动并验收通过！"
+    echo "[smart] 服务启动并验收通过！"
     curl -fsS "http://127.0.0.1:${GW_PORT_ACTUAL}/api/health"
     echo ""
-    echo "[omnidesk] 请将宝塔站点 (${DOMAIN_CLEAN}) 的反向代理目标指向: http://127.0.0.1:${GW_PORT_ACTUAL}"
+    echo "[smart] 请将宝塔站点 (${DOMAIN_CLEAN}) 的反向代理目标指向: http://127.0.0.1:${GW_PORT_ACTUAL}"
     exit 0
   fi
   sleep 2
 done
 
-echo "[omnidesk] 警告: 等待健康检查超时，请运行 docker compose -p omnidesk logs --tail=80 查看日志"
+echo "[smart] 警告: 等待健康检查超时，请运行 docker compose -p smart logs --tail=80 查看日志"
 exit 3

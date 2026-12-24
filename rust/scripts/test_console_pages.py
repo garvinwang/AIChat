@@ -19,15 +19,15 @@ import time
 import urllib.request
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-RUST_BIN = os.path.join(ROOT, "rust", "target", "debug", "omnidesk-server")
+RUST_BIN = os.path.join(ROOT, "rust", "target", "debug", "smart-server")
 CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
-DB = "omnidesk_console_rust"
+DB = "smart_console_rust"
 REDIS_DB = "15"
 API_PORT = 3100
 VITE_PORT = 5178
 CDP_PORT = 9333
-STORAGE = "/tmp/omnidesk-console-storage"
-RELEASES = "/tmp/omnidesk-console-releases"
+STORAGE = "/tmp/smart-console-storage"
+RELEASES = "/tmp/smart-console-releases"
 
 VALS = {}
 for line in open(os.path.join(ROOT, ".env")):
@@ -47,7 +47,7 @@ except Exception as exc:  # pragma: no cover
 
 def psql(sql, db=DB):
     p = subprocess.run(
-        ["docker", "exec", "omnidesk-postgres", "psql", "-U", "omnidesk", "-d", db,
+        ["docker", "exec", "smart-postgres", "psql", "-U", "smart", "-d", db,
          "-At", "-F", "\t", "-v", "ON_ERROR_STOP=1", "-c", sql],
         capture_output=True, text=True,
     )
@@ -58,7 +58,7 @@ def psql(sql, db=DB):
 
 def redis_flush():
     p = subprocess.run(
-        ["docker", "exec", "-e", f"REDISCLI_AUTH={VALS['REDIS_PASSWORD']}", "omnidesk-redis",
+        ["docker", "exec", "-e", f"REDISCLI_AUTH={VALS['REDIS_PASSWORD']}", "smart-redis",
          "redis-cli", "-n", REDIS_DB, "FLUSHDB"],
         capture_output=True, text=True,
     )
@@ -201,8 +201,8 @@ def collect_errors(cdp):
 
 def main():
     subprocess.run(
-        ["docker", "exec", "omnidesk-postgres", "psql", "-U", "omnidesk", "-d", "postgres",
-         "-c", f"DROP DATABASE IF EXISTS {DB};", "-c", f"CREATE DATABASE {DB} TEMPLATE omnidesk_demo_rust;"],
+        ["docker", "exec", "smart-postgres", "psql", "-U", "smart", "-d", "postgres",
+         "-c", f"DROP DATABASE IF EXISTS {DB};", "-c", f"CREATE DATABASE {DB} TEMPLATE smart_demo_rust;"],
         check=True, capture_output=True,
     )
     redis_flush()
@@ -215,7 +215,7 @@ def main():
     shutil.rmtree(RELEASES, ignore_errors=True)
     os.makedirs(STORAGE, exist_ok=True)
     os.makedirs(os.path.join(RELEASES, "system"), exist_ok=True)
-    user_data = tempfile.mkdtemp(prefix="omnidesk-chrome-")
+    user_data = tempfile.mkdtemp(prefix="smart-chrome-")
 
     env = os.environ.copy()
     env.update(VALS)
@@ -239,7 +239,7 @@ def main():
     logs = []
 
     def start(name, args, cwd=ROOT, extra_env=None):
-        log = open(f"/tmp/omnidesk-console-{name}.log", "w")
+        log = open(f"/tmp/smart-console-{name}.log", "w")
         logs.append(log)
         e = dict(env)
         if extra_env:
@@ -294,7 +294,7 @@ def main():
           document.querySelector('button[type=submit]').click();
           return true;
         })()""" % (json.dumps(ADMIN_USER), json.dumps(ADMIN_PW)))
-        cdp.wait_js("location.pathname === '/' && !!localStorage.getItem('omnidesk_admin_token')", timeout=20,
+        cdp.wait_js("location.pathname === '/' && !!localStorage.getItem('smart_admin_token')", timeout=20,
                     desc="login redirect")
         cdp.wait_js("document.body && document.body.innerText.includes('运营总览')", timeout=20,
                     desc="overview after login")
@@ -358,7 +358,7 @@ def main():
         assert not errs, "\n".join(errs)
         # WebSocket endpoint must be reachable (native /ws via Vite proxy): evaluate direct handshake in page
         ws_ok = cdp.eval_js("""new Promise((resolve) => {
-          const tok = localStorage.getItem('omnidesk_admin_token');
+          const tok = localStorage.getItem('smart_admin_token');
           const ws = new WebSocket(`ws://127.0.0.1:${location.port}/ws?token=${tok}`);
           const timer = setTimeout(() => { try { ws.close(); } catch(e) {} resolve(false); }, 5000);
           ws.onopen = () => { clearTimeout(timer); ws.close(); resolve(true); };
@@ -437,7 +437,7 @@ def main():
         # Logout via UI button (if present) or storage clear; verify login redirect for unauth call
         cdp.events.clear()
         cdp.send("Network.clearBrowserCookies")
-        cdp.eval_js("localStorage.removeItem('omnidesk_admin_token'); location.href='/leads'; true")
+        cdp.eval_js("localStorage.removeItem('smart_admin_token'); location.href='/leads'; true")
         cdp.wait_js("location.pathname === '/login'", timeout=15, desc="401 redirect to login")
         print("  OK unauthenticated API access redirects to /login")
 

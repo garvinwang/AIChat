@@ -4,7 +4,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-BIN="${BIN:-$ROOT/rust/target/debug/omnidesk-server}"
+BIN="${BIN:-$ROOT/rust/target/debug/smart-server}"
 
 export APP_MASTER_KEY="interop-gate-master-key-0123456789"
 export JWT_SECRET="interop-gate-jwt-secret-0123456789"

@@ -838,14 +838,14 @@ export function SitesPage() {
     : '';
   const embedCode = activeSite
     ? snippetMode === 'basic'
-      ? `<!-- 放置于网站 <head> 或 </body> 前（异步非阻塞；若后台开启了「跳转独立对话页」，点击气泡自动跳转） -->\n<script\n  async\n  src="${origin}/widget/omnidesk.js"\n  data-site-key="${activeSite.siteKey}"\n  data-api-base="${origin}/api/v1"\n></script>`
+      ? `<!-- 放置于网站 <head> 或 </body> 前（异步非阻塞；若后台开启了「跳转独立对话页」，点击气泡自动跳转） -->\n<script\n  async\n  src="${origin}/widget/smart.js"\n  data-site-key="${activeSite.siteKey}"\n  data-api-base="${origin}/api/v1"\n></script>`
       : snippetMode === 'direct'
         ? `<!-- 零代码直链接入：直接挂在官网「在线咨询 / 获取报价」按钮、广告落地页或公众号菜单，无需引入 JS -->\n<a\n  href="${activeStandaloneUrl}"\n  target="_blank"\n  rel="noopener noreferrer"\n>在线咨询</a>\n\n<!-- 独立对话页完整直达地址： -->\n<!-- ${activeStandaloneUrl} -->`
       : snippetMode === 'react'
-        ? `// React / Next.js 客户端组件（支持自动路由感知与登出清理）\nimport { useEffect } from 'react';\n\nexport function OmniDeskWidget() {\n  useEffect(() => {\n    const s = document.createElement('script');\n    s.src = '${origin}/widget/omnidesk.js';\n    s.async = true;\n    s.dataset.siteKey = '${activeSite.siteKey}';\n    s.dataset.apiBase = '${origin}/api/v1';\n    document.body.appendChild(s);\n    return () => {\n      window.OmniDesk?.destroy?.();\n      s.remove();\n    };\n  }, []);\n  return null;\n}`
+        ? `// React / Next.js 客户端组件（支持自动路由感知与登出清理）\nimport { useEffect } from 'react';\n\nexport function SmartWidget() {\n  useEffect(() => {\n    const s = document.createElement('script');\n    s.src = '${origin}/widget/smart.js';\n    s.async = true;\n    s.dataset.siteKey = '${activeSite.siteKey}';\n    s.dataset.apiBase = '${origin}/api/v1';\n    document.body.appendChild(s);\n    return () => {\n      window.Smart?.destroy?.();\n      s.remove();\n    };\n  }, []);\n  return null;\n}`
         : snippetMode === 'vue'
-          ? `<!-- Vue 3 App.vue 挂载示例 -->\n<script setup lang="ts">\nimport { onMounted, onUnmounted } from 'vue';\n\nlet scriptEl: HTMLScriptElement | null = null;\nonMounted(() => {\n  scriptEl = document.createElement('script');\n  scriptEl.src = '${origin}/widget/omnidesk.js';\n  scriptEl.async = true;\n  scriptEl.dataset.siteKey = '${activeSite.siteKey}';\n  scriptEl.dataset.apiBase = '${origin}/api/v1';\n  document.body.appendChild(scriptEl);\n});\nonUnmounted(() => {\n  (window as any).OmniDesk?.destroy?.();\n  scriptEl?.remove();\n});\n</script>`
-          : `// 1) 业务服务端生成签名（严禁将 HMAC 密钥暴露到前端代码！）\n// Node.js 示例：\n// import crypto from 'node:crypto';\n// const timestamp = Math.floor(Date.now() / 1000);\n// const hmac = crypto\n//   .createHmac('sha256', process.env.OMNIDESK_HMAC_SECRET!)\n//   .update(\`\${currentUser.id}:\${timestamp}\`)\n//   .digest('hex');\n\n// 2) 前端页面注入登录态上下文（退出登录时请调用 window.OmniDesk?.shutdown() 清理会话）\n<script>\n  window.OmniDeskSettings = {\n    siteKey: "${activeSite.siteKey}",\n    apiBase: "${origin}/api/v1",\n    user: {\n      id: currentUser.id,\n      name: currentUser.name,\n      email: currentUser.email,\n      timestamp: serverTimestamp,\n      hmac: serverHmacSha256\n    }\n  };\n</script>\n<script async src="${origin}/widget/omnidesk.js"></script>`
+          ? `<!-- Vue 3 App.vue 挂载示例 -->\n<script setup lang="ts">\nimport { onMounted, onUnmounted } from 'vue';\n\nlet scriptEl: HTMLScriptElement | null = null;\nonMounted(() => {\n  scriptEl = document.createElement('script');\n  scriptEl.src = '${origin}/widget/smart.js';\n  scriptEl.async = true;\n  scriptEl.dataset.siteKey = '${activeSite.siteKey}';\n  scriptEl.dataset.apiBase = '${origin}/api/v1';\n  document.body.appendChild(scriptEl);\n});\nonUnmounted(() => {\n  (window as any).Smart?.destroy?.();\n  scriptEl?.remove();\n});\n</script>`
+          : `// 1) 业务服务端生成签名（严禁将 HMAC 密钥暴露到前端代码！）\n// Node.js 示例：\n// import crypto from 'node:crypto';\n// const timestamp = Math.floor(Date.now() / 1000);\n// const hmac = crypto\n//   .createHmac('sha256', process.env.SMART_HMAC_SECRET!)\n//   .update(\`\${currentUser.id}:\${timestamp}\`)\n//   .digest('hex');\n\n// 2) 前端页面注入登录态上下文（退出登录时请调用 window.Smart?.shutdown() 清理会话）\n<script>\n  window.SmartSettings = {\n    siteKey: "${activeSite.siteKey}",\n    apiBase: "${origin}/api/v1",\n    user: {\n      id: currentUser.id,\n      name: currentUser.name,\n      email: currentUser.email,\n      timestamp: serverTimestamp,\n      hmac: serverHmacSha256\n    }\n  };\n</script>\n<script async src="${origin}/widget/smart.js"></script>`
     : '';
 
   const cspSnippet = `Content-Security-Policy:\n  script-src 'self' ${origin};\n  connect-src 'self' ${origin};\n  img-src 'self' data: https:;`;
@@ -1045,7 +1045,7 @@ export function SitesPage() {
                 添加您的第一个业务网站
               </div>
               <div style={{ fontSize: 12.5, marginBottom: 16 }}>
-                创建站点后将自动生成专属 Site Key、HMAC-SHA256 验签密钥与 <code>/widget/omnidesk.js</code> 单行异步嵌入代码。
+                创建站点后将自动生成专属 Site Key、HMAC-SHA256 验签密钥与 <code>/widget/smart.js</code> 单行异步嵌入代码。
               </div>
               <div style={{ display: 'flex', gap: 8, justifyContent: 'center' }}>
                 <button type="button" className="btn btn-primary" onClick={() => setShowCreate(true)}>

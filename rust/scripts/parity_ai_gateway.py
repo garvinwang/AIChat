@@ -1,5 +1,5 @@
 # Node-free Python parity probe for apps/ai-engine/app/gateway.py (task 3.1).
-# Executed inside the omnidesk-ai-engine container via `python -c <this file>` with
+# Executed inside the smart-ai-engine container via `python -c <this file>` with
 # DATABASE_URL/APP_MASTER_KEY (and optionally LLM_* for env fallback) overridden.
 # Reads JSON (a single action object or an array batch) from stdin and prints JSON.
 import asyncio

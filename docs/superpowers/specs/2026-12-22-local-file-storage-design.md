@@ -48,7 +48,7 @@
 3. **fs 实现要点**：写用 `mkdir -p` + 临时文件 + `rename` 原子落盘；读用 `readFile`；`ping` 校验存储根可写；所有 `key` 做规范化并拒绝 `..` 穿越。
 4. **依赖**：移除 `apps/api` 的 `@aws-sdk/client-s3`。
 5. **健康检查**：`/api/health` 的依赖字段 `minio` 改名 `storage`；同步改中台类型 `console/src/lib/api.ts` 与健康条文案 `console/src/components/Layout.tsx`。
-6. **编排**：生产编排新增 `./data/storage:/data/storage` 挂载 + `STORAGE_DIR=/data/storage`，删除 `minio`/`minio-init` 服务、`omnidesk_minio_data` 卷、`depends_on: minio`、`S3_ENDPOINT`。
+6. **编排**：生产编排新增 `./data/storage:/data/storage` 挂载 + `STORAGE_DIR=/data/storage`，删除 `minio`/`minio-init` 服务、`smart_minio_data` 卷、`depends_on: minio`、`S3_ENDPOINT`。
 
 ## 改动清单（落地范围）
 
@@ -56,7 +56,7 @@
 - **前端**：`console/src/lib/api.ts`、`console/src/components/Layout.tsx`。
 - **编排/配置**：`docker-compose.yml`、`docker-compose.prod.yml`、`.env.example`、`.env.production.example`、`.gitignore`。
 - **依赖**：`apps/api/package.json` 与 `package-lock.json`（重新安装生成）。
-- **文档**：`README.md` 架构图与快速开始；`docs/05` 技术栈提及（可选）；`skills/omnidesk-admin` 参考资料提及（可选，属历史文档）。
+- **文档**：`README.md` 架构图与快速开始；`docs/05` 技术栈提及（可选）；`skills/smart-admin` 参考资料提及（可选，属历史文档）。
 
 ## 验证方式
 

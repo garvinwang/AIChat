@@ -18,13 +18,13 @@ import uuid
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-RUST_BIN = os.path.join(ROOT, "rust", "target", "debug", "omnidesk-server")
+RUST_BIN = os.path.join(ROOT, "rust", "target", "debug", "smart-server")
 NGINX_PORT = 18080
 API_MOCK = 18201
 RUST_MOCK = 18202
 AI_MOCK = 18203
 RUST_PORT = 3109
-DB_NAME = "omnidesk_gray_rust"
+DB_NAME = "smart_gray_rust"
 DOCS_SITE = "22222222-2222-4222-8222-222222222203"
 
 
@@ -55,9 +55,9 @@ def make_mock(name):
 
 
 def start_nginx(rust_upstream, ai_upstream):
-    subprocess.run(["docker", "rm", "-f", "omnidesk-nginx-gray-test"], capture_output=True)
+    subprocess.run(["docker", "rm", "-f", "smart-nginx-gray-test"], capture_output=True)
     cmd = [
-        "docker", "run", "-d", "--name", "omnidesk-nginx-gray-test",
+        "docker", "run", "-d", "--name", "smart-nginx-gray-test",
         "-p", f"127.0.0.1:{NGINX_PORT}:80",
         "--add-host", "host.docker.internal:host-gateway",
         "-v", os.path.join(ROOT, "infra/nginx") + ":/etc/nginx/templates:ro",
@@ -77,12 +77,12 @@ def start_nginx(rust_upstream, ai_upstream):
                 return
         except Exception:
             time.sleep(0.25)
-    logs = subprocess.run(["docker", "logs", "omnidesk-nginx-gray-test"], capture_output=True, text=True).stderr
+    logs = subprocess.run(["docker", "logs", "smart-nginx-gray-test"], capture_output=True, text=True).stderr
     raise RuntimeError(f"nginx not ready: {logs[-800:]}")
 
 
 def stop_nginx():
-    subprocess.run(["docker", "rm", "-f", "omnidesk-nginx-gray-test"], capture_output=True)
+    subprocess.run(["docker", "rm", "-f", "smart-nginx-gray-test"], capture_output=True)
 
 
 def req(method, path, headers=None, port=NGINX_PORT, body=None):
@@ -182,7 +182,7 @@ def main():
 
         # ================= Part B: Rust site-assets handler =================
         print("=== Part B: Rust /api/v1/public/site-assets ===")
-        storage_dir = "/tmp/omnidesk-gray-storage"
+        storage_dir = "/tmp/smart-gray-storage"
         subprocess.run(["rm", "-rf", storage_dir], capture_output=True)
         asset_uuid = str(uuid.uuid4())
         asset_dir = os.path.join(storage_dir, "sites", DOCS_SITE, "brand")
@@ -190,8 +190,8 @@ def main():
         png_bytes = b"\x89PNG\r\n\x1a\n" + b"gray-test-png-bytes"
         with open(os.path.join(asset_dir, f"{asset_uuid}.png"), "wb") as f:
             f.write(png_bytes)
-        subprocess.run(["docker", "exec", "omnidesk-postgres", "psql", "-U", "omnidesk", "-d", "postgres",
-                        "-c", f"DROP DATABASE IF EXISTS {DB_NAME};", "-c", f"CREATE DATABASE {DB_NAME} TEMPLATE omnidesk_demo_rust;"],
+        subprocess.run(["docker", "exec", "smart-postgres", "psql", "-U", "smart", "-d", "postgres",
+                        "-c", f"DROP DATABASE IF EXISTS {DB_NAME};", "-c", f"CREATE DATABASE {DB_NAME} TEMPLATE smart_demo_rust;"],
                        check=True, capture_output=True)
         vals = {}
         for line in open(os.path.join(ROOT, ".env")):

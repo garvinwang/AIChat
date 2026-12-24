@@ -1,4 +1,4 @@
--- OmniDesk AI 增量迁移 008: FAQ 模块分级开关、多站点独立域名绑定与 CLI 主题化热发布
+-- Smart AI 增量迁移 008: FAQ 模块分级开关、多站点独立域名绑定与 CLI 主题化热发布
 
 -- 1. 站点表新增 FAQ 前台配置列
 ALTER TABLE sites

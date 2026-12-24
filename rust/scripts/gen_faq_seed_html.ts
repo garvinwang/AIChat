@@ -26,6 +26,6 @@ const out = answers.map((answerMd, i) => ({
   answerMd,
   answerHtml: renderSafeMarkdownToHtml(answerMd),
 }));
-const target = 'rust/crates/omnidesk-server/src/migrate/faq_seed_html.json';
+const target = 'rust/crates/smart-server/src/migrate/faq_seed_html.json';
 fs.writeFileSync(target, JSON.stringify(out, null, 2) + '\n');
 console.log(`wrote ${target}: ${out.length} entries`);

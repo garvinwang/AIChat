@@ -3,8 +3,8 @@
 on cloned databases with identical inputs, then compares session JSON and DB side effects.
 
 Prerequisites:
-  - postgres containers omnidesk-postgres / omnidesk-redis running on host ports
-  - two cloned DBs (same seed): omnidesk_parity_node, omnidesk_parity_rust
+  - postgres containers smart-postgres / smart-redis running on host ports
+  - two cloned DBs (same seed): smart_parity_node, smart_parity_rust
 """
 import copy
 import json
@@ -13,9 +13,9 @@ import subprocess
 import sys
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-RUST_BIN = os.path.join(ROOT, "rust", "target", "debug", "omnidesk-server")
-NODE_DB = "omnidesk_parity_node"
-RUST_DB = "omnidesk_parity_rust"
+RUST_BIN = os.path.join(ROOT, "rust", "target", "debug", "smart-server")
+NODE_DB = "smart_parity_node"
+RUST_DB = "smart_parity_rust"
 
 
 def load_env():
@@ -61,7 +61,7 @@ def env_for(vals, which):
 def flush_redis(vals, db_index):
     pw = vals.get("REDIS_PASSWORD", "")
     subprocess.run(
-        ["docker", "exec", "-e", f"REDISCLI_AUTH={pw}", "omnidesk-redis", "redis-cli", "-n", str(db_index), "FLUSHDB"],
+        ["docker", "exec", "-e", f"REDISCLI_AUTH={pw}", "smart-redis", "redis-cli", "-n", str(db_index), "FLUSHDB"],
         check=True, capture_output=True, text=True,
     )
 
@@ -97,7 +97,7 @@ def run_rust(payload, env):
 
 def q(db, sql):
     p = subprocess.run(
-        ["docker", "exec", "omnidesk-postgres", "psql", "-U", "omnidesk", "-d", db, "-At", "-F", "\t", "-c", sql],
+        ["docker", "exec", "smart-postgres", "psql", "-U", "smart", "-d", db, "-At", "-F", "\t", "-c", sql],
         capture_output=True, text=True,
     )
     if p.returncode != 0:

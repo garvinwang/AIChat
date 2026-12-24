@@ -13,7 +13,7 @@ def read(name: str) -> str:
 class SiteContentTests(unittest.TestCase):
     def test_widget_embed_and_no_hardcoded_port(self):
         html = read("index.html")
-        self.assertIn('src="https://aichat.mychat.online/widget/omnidesk.js"', html)
+        self.assertIn('src="https://aichat.mychat.online/widget/smart.js"', html)
         self.assertIn('data-site-key="sk_live_102fa8f1"', html)
         self.assertIn('data-api-base="https://aichat.mychat.online/api/v1"', html)
         self.assertNotIn("sk_bmw_baoyue_sh_01", html)
@@ -40,7 +40,7 @@ class SiteContentTests(unittest.TestCase):
         css = read("assets/site.css").replace(" ", "")
         self.assertIn("--bmw-blue:#0066B1", css)
         js = read("assets/site.js")
-        self.assertIn("window.OmniDesk", js)
+        self.assertIn("window.Smart", js)
         self.assertIn("open()", js)
 
     def test_models_page_categories_and_ix1_route(self):
@@ -97,7 +97,7 @@ class SiteContentTests(unittest.TestCase):
         for name in ["index.html", "models.html", "finance.html", "service.html", "store.html", "faq.html"]:
             html = read(name)
             with self.subTest(page=name):
-                self.assertIn('src="https://aichat.mychat.online/widget/omnidesk.js"', html)
+                self.assertIn('src="https://aichat.mychat.online/widget/smart.js"', html)
                 self.assertIn('data-site-key="sk_live_102fa8f1"', html)
                 self.assertIn('data-api-base="https://aichat.mychat.online/api/v1"', html)
                 self.assertIn("data-open-chat", html)

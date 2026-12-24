@@ -27,12 +27,12 @@ def main():
     cfg = json.loads(raw)
     services = cfg["services"]
     assert set(services.keys()) == {"postgres", "redis", "rust-api", "rust-worker", "gateway"}, list(services.keys())
-    for bad in ["ai-engine", "omnidesk-api", "apps/api", "api_node_modules", "AI_ENGINE"]:
+    for bad in ["ai-engine", "smart-api", "apps/api", "api_node_modules", "AI_ENGINE"]:
         assert bad not in raw, f"legacy compose residue: {bad}"
 
     rust_api = services["rust-api"]
     assert rust_api["command"][-2:] == ["--mode", "supervisor"], rust_api.get("command")
-    assert rust_api["container_name"] == "omnidesk-rust-api"
+    assert rust_api["container_name"] == "smart-rust-api"
     assert rust_api["depends_on"].keys() == {"postgres", "redis"}
     rust_worker = services["rust-worker"]
     assert rust_worker["command"][-2:] == ["--mode", "worker"]
@@ -50,23 +50,23 @@ def main():
     for bad_script in ("db:migrate", "db:seed", "dev:api", "build:api"):
         assert bad_script not in scripts, bad_script
     assert "dev:rust" in scripts and "build:rust" in scripts
-    assert "typecheck --workspace=@omnidesk/api" not in scripts["typecheck"]
+    assert "typecheck --workspace=@smart/api" not in scripts["typecheck"]
 
-    for path in ("apps/api", "apps/ai-engine", "infra/systemd/omnidesk-ai-engine.service"):
+    for path in ("apps/api", "apps/ai-engine", "infra/systemd/smart-ai-engine.service"):
         assert not os.path.exists(os.path.join(ROOT, path)), f"legacy path still exists: {path}"
     assert os.path.exists(os.path.join(ROOT, "rust/migrations/014_knowledge_editor_and_chunking.sql"))
     assert not os.path.exists(os.path.join(ROOT, "apps/api/src/db/migrations"))
-    assert os.path.exists(os.path.join(ROOT, "infra/systemd/omnidesk-api.service"))
-    assert os.path.exists(os.path.join(ROOT, "infra/systemd/omnidesk-worker.service"))
-    for unit in ("omnidesk-api.service", "omnidesk-worker.service"):
+    assert os.path.exists(os.path.join(ROOT, "infra/systemd/smart-api.service"))
+    assert os.path.exists(os.path.join(ROOT, "infra/systemd/smart-worker.service"))
+    for unit in ("smart-api.service", "smart-worker.service"):
         body = open(os.path.join(ROOT, "infra/systemd", unit)).read()
-        assert "omnidesk-server" in body and "node " not in body and "uvicorn" not in body, unit
+        assert "smart-server" in body and "node " not in body and "uvicorn" not in body, unit
 
     # task 5.3: terminal docs must not advertise the legacy Node/Python stack
     docs = [
         "README.md",
-        "skills/omnidesk-admin/SKILL.md",
-        "skills/omnidesk-admin/references/web-iteration-workflow.md",
+        "skills/smart-admin/SKILL.md",
+        "skills/smart-admin/references/web-iteration-workflow.md",
     ]
     legacy_terms = ["NestJS", "FastAPI", "apps/api", "apps/ai-engine", "uvicorn", "Socket.IO", "端口 8100", ":8100"]
     for rel in docs:

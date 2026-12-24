@@ -1,4 +1,4 @@
--- OmniDesk AI 增量迁移 006: 线索管理独立升级 + AI 自动结构化清洗 + 自定义采集字段 + 跟进时间轴
+-- Smart AI 增量迁移 006: 线索管理独立升级 + AI 自动结构化清洗 + 自定义采集字段 + 跟进时间轴
 
 -- 1. 扩展 ai_scene_routes.scene 允许 'lead_extraction' 专用清洗模型路由
 DO $$

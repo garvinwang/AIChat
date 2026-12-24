@@ -1,17 +1,17 @@
 {
-  "name": "@omnidesk/cli",
+  "name": "@smart/cli",
   "version": "1.4.0",
   "private": true,
   "type": "module",
   "dependencies": {
-    "@omnidesk/faq-engine": "*"
+    "@smart/faq-engine": "*"
   },
   "bin": {
-    "omnidesk": "./dist/omnidesk.mjs"
+    "smart": "./dist/smart.mjs"
   },
   "scripts": {
     "dev": "tsx src/index.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "build": "esbuild src/index.ts --bundle --platform=node --format=esm --target=node20 --outfile=dist/omnidesk.mjs && chmod +x dist/omnidesk.mjs"
+    "build": "esbuild src/index.ts --bundle --platform=node --format=esm --target=node20 --outfile=dist/smart.mjs && chmod +x dist/smart.mjs"
   }
 }

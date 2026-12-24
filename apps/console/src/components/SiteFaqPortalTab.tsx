@@ -223,11 +223,11 @@ export function SiteFaqPortalTab({ site, onToast, onRefreshSites }: SiteFaqPorta
 
   const defaultBase = `/faq/site/${site.siteKey}`;
   const previewBase = primaryDomain ? `${primaryDomain.protocol}://${primaryDomain.domain}` : defaultBase;
-  const aiThemePrompt = `请使用 omnidesk-admin Skill 帮我迭代改造站点「${site.name}」(siteId=${site.id}, siteKey=${site.siteKey}) 的 FAQ 前台 UI（首页 / 列表页 / 详情页）：
-1. 先执行 \`omnidesk auth status --json\` 与 \`omnidesk faq-portal themes --json\` 核对连接和主题列表。
-2. 执行 \`omnidesk faq-portal pull --theme ${form.themeKey || 'default'} --out ./faq-ui-${site.siteKey} --json\` 拉取当前模板到本地目录。
+  const aiThemePrompt = `请使用 smart-admin Skill 帮我迭代改造站点「${site.name}」(siteId=${site.id}, siteKey=${site.siteKey}) 的 FAQ 前台 UI（首页 / 列表页 / 详情页）：
+1. 先执行 \`smart auth status --json\` 与 \`smart faq-portal themes --json\` 核对连接和主题列表。
+2. 执行 \`smart faq-portal pull --theme ${form.themeKey || 'default'} --out ./faq-ui-${site.siteKey} --json\` 拉取当前模板到本地目录。
 3. 参照 \`references/faq-portal-ui-workflow.md\` 改造首页(home.hbs)、列表页(list.hbs)、详情页(detail.hbs)与样式(assets/portal.css)，保持 SEO/GEO 区块完整。
-4. 执行 \`omnidesk web deploy --target faq-portal --theme ${form.themeKey || 'default'} --dir ./faq-ui-${site.siteKey} --dry-run --json\` 预检，通过后正式发版上线并验收。`;
+4. 执行 \`smart web deploy --target faq-portal --theme ${form.themeKey || 'default'} --dir ./faq-ui-${site.siteKey} --dry-run --json\` 预检，通过后正式发版上线并验收。`;
 
   const caddySnippet = `{
   on_demand_tls {

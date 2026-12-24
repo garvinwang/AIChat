@@ -532,7 +532,7 @@
                     "type": "array"
                   },
                   "shallowBounceCount": "number",
-                  "shallowBounceRatePct": "number",
+                  "shallowBounceRatePct": "null",
                   "totalConversations": "number",
                   "turnDepth": {
                     "keys": {
@@ -598,7 +598,7 @@
                     "type": "array"
                   },
                   "shallowBounceCount": "number",
-                  "shallowBounceRatePct": "number",
+                  "shallowBounceRatePct": "null",
                   "totalConversations": "number",
                   "turnDepth": {
                     "keys": {
@@ -2587,7 +2587,7 @@
                     "type": "array"
                   },
                   "shallowBounceCount": "number",
-                  "shallowBounceRatePct": "number",
+                  "shallowBounceRatePct": "null",
                   "totalConversations": "number",
                   "turnDepth": {
                     "keys": {
@@ -2653,7 +2653,7 @@
                     "type": "array"
                   },
                   "shallowBounceCount": "number",
-                  "shallowBounceRatePct": "number",
+                  "shallowBounceRatePct": "null",
                   "totalConversations": "number",
                   "turnDepth": {
                     "keys": {

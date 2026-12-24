@@ -2,16 +2,16 @@
 # 使用：docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
 # 特点：
 # 1. rust-api（supervisor 蓝绿）+ rust-worker（持久化任务队列）+ gateway + postgres + redis 全量健康检查与自动拉起
-# 2. 共享 ./data/releases 与 ./data/storage，原生支持 `omnidesk web deploy` 三端静态热发布与 `omnidesk system deploy` 二进制蓝绿/秒级回滚
+# 2. 共享 ./data/releases 与 ./data/storage，原生支持 `smart web deploy` 三端静态热发布与 `smart system deploy` 二进制蓝绿/秒级回滚
 
 services:
   rust-api:
     build:
       context: .
       dockerfile: rust/Dockerfile
-    container_name: omnidesk-rust-api
+    container_name: smart-rust-api
     restart: unless-stopped
-    command: ["omnidesk-server", "--mode", "supervisor"]
+    command: ["smart-server", "--mode", "supervisor"]
     depends_on:
       postgres:
         condition: service_healthy
@@ -22,10 +22,10 @@ services:
     environment:
       API_HOST: 0.0.0.0
       API_PORT: 3100
-      OMNIDESK_SUPERVISOR_PORT: 3101
-      OMNIDESK_DRAIN_TIMEOUT_SEC: ${OMNIDESK_DRAIN_TIMEOUT_SEC:-120}
-      OMNIDESK_ROLLOUT_TIMEOUT_SEC: ${OMNIDESK_ROLLOUT_TIMEOUT_SEC:-45}
-      DATABASE_URL: postgresql://${POSTGRES_USER:-omnidesk}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-omnidesk}
+      SMART_SUPERVISOR_PORT: 3101
+      SMART_DRAIN_TIMEOUT_SEC: ${SMART_DRAIN_TIMEOUT_SEC:-120}
+      SMART_ROLLOUT_TIMEOUT_SEC: ${SMART_ROLLOUT_TIMEOUT_SEC:-45}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-smart}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-smart}
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
       RELEASES_DIR: /data/releases
       STORAGE_DIR: /data/storage
@@ -46,15 +46,15 @@ services:
       timeout: 5s
       retries: 12
     networks:
-      - omnidesk-net
+      - smart-net
 
   rust-worker:
     build:
       context: .
       dockerfile: rust/Dockerfile
-    container_name: omnidesk-rust-worker
+    container_name: smart-rust-worker
     restart: unless-stopped
-    command: ["omnidesk-server", "--mode", "worker"]
+    command: ["smart-server", "--mode", "worker"]
     depends_on:
       postgres:
         condition: service_healthy
@@ -65,7 +65,7 @@ services:
     env_file:
       - .env
     environment:
-      DATABASE_URL: postgresql://${POSTGRES_USER:-omnidesk}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-omnidesk}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-smart}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-smart}
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
       RELEASES_DIR: /data/releases
       STORAGE_DIR: /data/storage
@@ -80,7 +80,7 @@ services:
       - ./data/storage:/data/storage
       - ./apps/faq-portal/themes:/app/apps/faq-portal/themes:ro
     networks:
-      - omnidesk-net
+      - smart-net
 
   gateway:
     depends_on:

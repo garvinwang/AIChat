@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Task 4.2 CLI regression: exercises the unchanged omnidesk CLI against the Rust backend."""
+"""Task 4.2 CLI regression: exercises the unchanged smart CLI against the Rust backend."""
 import hashlib
 import hmac
 import json
@@ -13,16 +13,16 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-RUST_BIN = os.path.join(ROOT, "rust", "target", "debug", "omnidesk-server")
-DB = "omnidesk_cli_rust"
+RUST_BIN = os.path.join(ROOT, "rust", "target", "debug", "smart-server")
+DB = "smart_cli_rust"
 PORT = 3130
 REDIS_DB = "14"
 TENANT = "11111111-1111-4111-8111-111111111111"
 CORP_ID = "22222222-2222-4222-8222-222222222201"
 SHOP_ID = "22222222-2222-4222-8222-222222222204"
-STORAGE = "/tmp/omnidesk-cli-storage"
-RELEASES = "/tmp/omnidesk-cli-releases"
-CLI = os.path.join(ROOT, "apps", "cli", "dist", "omnidesk.mjs")
+STORAGE = "/tmp/smart-cli-storage"
+RELEASES = "/tmp/smart-cli-releases"
+CLI = os.path.join(ROOT, "apps", "cli", "dist", "smart.mjs")
 
 
 def load_env():
@@ -40,7 +40,7 @@ VALS = load_env()
 
 def psql(sql, db=DB):
     p = subprocess.run(
-        ["docker", "exec", "omnidesk-postgres", "psql", "-U", "omnidesk", "-d", db,
+        ["docker", "exec", "smart-postgres", "psql", "-U", "smart", "-d", db,
          "-At", "-F", "\t", "-v", "ON_ERROR_STOP=1", "-c", sql],
         capture_output=True, text=True,
     )
@@ -51,7 +51,7 @@ def psql(sql, db=DB):
 
 def redis_cli(args):
     p = subprocess.run(
-        ["docker", "exec", "-e", f"REDISCLI_AUTH={VALS['REDIS_PASSWORD']}", "omnidesk-redis",
+        ["docker", "exec", "-e", f"REDISCLI_AUTH={VALS['REDIS_PASSWORD']}", "smart-redis",
          "redis-cli", "-n", REDIS_DB, *args],
         capture_output=True, text=True,
     )
@@ -111,8 +111,8 @@ def start_mock():
 
 def main():
     subprocess.run(
-        ["docker", "exec", "omnidesk-postgres", "psql", "-U", "omnidesk", "-d", "postgres",
-         "-c", f"DROP DATABASE IF EXISTS {DB};", "-c", f"CREATE DATABASE {DB} TEMPLATE omnidesk_demo_rust;"],
+        ["docker", "exec", "smart-postgres", "psql", "-U", "smart", "-d", "postgres",
+         "-c", f"DROP DATABASE IF EXISTS {DB};", "-c", f"CREATE DATABASE {DB} TEMPLATE smart_demo_rust;"],
         check=True, capture_output=True,
     )
     redis_cli(["FLUSHDB"])
@@ -120,8 +120,8 @@ def main():
     shutil.rmtree(RELEASES, ignore_errors=True)
     os.makedirs(STORAGE, exist_ok=True)
     os.makedirs(os.path.join(RELEASES, "system"), exist_ok=True)
-    home = tempfile.mkdtemp(prefix="omnidesk-cli-home-")
-    os.makedirs(os.path.join(home, ".omnidesk"), exist_ok=True)
+    home = tempfile.mkdtemp(prefix="smart-cli-home-")
+    os.makedirs(os.path.join(home, ".smart"), exist_ok=True)
     admin_id = psql("SELECT id FROM admin_users WHERE username='admin'")
     admin_name = psql("SELECT name FROM admin_users WHERE username='admin'")
     token = sign_jwt(admin_id, "admin", "super_admin", admin_name)
@@ -139,7 +139,7 @@ def main():
             }
         },
     }
-    with open(os.path.join(home, ".omnidesk", "credentials.json"), "w") as f:
+    with open(os.path.join(home, ".smart", "credentials.json"), "w") as f:
         json.dump(cred, f)
 
     env = os.environ.copy()

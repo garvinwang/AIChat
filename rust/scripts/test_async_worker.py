@@ -14,8 +14,8 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-RUST_BIN = os.path.join(ROOT, "rust", "target", "debug", "omnidesk-server")
-DB = "omnidesk_worker_rust"
+RUST_BIN = os.path.join(ROOT, "rust", "target", "debug", "smart-server")
+DB = "smart_worker_rust"
 REDIS_DB = "6"
 PORT = 3150
 MOCK_PORT = 18202
@@ -100,7 +100,7 @@ class MockHandler(BaseHTTPRequestHandler):
 
 def psql(sql, db=DB):
     p = subprocess.run(
-        ["docker", "exec", "omnidesk-postgres", "psql", "-U", "omnidesk", "-d", db,
+        ["docker", "exec", "smart-postgres", "psql", "-U", "smart", "-d", db,
          "-At", "-F", "\t", "-v", "ON_ERROR_STOP=1", "-c", sql],
         capture_output=True, text=True,
     )
@@ -111,7 +111,7 @@ def psql(sql, db=DB):
 
 def redis_cli(args):
     p = subprocess.run(
-        ["docker", "exec", "-e", f"REDISCLI_AUTH={VALS['REDIS_PASSWORD']}", "omnidesk-redis",
+        ["docker", "exec", "-e", f"REDISCLI_AUTH={VALS['REDIS_PASSWORD']}", "smart-redis",
          "redis-cli", "-n", REDIS_DB, *args],
         capture_output=True, text=True,
     )
@@ -138,8 +138,8 @@ def base_env():
     rb = VALS["REDIS_URL"].replace("@redis:6379", "@127.0.0.1:6388").rsplit("/", 1)[0]
     env["DATABASE_URL"] = db_base + "/" + DB
     env["REDIS_URL"] = rb + "/" + REDIS_DB
-    env["STORAGE_DIR"] = "/tmp/omnidesk-worker-storage"
-    env["RELEASES_DIR"] = "/tmp/omnidesk-worker-releases"
+    env["STORAGE_DIR"] = "/tmp/smart-worker-storage"
+    env["RELEASES_DIR"] = "/tmp/smart-worker-releases"
     env["PUBLIC_API_URL"] = "https://api.example.test"
     env["PUBLIC_WEB_URL"] = "https://console.example.test"
     env["SWAGGER_ENABLED"] = "false"
@@ -205,15 +205,15 @@ def stop_proc(p, log):
 
 def main():
     subprocess.run(
-        ["docker", "exec", "omnidesk-postgres", "psql", "-U", "omnidesk", "-d", "postgres",
-         "-c", f"DROP DATABASE IF EXISTS {DB};", "-c", f"CREATE DATABASE {DB} TEMPLATE omnidesk_demo_rust;"],
+        ["docker", "exec", "smart-postgres", "psql", "-U", "smart", "-d", "postgres",
+         "-c", f"DROP DATABASE IF EXISTS {DB};", "-c", f"CREATE DATABASE {DB} TEMPLATE smart_demo_rust;"],
         check=True, capture_output=True,
     )
     redis_cli(["FLUSHDB"])
-    shutil.rmtree("/tmp/omnidesk-worker-storage", ignore_errors=True)
-    shutil.rmtree("/tmp/omnidesk-worker-releases", ignore_errors=True)
-    os.makedirs("/tmp/omnidesk-worker-storage", exist_ok=True)
-    os.makedirs("/tmp/omnidesk-worker-releases/system", exist_ok=True)
+    shutil.rmtree("/tmp/smart-worker-storage", ignore_errors=True)
+    shutil.rmtree("/tmp/smart-worker-releases", ignore_errors=True)
+    os.makedirs("/tmp/smart-worker-storage", exist_ok=True)
+    os.makedirs("/tmp/smart-worker-releases/system", exist_ok=True)
 
     mock_srv = ThreadingHTTPServer(("127.0.0.1", MOCK_PORT), MockHandler)
     mock_srv.request_queue_size = 64
@@ -270,7 +270,7 @@ def main():
         # ---- T2 FOR UPDATE SKIP LOCKED ----
         print("=== T2 FOR UPDATE SKIP LOCKED claim ===")
         lock_proc = subprocess.Popen(
-            ["docker", "exec", "omnidesk-postgres", "psql", "-U", "omnidesk", "-d", DB,
+            ["docker", "exec", "smart-postgres", "psql", "-U", "smart", "-d", DB,
              "-c", f"BEGIN; SELECT id FROM async_jobs WHERE id='{job_id}' FOR UPDATE; SELECT pg_sleep(2.5); COMMIT;"],
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         )

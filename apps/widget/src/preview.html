@@ -336,21 +336,21 @@
         });
 
         document.getElementById('openBtn').addEventListener('click', function () {
-          if (window.OmniDesk) window.OmniDesk.open();
+          if (window.Smart) window.Smart.open();
         });
         document.getElementById('standaloneBtn').addEventListener('click', function () {
           window.open('/chat/' + encodeURIComponent(siteKey) + '?from=' + encodeURIComponent(window.location.href), '_blank', 'noopener,noreferrer');
         });
         document.getElementById('resetBtn').addEventListener('click', function () {
-          if (window.OmniDesk) {
-            window.OmniDesk.reset();
-            window.OmniDesk.open();
+          if (window.Smart) {
+            window.Smart.reset();
+            window.Smart.open();
           }
         });
 
         // Dynamically embed real production widget SDK (force-embedded keeps preview page interactive even when site redirects to standalone chat)
         var s = document.createElement('script');
-        s.src = '/widget/omnidesk.js';
+        s.src = '/widget/smart.js';
         s.async = true;
         s.setAttribute('data-site-key', siteKey);
         s.setAttribute('data-api-base', apiBase);

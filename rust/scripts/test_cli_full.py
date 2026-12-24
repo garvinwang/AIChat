@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Task 4.6: full omnidesk CLI command regression against the Rust backend.
+"""Task 4.6: full smart CLI command regression against the Rust backend.
 
 Exercises every command/branch in the unchanged CLI: global flags, auth/pairing/profile/
 device/revoke/skill upgrade, health/dashboard, sites + faq-config + domains, conversations,
@@ -21,18 +21,18 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-RUST_BIN = os.path.join(ROOT, "rust", "target", "debug", "omnidesk-server")
-CLI = os.path.join(ROOT, "apps", "cli", "dist", "omnidesk.mjs")
-DB = "omnidesk_cli_full"
+RUST_BIN = os.path.join(ROOT, "rust", "target", "debug", "smart-server")
+CLI = os.path.join(ROOT, "apps", "cli", "dist", "smart.mjs")
+DB = "smart_cli_full"
 PORT = 3131
 REDIS_DB = "13"
 TENANT = "11111111-1111-4111-8111-111111111111"
 CORP_ID = "22222222-2222-4222-8222-222222222201"
 SHOP_ID = "22222222-2222-4222-8222-222222222204"
-STORAGE = "/tmp/omnidesk-cli-full-storage"
-RELEASES = "/tmp/omnidesk-cli-full-releases"
+STORAGE = "/tmp/smart-cli-full-storage"
+RELEASES = "/tmp/smart-cli-full-releases"
 MOCK_PORT = 18210
-BUILD_LOG = "/tmp/omnidesk-cli-full-build.log"
+BUILD_LOG = "/tmp/smart-cli-full-build.log"
 
 
 VALS = {}
@@ -45,7 +45,7 @@ for line in open(os.path.join(ROOT, ".env")):
 
 def psql(sql, db=DB):
     p = subprocess.run(
-        ["docker", "exec", "omnidesk-postgres", "psql", "-U", "omnidesk", "-d", db,
+        ["docker", "exec", "smart-postgres", "psql", "-U", "smart", "-d", db,
          "-At", "-F", "\t", "-v", "ON_ERROR_STOP=1", "-c", sql],
         capture_output=True, text=True,
     )
@@ -60,7 +60,7 @@ def psql_id(sql, db=DB):
 
 def redis_flush():
     p = subprocess.run(
-        ["docker", "exec", "-e", f"REDISCLI_AUTH={VALS['REDIS_PASSWORD']}", "omnidesk-redis",
+        ["docker", "exec", "-e", f"REDISCLI_AUTH={VALS['REDIS_PASSWORD']}", "smart-redis",
          "redis-cli", "-n", REDIS_DB, "FLUSHDB"],
         capture_output=True, text=True,
     )
@@ -118,14 +118,14 @@ class MockHandler(BaseHTTPRequestHandler):
 
 def main():
     subprocess.run(
-        ["docker", "exec", "omnidesk-postgres", "psql", "-U", "omnidesk", "-d", "postgres",
-         "-c", f"DROP DATABASE IF EXISTS {DB};", "-c", f"CREATE DATABASE {DB} TEMPLATE omnidesk_demo_rust;"],
+        ["docker", "exec", "smart-postgres", "psql", "-U", "smart", "-d", "postgres",
+         "-c", f"DROP DATABASE IF EXISTS {DB};", "-c", f"CREATE DATABASE {DB} TEMPLATE smart_demo_rust;"],
         check=True, capture_output=True,
     )
     redis_flush()
-    home = tempfile.mkdtemp(prefix="omnidesk-cli-full-home-")
-    fake_repo = tempfile.mkdtemp(prefix="omnidesk-cli-full-repo-")
-    fake_src = tempfile.mkdtemp(prefix="omnidesk-cli-full-src-")
+    home = tempfile.mkdtemp(prefix="smart-cli-full-home-")
+    fake_repo = tempfile.mkdtemp(prefix="smart-cli-full-repo-")
+    fake_src = tempfile.mkdtemp(prefix="smart-cli-full-src-")
     os.makedirs(os.path.join(fake_repo, "apps", "api"), exist_ok=True)
     open(os.path.join(fake_repo, "package.json"), "w").write('{"name":"cli-full-server-repo"}\n')
     open(os.path.join(fake_repo, "apps", "api", "package.json"), "w").write('{"name":"@fake/api"}\n')
@@ -148,7 +148,7 @@ def main():
     admin_id = psql("SELECT id FROM admin_users WHERE username='admin'")
     admin_name = psql("SELECT name FROM admin_users WHERE username='admin'")
     token = sign_jwt(admin_id, "admin", "super_admin", admin_name)
-    os.makedirs(os.path.join(home, ".omnidesk"), exist_ok=True)
+    os.makedirs(os.path.join(home, ".smart"), exist_ok=True)
     cred = {
         "defaultProfile": "default",
         "profiles": {
@@ -163,7 +163,7 @@ def main():
             }
         },
     }
-    with open(os.path.join(home, ".omnidesk", "credentials.json"), "w") as f:
+    with open(os.path.join(home, ".smart", "credentials.json"), "w") as f:
         json.dump(cred, f)
 
     env = os.environ.copy()
@@ -181,10 +181,10 @@ def main():
     env["SWAGGER_ENABLED"] = "false"
     env["SEED_DEMO_DATA"] = "false"
     env["ALLOW_PRIVATE_AI_ENDPOINTS"] = "true"
-    env["OMNIDESK_BUILT_BINARY_PATH"] = "rust/target/release/omnidesk-server"
-    env["OMNIDESK_SYSTEM_BUILD_CMD"] = (
+    env["SMART_BUILT_BINARY_PATH"] = "rust/target/release/smart-server"
+    env["SMART_SYSTEM_BUILD_CMD"] = (
         f"echo build >> {BUILD_LOG}; mkdir -p rust/target/release; "
-        f"cp '{RUST_BIN}' rust/target/release/omnidesk-server"
+        f"cp '{RUST_BIN}' rust/target/release/smart-server"
     )
     env.pop("AUTH_DEV_BYPASS", None)
 
@@ -242,7 +242,7 @@ def main():
         assert ver.get("version")
         help_p = subprocess.run(["node", CLI, "--help"], cwd=ROOT, env=cli_env,
                                 capture_output=True, text=True, timeout=30)
-        assert help_p.returncode == 0 and "omnidesk" in help_p.stdout
+        assert help_p.returncode == 0 and "smart" in help_p.stdout
 
         # ---- auth profiles / pairing approved / device revoke / logout / upgrade ----
         assert cli("auth", "profiles")["defaultProfile"] == "default"
@@ -320,7 +320,7 @@ def main():
                        "--password", "OldPassw0rd!1", "--role", "ops")
         pwd_uid = user_pwd["item"]["id"]
         pwd_tok = sign_jwt(pwd_uid, "clipwd", "ops", "CLI改密")
-        cred_file = os.path.join(home, ".omnidesk", "credentials.json")
+        cred_file = os.path.join(home, ".smart", "credentials.json")
         store = json.load(open(cred_file))
         store["profiles"]["pwduser"] = {
             "serverUrl": f"http://127.0.0.1:{PORT}", "webUrl": "https://console.example.test",
@@ -345,7 +345,7 @@ def main():
         # upgrade-skill (writes only into temporary HOME)
         up_skill = cli("auth", "upgrade-skill", "--target", "claude", timeout=60)
         assert up_skill.get("ok") is True
-        assert os.path.exists(os.path.join(home, ".claude", "skills", "omnidesk-admin", "SKILL.md"))
+        assert os.path.exists(os.path.join(home, ".claude", "skills", "smart-admin", "SKILL.md"))
 
         # ---- health / dashboard ----
         h = cli("health")
@@ -645,7 +645,7 @@ def main():
         assert os.path.exists(os.path.join(pull_dir, "index.html"))
         widget_dir = os.path.join(home, "widget1")
         os.makedirs(widget_dir, exist_ok=True)
-        open(os.path.join(widget_dir, "omnidesk.js"), "w").write("window.__CLI_FULL__=1;")
+        open(os.path.join(widget_dir, "smart.js"), "w").write("window.__CLI_FULL__=1;")
         cli("web", "deploy", "--target", "widget", "--dir", widget_dir, "--note", "CLI widget", timeout=180)
         cli("web", "releases", "--target", "widget")
         cli("web", "pull", "--target", "widget", "--out", os.path.join(home, "widget-pull"))

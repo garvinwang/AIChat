@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiFetch, SiteItem } from '../lib/api';
 
-const STORAGE_KEY = 'omnidesk_active_site_id';
+const STORAGE_KEY = 'smart_active_site_id';
 
 interface SiteContextValue {
   sites: SiteItem[];

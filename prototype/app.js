@@ -1,7 +1,7 @@
 /* 客服系统 (AIChat) Interactive Prototype Controller */
 
 (function () {
-  const DATA = window.OMNIDESK_DATA;
+  const DATA = window.SMART_DATA;
 
   const state = {
     view: "overview",
@@ -635,13 +635,13 @@
       return `<!-- 客服系统 (AIChat) 单行异步加载（Shadow DOM + iframe 双层隔离） -->
 <script
   async
-  src="https://cdn.omnidesk.ai/sdk/loader.js"
+  src="https://cdn.smart.ai/sdk/loader.js"
   data-site-key="${site.siteKey}"
 ></script>`;
     }
     return `<!-- 登录态 HMAC-SHA256 身份验签 + 业务上下文透传 -->
 <script>
-  window.OmniDeskSettings = {
+  window.SmartSettings = {
     siteKey: "${site.siteKey}",
     user: {
       id: currentUser.id,
@@ -653,7 +653,7 @@
     context: { plan: "enterprise", locale: "zh-CN" }
   };
 </script>
-<script async src="https://cdn.omnidesk.ai/sdk/loader.js"></script>`;
+<script async src="https://cdn.smart.ai/sdk/loader.js"></script>`;
   }
 
   function renderSites() {
@@ -993,7 +993,7 @@
     }
     if (q.includes("hmac") || q.includes("验签") || q.includes("429") || q.includes("react") || q.includes("spa")) {
       return {
-        text: "服务端使用站点密钥计算 HMAC-SHA256(userId + ':' + timestamp) 下发给前端 OmniDeskSettings.user.hmac；SPA 路由切换由 loader.js 自动监听 History pushState 并实时回传。",
+        text: "服务端使用站点密钥计算 HMAC-SHA256(userId + ':' + timestamp) 下发给前端 SmartSettings.user.hmac；SPA 路由切换由 loader.js 自动监听 History pushState 并实时回传。",
         citations: ["《HMAC-SHA256 身份验签》", "《Widget SDK SPA 适配文档》"],
         tool: null
       };

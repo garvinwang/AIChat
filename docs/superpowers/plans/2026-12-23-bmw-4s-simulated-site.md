@@ -4,7 +4,7 @@
 
 **Goal:** 在 `prototype/bmw-4s/` 产出一个零依赖静态多页宝马 4S 官网，用 Python 按指定端口启动并代理 AIChat 挂件与 API，用于测试站点 `sk_bmw_baoyue_sh_01` 的真实智能客服。
 
-**Architecture:** 6 个静态 HTML 页面（共享 `assets/site.css` + `assets/site.js`）展示 `docs/demo-data/bmw-4s/` 的模拟数据；每页加载同源 `/widget/omnidesk.js`（`data-site-key="sk_bmw_baoyue_sh_01"`）。`serve.py` 用 Python 标准库 `http.server` 做静态服务，并把 `/widget/*`、`/api/*` 反向代理到 `--gateway` 指定的 AIChat 网关（流式透传 SSE）。
+**Architecture:** 6 个静态 HTML 页面（共享 `assets/site.css` + `assets/site.js`）展示 `docs/demo-data/bmw-4s/` 的模拟数据；每页加载同源 `/widget/smart.js`（`data-site-key="sk_bmw_baoyue_sh_01"`）。`serve.py` 用 Python 标准库 `http.server` 做静态服务，并把 `/widget/*`、`/api/*` 反向代理到 `--gateway` 指定的 AIChat 网关（流式透传 SSE）。
 
 **Tech Stack:** 纯 HTML/CSS/原生 JS；Python 3 标准库（`http.server` / `http.client` / `unittest`）。
 
@@ -12,10 +12,10 @@
 
 ## Global Constraints
 
-- 站点文件（HTML/CSS/JS/`serve.py`）中不写死任何主机端口（无 `8788`、无 `127.0.0.1:<port>`）；站内链接全部相对路径，挂件用 `/widget/omnidesk.js` 与 `/api/v1`。
-- 只使用真实挂件存在的 API：`window.OmniDesk.open()`；禁止引用 mock 版 `omnidesk-embed.js` 或 `setContext`/`showNudge`。
-- 每页 `</body>` 前必须有：`<script async src="/widget/omnidesk.js" data-site-key="sk_bmw_baoyue_sh_01" data-api-base="/api/v1"></script>`。
-- `serve.py`：`--port` 必填；`--host` 默认 `127.0.0.1`；`--gateway` 或环境变量 `OMNIDESK_GATEWAY`；仅标准库；代理必须流式 flush。
+- 站点文件（HTML/CSS/JS/`serve.py`）中不写死任何主机端口（无 `8788`、无 `127.0.0.1:<port>`）；站内链接全部相对路径，挂件用 `/widget/smart.js` 与 `/api/v1`。
+- 只使用真实挂件存在的 API：`window.Smart.open()`；禁止引用 mock 版 `smart-embed.js` 或 `setContext`/`showNudge`。
+- 每页 `</body>` 前必须有：`<script async src="/widget/smart.js" data-site-key="sk_bmw_baoyue_sh_01" data-api-base="/api/v1"></script>`。
+- `serve.py`：`--port` 必填；`--host` 默认 `127.0.0.1`；`--gateway` 或环境变量 `SMART_GATEWAY`；仅标准库；代理必须流式 flush。
 - 页面内容必须与 `docs/demo-data/bmw-4s/01~10` 一致（车型、价格、金融、售后、门店、FAQ 17 条），并带「模拟示例，以门店/官方为准」提示。
 - 主题色 `#0066B1`；响应式；无外部字体/图片/CDN 资源。
 - 测试命令：`python3 -m unittest discover -s prototype/bmw-4s/tests -v`（不得引入 pip 依赖）；JS 语法检查：`node --check prototype/bmw-4s/assets/site.js`。
@@ -39,7 +39,7 @@
 **Interfaces:**
 - `serve.py` 提供：
   - `make_server(host: str, port: int, gateway: str | None, directory: str | None = None) -> http.server.ThreadingHTTPServer`：`directory` 默认脚本同目录；`gateway` 为 AIChat 网关根地址（如 `http://127.0.0.1:8788`）或 `None`。
-  - `main(argv: list[str] | None = None) -> int`：解析 `--port`（required, int）、`--host`（default `127.0.0.1`）、`--gateway`（default `None`，回退 `os.environ.get("OMNIDESK_GATEWAY")`），启动并打印 `http://<host>:<port>/`。
+  - `main(argv: list[str] | None = None) -> int`：解析 `--port`（required, int）、`--host`（default `127.0.0.1`）、`--gateway`（default `None`，回退 `os.environ.get("SMART_GATEWAY")`），启动并打印 `http://<host>:<port>/`。
   - `SiteRequestHandler(http.server.SimpleHTTPRequestHandler)`：路径以 `/widget/` 或 `/api/` 开头走代理，其余走静态。
 - Consumes: 无（首任务）。
 - Produces: `make_server()` 供测试使用；命令行启动方式供后续任务与用户使用。
@@ -67,7 +67,7 @@ class ServeTests(unittest.TestCase):
         # 出现后 set release，再读完剩余内容，断言含 b"data: second"
 
     def test_missing_gateway_returns_502_hint(self):
-        # make_server(..., gateway=None)；GET /widget/omnidesk.js -> 502，body 含 "--gateway"
+        # make_server(..., gateway=None)；GET /widget/smart.js -> 502，body 含 "--gateway"
 
     def test_unreachable_gateway_returns_502(self):
         # gateway="http://127.0.0.1:1"；GET /api/v1/widget/bootstrap -> 502 且服务不退出
@@ -113,7 +113,7 @@ git commit -m "feat(bmw-4s-site): add python static server with streaming gatewa
 **Interfaces:**
 - 所有页面共享页面骨架：`<header class="site-header">`（品牌 + `<nav class="site-nav">` 六个相对链接 + 移动端导航按钮 `[data-nav-toggle]`）、`<main class="container">`、`<footer class="site-footer">`、末尾挂件脚本。
 - 共用交互（写在 `site.js`，委托监听）：
-  - 点击 `[data-open-chat]` → `window.OmniDesk && window.OmniDesk.open()`（try/catch 防御）；
+  - 点击 `[data-open-chat]` → `window.Smart && window.Smart.open()`（try/catch 防御）；
   - 点击 `[data-nav-toggle]` → 切换 `<body class="nav-open">`；
   - 首页无其它必须 JS（无 JS 也完整可读）。
 - CSS 令牌：`--bmw-blue:#0066B1; --bmw-ink:#262626;`，含 header/nav/hero/card/table/footer 基础样式，`@media (max-width:900px)` 折叠导航与单列布局。
@@ -129,7 +129,7 @@ def read(name): return (ROOT / name).read_text(encoding="utf-8")
 
 def test_widget_embed_and_no_hardcoded_port():
     html = read("index.html")
-    assert 'src="/widget/omnidesk.js"' in html
+    assert 'src="/widget/smart.js"' in html
     assert 'data-site-key="sk_bmw_baoyue_sh_01"' in html
     assert 'data-api-base="/api/v1"' in html
     assert "8788" not in html and "127.0.0.1" not in html
@@ -146,7 +146,7 @@ def test_shared_assets_exist():
     assert (ROOT / "assets/site.js").is_file()
     assert "--bmw-blue:#0066B1" in read("assets/site.css").replace(" ", "")
     js = read("assets/site.js")
-    assert "window.OmniDesk" in js and "open()" in js  # 防御式调用，挂件缺失不抛错
+    assert "window.Smart" in js and "open()" in js  # 防御式调用，挂件缺失不抛错
 ```
 
 - [ ] **Step 2: 运行测试确认失败**
@@ -158,7 +158,7 @@ Expected: FAIL（文件不存在）
 
 - `index.html` 结构：header/nav → hero（「上海宝悦 · BMW 4S 中心」、副标题、主 CTA「预约试驾」/「看车型」、4 条入口：预约试驾 / 车型大全 / 算月供 / 查保养）→ 车型亮点卡片（3系、5系、X3、iX1 等，取自 `03`）→ 服务概览（销售/金融/置换/售后/救援）→ 年终回馈活动横幅 → 门店概览 → 底部说明「本网站为模拟示例，价格与政策以门店/官方为准」。
 - 所有页面链接相对路径；不写绝对主机/端口。
-- `site.js` 用 IIFE；实现 `[data-open-chat]` 委托调用 `window.OmniDesk.open()`，`[data-nav-toggle]` 切换 `document.body.classList.toggle('nav-open')`。
+- `site.js` 用 IIFE；实现 `[data-open-chat]` 委托调用 `window.Smart.open()`，`[data-nav-toggle]` 切换 `document.body.classList.toggle('nav-open')`。
 - 每页末尾放挂件脚本标签（见 Global Constraints）。
 
 - [ ] **Step 4: 运行测试与 JS 语法检查**
@@ -395,7 +395,7 @@ git commit -m "feat(bmw-4s-site): add FAQ page with search, category filters and
 
 - [ ] **Step 1: 写 `prototype/bmw-4s/README.md`**
 
-内容：启动命令 `python3 prototype/bmw-4s/serve.py --port 9000 --gateway http://<AIChat网关>:<端口>`（说明 `--port` 不固定、`--gateway` 也可用 `OMNIDESK_GATEWAY`）；前置条件（AIChat 中已建站点 `sk_bmw_baoyue_sh_01`、已发布 widget、白名单含 `127.0.0.1`/`localhost`、后端可达）；测试清单（车型报价、落地/月供、试驾 AOP、留电卡、转人工、`#/models/ix1` 主动触发、快捷按钮改本地 URL 后验证）；已知限制（未建站时挂件 404）。
+内容：启动命令 `python3 prototype/bmw-4s/serve.py --port 9000 --gateway http://<AIChat网关>:<端口>`（说明 `--port` 不固定、`--gateway` 也可用 `SMART_GATEWAY`）；前置条件（AIChat 中已建站点 `sk_bmw_baoyue_sh_01`、已发布 widget、白名单含 `127.0.0.1`/`localhost`、后端可达）；测试清单（车型报价、落地/月供、试驾 AOP、留电卡、转人工、`#/models/ix1` 主动触发、快捷按钮改本地 URL 后验证）；已知限制（未建站时挂件 404）。
 
 - [ ] **Step 2: 全量验证**
 
@@ -407,7 +407,7 @@ python3 prototype/bmw-4s/serve.py --port 9123 --gateway http://127.0.0.1:1 &
 # 起服务后 curl 检查 6 个页面 + widget/api 走代理（502 提示）
 ```
 
-Expected: 全部测试 PASS；JS 检查 exit 0；站点文件无非测试的固定端口命中；6 页 GET 200；`/widget/omnidesk.js` 在上游不可达时返回带 `--gateway` 的 502。
+Expected: 全部测试 PASS；JS 检查 exit 0；站点文件无非测试的固定端口命中；6 页 GET 200；`/widget/smart.js` 在上游不可达时返回带 `--gateway` 的 502。
 补充检查（应全部命中）：
 - `grep -q "127.0.0.1" docs/demo-data/bmw-4s/01-站点与品牌配置.md` 且 `! grep -q "127.0.0.1:8788" docs/demo-data/bmw-4s/01-站点与品牌配置.md`
 - `docs/demo-data/bmw-4s/01-站点与品牌配置.md` 主动触发表中 `/models/ix1` 行号小于 `/models` 行

@@ -1,4 +1,4 @@
-# omnidesk-server (Rust backend)
+# smart-server (Rust backend)
 
 P0 scaffold of the Rust backend for the strangler migration described in
 `docs/superpowers/specs/2026-12-24-rust-backend-migration-design.md` and
@@ -60,7 +60,7 @@ scrypt password hashes.
 - `POST /api/v1/widget/chat/stream` — SSE (`meta` → optional `status` → `delta`* → `done`),
   calls the Python AI engine's `/v1/chat/stream` (streamed passthrough) and falls back to
   `/v1/chat/respond` + `api-fallback` when unreachable.
-- E2E test: `python3 rust/scripts/test_widget_stream.py` (needs docker PG/Redis + `omnidesk_demo_rust` template DB).
+- E2E test: `python3 rust/scripts/test_widget_stream.py` (needs docker PG/Redis + `smart_demo_rust` template DB).
 
 ## P1 handoff ticket + message sync (task 2.4)
 
@@ -87,12 +87,12 @@ scrypt password hashes.
   (`handlebars` crate, JS-compatible escaping & helpers; `faq_markdown.rs` for answerHtml/TOC)
 - `GET /api/v1/public/faqs`, `POST /api/v1/public/faqs/:slug/feedback`,
   `GET /api/v1/public/{faq-domain,custom-domain}/allow-tls`
-- E2E + Node HTML parity: `python3 rust/scripts/test_faq_portal.py` (requires template DB `omnidesk_demo_rust`)
+- E2E + Node HTML parity: `python3 rust/scripts/test_faq_portal.py` (requires template DB `smart_demo_rust`)
 
 ## P1 standalone chat page SSR (task 2.8)
 
 - `GET /chat/:siteKey` (+ `/_portal*` chat-domain host branch) — SSR standalone chat page
-  with `window.__OMNIDESK_CHAT_BOOT__` payload, ticket consumption, handoff user/conversation,
+  with `window.__SMART_CHAT_BOOT__` payload, ticket consumption, handoff user/conversation,
   disabled/paused pages, platform-path redirect rules
 - E2E + Node parity: `python3 rust/scripts/test_chat_page.py`
 
@@ -173,7 +173,7 @@ scrypt password hashes.
   prod `rust-api:3100`); rollback is config-only by setting `AI_UPSTREAM` to the legacy ai-engine
   upstream. `rust-api` no longer depends on `ai-engine`.
 - E2E: `python3 rust/scripts/test_ai_offline_docs.py` (documents parity, health/reload, Nginx AI
-  prefix switch, and full `/v1/*` + C-end smoke with `omnidesk-ai-engine` container stopped).
+  prefix switch, and full `/v1/*` + C-end smoke with `smart-ai-engine` container stopped).
 
 ## P3 auth + CLI pairing (task 4.1)
 
@@ -216,17 +216,17 @@ scrypt password hashes.
   - `python3 rust/scripts/test_admin_e2e.py` — 239 HTTP↔HTTP Node(dist)+Python-engine vs Rust
     comparisons across all admin controllers (CRUD, async jobs, AI pipelines, uploads, releases,
     source export, ZIP skill package, widget misc, demo init/clear).
-  - `python3 rust/scripts/test_cli_admin.py` — 115 unchanged `omnidesk` CLI commands against Rust.
+  - `python3 rust/scripts/test_cli_admin.py` — 115 unchanged `smart` CLI commands against Rust.
 
 ## P3 realtime WebSocket + Redis Pub/Sub (task 4.3)
 
 - Added native WebSocket endpoint `GET /ws` (`realtime.rs`): JWT auth via `Authorization: Bearer`,
-  `?token=`/`?access_token=`, or `omnidesk_session` cookie (plus dev bypass), heartbeat ping/pong,
+  `?token=`/`?access_token=`, or `smart_session` cookie (plus dev bypass), heartbeat ping/pong,
   and `conversation:join` room subscription.
 - JSON frames mirror Socket.IO event names: `{ "event": "...", "payload": {...} }` for
   `conversation:updated`, `message:new` (only to connections that joined the conversation),
   `lead:captured`, and `job:updated`.
-- Every Rust instance publishes envelopes to Redis channel `omnidesk:realtime` and subscribes to fan
+- Every Rust instance publishes envelopes to Redis channel `smart:realtime` and subscribes to fan
   out to local WS clients; `lead:captured` is emitted both on initial upsert and after AI cleaning
   (same payload flags as Nest `LeadsService`).
 - Console `InboxPage` / `LeadsPage` now use `apps/console/src/lib/realtime.ts` (native WebSocket,
@@ -271,24 +271,24 @@ scrypt password hashes.
   - Prod Compose mounts `./data/releases` read-write into `rust-api` (shared with blue/green
     children and the gateway), while the gateway remains read-only.
 - `system deploy` for Rust source payloads builds a new server binary and rolls it out:
-  - `rust/Cargo.toml` in the uploaded bundle triggers `cargo build --release --bin omnidesk-server`
-    (or `OMNIDESK_SYSTEM_BUILD_CMD` / `OMNIDESK_BUILT_BINARY_PATH` build hook; timeout
-    `OMNIDESK_SYSTEM_BUILD_TIMEOUT_SEC`).
-  - The built binary is installed to `RELEASES_DIR/system/bin/<releaseNo>/omnidesk-server`
+  - `rust/Cargo.toml` in the uploaded bundle triggers `cargo build --release --bin smart-server`
+    (or `SMART_SYSTEM_BUILD_CMD` / `SMART_BUILT_BINARY_PATH` build hook; timeout
+    `SMART_SYSTEM_BUILD_TIMEOUT_SEC`).
+  - The built binary is installed to `RELEASES_DIR/system/bin/<releaseNo>/smart-server`
     (and mirrored to storage) alongside the source archive, so rollback reuses the binary
     directly without rebuilding.
   - Legacy Node source bundles (no `rust/Cargo.toml`) keep the original `npm run build` path.
 - New `--mode supervisor` PID1 process (`supervisor.rs`):
   - runs the active `serve` child on port `API_PORT`, listening with `SO_REUSEPORT` so the
     opposite slot (`blue`/`green`) can start on the same port, wait for its ready file, then
-    signal the old child `SIGTERM` to drain in-flight connections (`OMNIDESK_DRAIN_TIMEOUT_SEC`,
+    signal the old child `SIGTERM` to drain in-flight connections (`SMART_DRAIN_TIMEOUT_SEC`,
     default 120s) while new connections are accepted by both slots during the overlap.
-  - control API on `127.0.0.1:${OMNIDESK_SUPERVISOR_PORT}` (default `API_PORT+1`), protected by
-    `OMNIDESK_SUPERVISOR_TOKEN`: `POST /rollout`, `GET /state`; active slot state persisted in
+  - control API on `127.0.0.1:${SMART_SUPERVISOR_PORT}` (default `API_PORT+1`), protected by
+    `SMART_SUPERVISOR_TOKEN`: `POST /rollout`, `GET /state`; active slot state persisted in
     `RELEASES_DIR/system/slots.json` and restored on restart.
   - `restartStrategy` reports `supervisor_blue_green`; rollback to a release with an installed
     binary switches slots directly (sub-second, no build); `restart=false` keeps `skipped`.
-- Graceful shutdown hook in `serve` writes `OMNIDESK_READY_FILE` after listener bind, reacts to
+- Graceful shutdown hook in `serve` writes `SMART_READY_FILE` after listener bind, reacts to
   `SIGTERM`/`SIGINT` with axum graceful shutdown and a hard-exit drain deadline.
 - E2E: `python3 rust/scripts/test_hot_release.py` — two live + one cold instance consistency for
   all three static targets, FAQ SSR theme switch, fast rollback, supervisor blue/green deploy
@@ -323,7 +323,7 @@ scrypt password hashes.
   - secondary tabs exercised: AI routes/usage, AI guardrails/connectors, knowledge FAQ/search,
     FAQ reviews/decision logs, CLI devices/releases/audit, user login/operation logs
 - Compatibility shim in `auth_api.rs`: `PATCH /api/v1/auth/password` also accepts the existing
-  CLI's `currentPassword` alias (mapping to legacy `oldPassword`) so `omnidesk auth password`
+  CLI's `currentPassword` alias (mapping to legacy `oldPassword`) so `smart auth password`
   works without modifying the CLI; legacy validation/parity cases remain unchanged.
 - Frontend typecheck/build (`npm run build -w apps/console`, `npm run build -w apps/cli`) passes
   without frontend source changes.
@@ -343,11 +343,11 @@ scrypt password hashes.
 - Root `package.json`: explicit frontend workspaces, removed `db:migrate`/`db:seed`/`dev:api`/
   `build:api`, added `dev:rust` / `dev:worker` / `build:rust` / `test:rust`; lockfile regenerated
   without NestJS/Drizzle/Socket.IO deps.
-- `apps/cli` + tracked `skills/omnidesk-admin/cli/omnidesk.mjs`: repo detection and `system deploy`
+- `apps/cli` + tracked `skills/smart-admin/cli/smart.mjs`: repo detection and `system deploy`
   accept the new `rust/Cargo.toml` layout (while still accepting legacy pulled source);
   `system_repo_root()` in Rust detects the repo via `rust/Cargo.toml`.
-- `infra/systemd/omnidesk-api.service` runs `omnidesk-server --mode supervisor`; new
-  `omnidesk-worker.service`; removed `omnidesk-ai-engine.service`. Updated `.env.example`,
+- `infra/systemd/smart-api.service` runs `smart-server --mode supervisor`; new
+  `smart-worker.service`; removed `smart-ai-engine.service`. Updated `.env.example`,
   `.env.production.example`, Baota bootstrap, README architecture/quick-start and skill docs.
 - Crypto interop gate scripts (`crypto_interop_node.ts` / `crypto_interop_py.py`) are standalone
   (no imports from removed backend apps) and still pass Node ↔ Python ↔ Rust parity.
@@ -380,5 +380,5 @@ scrypt password hashes.
 - **5.3 terminal docs & build gate**
   - `npm run typecheck` and `npm run build` pass on the cleaned frontend workspace
   - `python3 rust/scripts/test_prod_compose.py` also asserts `README.md`,
-    `skills/omnidesk-admin/SKILL.md` and workflow reference contain no legacy NestJS/FastAPI/
+    `skills/smart-admin/SKILL.md` and workflow reference contain no legacy NestJS/FastAPI/
     `apps/api`/`apps/ai-engine`/`uvicorn`/Socket.IO/8100 residue

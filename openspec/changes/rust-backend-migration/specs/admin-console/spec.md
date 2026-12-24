@@ -35,11 +35,11 @@
 
 ### Requirement: CLI 契约兼容
 
-系统 SHALL 保持 `omnidesk` CLI 的现有命令与响应结构不变（health/dashboard/sites/leads/knowledge/web deploy/system deploy/rollback 等），使 CLI 迁移期零改动可用。
+系统 SHALL 保持 `smart` CLI 的现有命令与响应结构不变（health/dashboard/sites/leads/knowledge/web deploy/system deploy/rollback 等），使 CLI 迁移期零改动可用。
 
 #### Scenario: CLI 命令原样可用
 
-- **WHEN** 管理员运行 `omnidesk sites list --json` 等命令
+- **WHEN** 管理员运行 `smart sites list --json` 等命令
 - **THEN** 返回结构与既有 Node 后端完全一致，CLI 无需任何改动
 
 ### Requirement: 知识库与提示词管理

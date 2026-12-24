@@ -73,7 +73,7 @@ const SKILL_FILES_OVERVIEW = [
   { file: 'references/command-reference.md', role: '全量 CLI 子命令、参数与 --json 输出速查手册' },
   { file: 'references/web-iteration-workflow.md', role: '管理中台/挂件本地修改 → 预检 → 零停机发版 → 秒级回滚 SOP' },
   { file: 'references/faq-portal-ui-workflow.md', role: 'FAQ 前台三页 UI 模板契约（首页/列表/详情）+ CLI 拉取/预览/发布 SOP' },
-  { file: 'cli/omnidesk.mjs', role: 'esbuild 打包的零依赖单文件 CLI（仅需 Node >= 20）' },
+  { file: 'cli/smart.mjs', role: 'esbuild 打包的零依赖单文件 CLI（仅需 Node >= 20）' },
   { file: 'scripts/install.sh & install.ps1', role: 'macOS / Linux / Windows 一键安装 Skill 与全局命令' },
   { file: 'config.template.json & CHECKSUMS.sha256', role: '自动注入当前实例地址与文件完整性 SHA-256 清单' },
 ];
@@ -81,19 +81,19 @@ const SKILL_FILES_OVERVIEW = [
 const AI_QUICK_PROMPTS = [
   {
     label: '巡检运营与待跟进线索',
-    text: '请使用 omnidesk-admin Skill 先执行 omnidesk auth status --json 确认连接，再查看近 7 天总览数据、待人工接管会话以及未清洗的新增线索。',
+    text: '请使用 smart-admin Skill 先执行 smart auth status --json 确认连接，再查看近 7 天总览数据、待人工接管会话以及未清洗的新增线索。',
   },
   {
     label: '从知识库自动生成并发布 FAQ',
-    text: '请使用 omnidesk-admin Skill 列出当前知识源与待审核 FAQ，针对高缺口主题生成一批 FAQ 草稿并汇总给我确认后再发布。',
+    text: '请使用 smart-admin Skill 列出当前知识源与待审核 FAQ，针对高缺口主题生成一批 FAQ 草稿并汇总给我确认后再发布。',
   },
   {
     label: '通过 CLI 改造 FAQ 前台三页 UI',
-    text: '请使用 omnidesk-admin Skill 拉取默认 FAQ 主题（omnidesk faq-portal pull --theme default --out ./faq-ui），优化首页、列表页与详情页视觉排版并执行 --dry-run 校验通过后，零停机发布上线。',
+    text: '请使用 smart-admin Skill 拉取默认 FAQ 主题（smart faq-portal pull --theme default --out ./faq-ui），优化首页、列表页与详情页视觉排版并执行 --dry-run 校验通过后，零停机发布上线。',
   },
   {
     label: '在线拉取源码或全栈热更新代码与页面',
-    text: '请使用 omnidesk-admin Skill 先执行 omnidesk system status --json 查看线上版本状态；如需在无仓库设备改代码可执行 omnidesk system pull --out ./omnidesk-src，修改完成后执行 omnidesk web deploy（仅页面）或 omnidesk system deploy（全栈代码）并验证健康状态。',
+    text: '请使用 smart-admin Skill 先执行 smart system status --json 查看线上版本状态；如需在无仓库设备改代码可执行 smart system pull --out ./smart-src，修改完成后执行 smart web deploy（仅页面）或 smart system deploy（全栈代码）并验证健康状态。',
   },
 ];
 
@@ -272,7 +272,7 @@ export function CliReleasePage() {
     try {
       await downloadWithAuth(
         '/api/v1/cli/skill-package',
-        `omnidesk-admin-skill-v${skillMeta?.version || '1.2.0'}.zip`,
+        `smart-admin-skill-v${skillMeta?.version || '1.2.0'}.zip`,
       );
       showToast('配套 Skill 安装包下载已开始');
     } catch (err) {
@@ -288,27 +288,27 @@ export function CliReleasePage() {
   const safeDeviceName = (deviceNameInput.trim() || 'Admin-Workstation').replace(/"/g, '');
   const safeProfile = (profileInput.trim() || 'default').replace(/\s+/g, '-');
 
-  const installCmdUnix = `unzip omnidesk-admin-skill-v${skillVersion}.zip
-cd omnidesk-admin && bash scripts/install.sh all`;
+  const installCmdUnix = `unzip smart-admin-skill-v${skillVersion}.zip
+cd smart-admin && bash scripts/install.sh all`;
 
-  const installCmdWindows = `Expand-Archive -Path omnidesk-admin-skill-v${skillVersion}.zip -DestinationPath . -Force
-cd omnidesk-admin
+  const installCmdWindows = `Expand-Archive -Path smart-admin-skill-v${skillVersion}.zip -DestinationPath . -Force
+cd smart-admin
 powershell -ExecutionPolicy Bypass -File .\\scripts\\install.ps1`;
 
-  const loginCmd = `omnidesk auth login --profile "${safeProfile}" --server "${serverUrl}" --web-url "${webUrl}" --name "${safeDeviceName}" --scopes "read,ops:write,web:deploy,auth:admin"`;
+  const loginCmd = `smart auth login --profile "${safeProfile}" --server "${serverUrl}" --web-url "${webUrl}" --name "${safeDeviceName}" --scopes "read,ops:write,web:deploy,auth:admin"`;
 
-  const verifyCmd = `omnidesk auth status --json
-omnidesk dashboard --json
-omnidesk leads list --json
-omnidesk web deploy --target console --dry-run --json`;
+  const verifyCmd = `smart auth status --json
+smart dashboard --json
+smart leads list --json
+smart web deploy --target console --dry-run --json`;
 
-  const aiGuidePrompt = `我已为你准备好 客服系统（AIChat）的 CLI 运维 Skill（omnidesk-admin v${skillVersion}）。
+  const aiGuidePrompt = `我已为你准备好 客服系统（AIChat）的 CLI 运维 Skill（smart-admin v${skillVersion}）。
 请按以下流程完成接入与绑定：
-1. 先运行 \`omnidesk auth status --json\` 检查当前是否已绑定设备（如尚未安装全局命令，请先解压我发给你的 \`omnidesk-admin-skill-v${skillVersion}.zip\` 并执行 \`bash scripts/install.sh all\`）。
+1. 先运行 \`smart auth status --json\` 检查当前是否已绑定设备（如尚未安装全局命令，请先解压我发给你的 \`smart-admin-skill-v${skillVersion}.zip\` 并执行 \`bash scripts/install.sh all\`）。
 2. 若未绑定，请执行配对命令并保持终端等待：
    \`${loginCmd}\`
 3. 把终端输出的 6 位配对短码（\`OMD-XXXXXX\`）和审批链接发给我，我在管理后台（${webUrl}/cli）核对设备与权限域并点击「批准永久授权」后，终端会自动完成绑定。
-4. 绑定成功后，请再次运行 \`omnidesk auth status --json\` 确认连接正常与权限域无误。注意：严禁读取或打印本机 \`~/.omnidesk/credentials.json\` 凭据文件。`;
+4. 绑定成功后，请再次运行 \`smart auth status --json\` 确认连接正常与权限域无误。注意：严禁读取或打印本机 \`~/.smart/credentials.json\` 凭据文件。`;
 
   const allDevices = devicesData?.items || [];
   const activeDevices = allDevices.filter((d) => d.status === 'active');
@@ -680,7 +680,7 @@ omnidesk web deploy --target console --dry-run --json`;
                     <span className="cli-step-title">下载配套 Skill 包</span>
                   </div>
                   <p className="cli-step-desc">
-                    <code>omnidesk-admin-skill.zip</code>
+                    <code>smart-admin-skill.zip</code>
                   </p>
                 </div>
                 <div className="cli-step-card">
@@ -698,7 +698,7 @@ omnidesk web deploy --target console --dry-run --json`;
                     <span className="cli-step-title">终端发起设备配对</span>
                   </div>
                   <p className="cli-step-desc">
-                    <code>omnidesk auth login</code>
+                    <code>smart auth login</code>
                   </p>
                 </div>
                 <div className="cli-step-card">
@@ -707,7 +707,7 @@ omnidesk web deploy --target console --dry-run --json`;
                     <span className="cli-step-title">后台审批绑定令牌</span>
                   </div>
                   <p className="cli-step-desc">
-                    <code>~/.omnidesk/credentials.json</code>
+                    <code>~/.smart/credentials.json</code>
                   </p>
                 </div>
               </div>
@@ -770,7 +770,7 @@ omnidesk web deploy --target console --dry-run --json`;
                       disabled={downloading}
                       onClick={handleDownloadSkill}
                     >
-                      <Download size={14} /> 下载 omnidesk-admin-skill-v{skillVersion}.zip
+                      <Download size={14} /> 下载 smart-admin-skill-v{skillVersion}.zip
                     </button>
                     <button
                       type="button"
@@ -871,7 +871,7 @@ omnidesk web deploy --target console --dry-run --json`;
 
                   <div>
                     <div className="field-label">
-                      第 1 步：解压并安装 Skill 与全局 <code>omnidesk</code> 命令
+                      第 1 步：解压并安装 Skill 与全局 <code>smart</code> 命令
                     </div>
                     <div className="cli-code-wrap">
                       <div className="cli-code-bar">
@@ -1265,7 +1265,7 @@ omnidesk web deploy --target console --dry-run --json`;
                       <div style={{ fontSize: 12, lineHeight: 1.55 }}>
                         <strong>临时短码配对（免在终端输密码）</strong>
                         <div style={{ color: 'var(--color-sub)' }}>
-                          终端执行 <code>omnidesk auth login</code> 后，仅申请 10 分钟有效的配对短码（<code>OMD-XXXXXX</code>）与一次性轮询密钥，管理员全程在已登录的后台网页中完成核验。
+                          终端执行 <code>smart auth login</code> 后，仅申请 10 分钟有效的配对短码（<code>OMD-XXXXXX</code>）与一次性轮询密钥，管理员全程在已登录的后台网页中完成核验。
                         </div>
                       </div>
                     </div>
@@ -1283,7 +1283,7 @@ omnidesk web deploy --target console --dry-run --json`;
                       <div style={{ fontSize: 12, lineHeight: 1.55 }}>
                         <strong>本机 0600 隔离存储与多 Profile 切换</strong>
                         <div style={{ color: 'var(--color-sub)' }}>
-                          凭据保存在本机 <code>~/.omnidesk/credentials.json</code>（文件权限强制 <code>0600</code>），支持多环境 Profile 隔离。AI Skill 内置红线，严禁读取或泄露该凭据文件。
+                          凭据保存在本机 <code>~/.smart/credentials.json</code>（文件权限强制 <code>0600</code>），支持多环境 Profile 隔离。AI Skill 内置红线，严禁读取或泄露该凭据文件。
                         </div>
                       </div>
                     </div>
@@ -1409,7 +1409,7 @@ omnidesk web deploy --target console --dry-run --json`;
                 )}
               </div>
               <code style={{ fontSize: 11.5 }}>
-                omnidesk faq-portal pull --theme default --out ./faq-ui
+                smart faq-portal pull --theme default --out ./faq-ui
               </code>
             </div>
           )}
@@ -1484,8 +1484,8 @@ omnidesk web deploy --target console --dry-run --json`;
                     尚无通过 CLI 推送的发布记录。在本地执行{' '}
                     <code>
                       {releaseTarget === 'system'
-                        ? 'omnidesk system deploy --note "首次系统代码发布"'
-                        : `omnidesk web deploy --target ${releaseTarget} --note "首次发布"`}
+                        ? 'smart system deploy --note "首次系统代码发布"'
+                        : `smart web deploy --target ${releaseTarget} --note "首次发布"`}
                     </code>{' '}
                     即可触发在线上线。
                   </td>

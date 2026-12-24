@@ -28,7 +28,7 @@
 1. **“只会机械答疑”与“重营销打扰”两极分化**：普通 RAG 机器人不会主动识别高意向访客引导留资；传统营销弹窗又生硬索要手机号导致高跳出率。**AIChat** 内置 **纯客服 / 营销获客 / 客服+营销双模引擎**，先基于知识库专业解答建立信任，再按轮次与意图自然引导留电，并由 AI 自动完成线索清洗、摘要与意向评级。
 2. **单一小浮窗难以覆盖全渠道咨询场景**：400px 页内浮窗适合 SaaS 与文档站边看边问，但在 B2B 官网、搜索/信息流广告落地页、公众号与二维码推广场景缺乏品牌背书空间。**AIChat** 原生提供 **页内 Shadow DOM 浮窗 + 1080px 双栏独立对话页 + 独立域名 FAQ 门户** 三大触点，后台按站点一键切换打开方式或双端分流，并支持浮窗对话中途一键无损放大至独立页续聊。
 3. **AI 幻觉难控、人工接管断层**：企业客服既要求回答有据可查，又要求关键时刻人工能无缝介入。**AIChat** 采用 `pgvector` 向量语义检索 + 全文检索 + 已发布 FAQ 联合召回，配备 **Agent 提示词管理中心**、置信度护栏、**AOP 自然语言业务流程（Procedures）**；转人工时完整保留上下文与访客轨迹，支持 AI Copilot 辅助回复、无状态验签实时同步与会话自动质检。
-4. **多站点运维繁琐、前端/话术迭代周期长**：**AIChat** 原生内置 `omnidesk` CLI 与配套 Agent Skill（`skills/omnidesk-admin`），管理员在 Claude Code / Codex / Cursor 等 AI 工作台中通过 6 位配对短码即可授权接管全量站点运维，并支持前端三端（`console` / `widget` / `faq-portal`）与服务端系统代码的 **在线零停机热更新与秒级回滚**。
+4. **多站点运维繁琐、前端/话术迭代周期长**：**AIChat** 原生内置 `smart` CLI 与配套 Agent Skill（`skills/smart-admin`），管理员在 Claude Code / Codex / Cursor 等 AI 工作台中通过 6 位配对短码即可授权接管全量站点运维，并支持前端三端（`console` / `widget` / `faq-portal`）与服务端系统代码的 **在线零停机热更新与秒级回滚**。
 
 ---
 
@@ -37,7 +37,7 @@
 ```mermaid
 flowchart TB
   subgraph Channels["C 端全渠道触点层"]
-    W["页内悬浮挂件 (omnidesk.js)<br/>Shadow DOM 样式隔离 / 主动迎宾 / 浮窗一键放大"]
+    W["页内悬浮挂件 (smart.js)<br/>Shadow DOM 样式隔离 / 主动迎宾 / 浮窗一键放大"]
     CP["独立 AI 客服对话页 (chat-page.js)<br/>SSR 首屏直出 / 品牌名片轮播 / 常驻极速留电条"]
     FP["多站点 FAQ 帮助中心 (faq-portal)<br/>Handlebars SSR / JSON-LD / 独立 CNAME 域名"]
     DL["零代码直链 & 推广二维码<br/>广告落地页 / 公众号菜单 / 官网 CTA"]
@@ -95,7 +95,7 @@ flowchart TB
 ## 核心特性
 
 ### 1. 全渠道三形态访客触点（浮窗 SDK + 独立对话页 + FAQ 帮助中心）
-- **零污染嵌入挂件（`apps/widget/src/omnidesk.js`）**：单行异步脚本接入任意官网、SaaS 控制台、文档站或商城；采用 Shadow DOM 彻底隔离宿主样式，支持 SPA 路由追踪、URL 停留时长主动迎宾、HMAC-SHA256 登录用户身份验签。
+- **零污染嵌入挂件（`apps/widget/src/smart.js`）**：单行异步脚本接入任意官网、SaaS 控制台、文档站或商城；采用 Shadow DOM 彻底隔离宿主样式，支持 SPA 路由追踪、URL 停留时长主动迎宾、HMAC-SHA256 登录用户身份验签。
 - **高转化双栏独立对话页（`apps/widget/src/chat-page.js` + SSR `/chat/:siteKey`）**：
   - 后台按站点自由切换 **页内悬浮窗**、**点击跳转独立对话页**（支持新标签页 / 居中独立窗 / 当前页，内置浏览器拦截自动降级）或 **PC/移动双端智能分流**。
   - 左侧主对话区支持置顶公告、富文本 `==重点高亮==` 欢迎语、SSE 真流式逐字输出、快捷提问胶囊条与 **常驻极速留电条**；右侧品牌名片栏支持 1–5 张海报轮播、企业简介、官方热线一键复制/拨号、微信二维码与热门 FAQ 联动。
@@ -117,7 +117,7 @@ flowchart TB
 - **自动质检与自进化 FAQ（Auto QA & FAQ Mining）**：自动对历史会话进行准确性、服务态度与解决度质检打分，识别高频未命中知识缺口，一键由真实对话提炼生成标准 FAQ 草案，经版本修订审核后发布上线并同步回流向量库。
 
 ### 4. AI 原生 CLI 技能化运维与零停机热发布
-- **永久设备配对与细粒度权限域**：内置 `@omnidesk/cli`（`omnidesk` 命令）与 `skills/omnidesk-admin` 技能包；通过 `OMD-XXXXXX` 6 位配对短码在后台审批签发设备令牌（支持 `read`、`ops:write`、`web:deploy`、`auth:admin` 权限域与随时一键吊销）。
+- **永久设备配对与细粒度权限域**：内置 `@smart/cli`（`smart` 命令）与 `skills/smart-admin` 技能包；通过 `OMD-XXXXXX` 6 位配对短码在后台审批签发设备令牌（支持 `read`、`ops:write`、`web:deploy`、`auth:admin` 权限域与随时一键吊销）。
 - **零停机热更新与秒级回滚**：支持通过 CLI 或后台在线热发布 `console`（管理中台）、`widget`（浮窗挂件 + 独立对话页）、`faq-portal`（帮助中心主题）以及 `system`（服务端全栈代码），所有版本均保留快照与 SHA-256 校验，支持秒级回滚。
 
 ---
@@ -129,7 +129,7 @@ flowchart TB
 ```text
 AIChat/
 ├── rust/                           # 单一 Rust 后端 Cargo 工作区 (axum + tokio + sqlx + redis)
-│   ├── crates/omnidesk-server/     # 服务端主程序：--mode serve / worker / supervisor
+│   ├── crates/smart-server/     # 服务端主程序：--mode serve / worker / supervisor
 │   │   └── src/
 │   │       ├── main.rs             # HTTP/SSE/WS 路由、鉴权中间件、启动初始化与优雅排空
 │   │       ├── admin_*.rs          # 管理台 24 个控制器的 Rust 移植（站点/会话/线索/知识/FAQ/AI/发布等）
@@ -150,19 +150,19 @@ AIChat/
 │   │       └── components/         # 全局布局、数据可视化图表、独立对话页可视化编辑器、FAQ 门户配置面板
 │   ├── widget/                     # C 端访客触点前端构建工程 (零框架原生高性能 JS/CSS)
 │   │   └── src/
-│   │       ├── omnidesk.js         # Shadow DOM 网页悬浮挂件 SDK (支持 3 种打开模式、主动触发、跨端票据接力)
+│   │       ├── smart.js         # Shadow DOM 网页悬浮挂件 SDK (支持 3 种打开模式、主动触发、跨端票据接力)
 │   │       ├── chat-page.js        # 独立域名双栏 AI 客服对话页前端交互引擎 (SSE 流式、极速留电条、轮播与提示音)
 │   │       ├── chat-page.css       # 独立对话页响应式样式表 (桌面居中大窗 / 全屏模式 / 移动端 dvh 自适应)
 │   │       └── preview.html        # 本地独立挂件调试预览页
 │   ├── faq-portal/                 # 多站点独立域名 FAQ 帮助中心主题工程
 │   │   └── themes/default/         # 默认响应式主题模板 (layout / home / list / detail / unavailable + 静态资源)
-│   └── cli/                        # 管理员全量运维与热发布命令行工具 (@omnidesk/cli -> omnidesk.mjs)
+│   └── cli/                        # 管理员全量运维与热发布命令行工具 (@smart/cli -> smart.mjs)
 ├── packages/
 │   ├── faq-engine/                 # 安全 Handlebars 模板编译、CSS/URL 消毒、JSON-LD 构建与主题冒烟测试引擎
 │   ├── shared/                     # 前端共享 TypeScript 领域模型与协议类型定义
 │   └── ui-tokens/                  # 统一视觉设计令牌 (CSS Variables)
 ├── skills/
-│   └── omnidesk-admin/             # 开箱即用的 AI 工作台管理员 Skill (含 CLI 执行体、安装脚本与运维参考手册)
+│   └── smart-admin/             # 开箱即用的 AI 工作台管理员 Skill (含 CLI 执行体、安装脚本与运维参考手册)
 ├── infra/
 │   ├── nginx/default.conf.template # 多域名分流、SSE 零缓冲流式转发与热发布静态资源网关配置
 │   ├── postgres/init/              # PostgreSQL 16 初始化脚本 (pgvector / pg_trgm 扩展与基础核心表结构)
@@ -268,7 +268,7 @@ npm run prototype
 
 ```bash
 # 对象键即相对路径，直接 1:1 拷贝即可（按实际 MinIO 别名 / 桶名调整）
-mc cp --recursive local/omnidesk-assets/ ./data/storage/
+mc cp --recursive local/smart-assets/ ./data/storage/
 ```
 
 知识库原文与 FAQ 归档在数据库中只记录 `s3://` 元数据、从不回读真实对象，无需迁移。Docker 部署请确认 `STORAGE_DIR=/data/storage` 已绑定挂载到宿主机 `./data/storage`。
@@ -277,14 +277,14 @@ mc cp --recursive local/omnidesk-assets/ ./data/storage/
 
 ## AI 原生 CLI 与 Agent Skill 运维
 
-AIChat 将后台全量管理能力与代码热更新能力封装为统一的 `omnidesk` CLI 及 AI Agent 技能包（详见 [`skills/omnidesk-admin/SKILL.md`](./skills/omnidesk-admin/SKILL.md)）：
+AIChat 将后台全量管理能力与代码热更新能力封装为统一的 `smart` CLI 及 AI Agent 技能包（详见 [`skills/smart-admin/SKILL.md`](./skills/smart-admin/SKILL.md)）：
 
 ```bash
 # 1. 一键安装 CLI 与 Agent Skill 到本机（支持 Claude Code / Codex / Cursor 等工作台自动发现）
-bash skills/omnidesk-admin/scripts/install.sh
+bash skills/smart-admin/scripts/install.sh
 
 # 2. 发起设备短码配对登录（在管理后台「CLI 发布 -> 设备授权」核对 6 位短码批准即可）
-omnidesk auth login \
+smart auth login \
   --profile prod \
   --server "https://cs.yourdomain.com" \
   --web-url "https://cs.yourdomain.com" \
@@ -292,18 +292,18 @@ omnidesk auth login \
   --scopes "read,ops:write,web:deploy,auth:admin"
 
 # 3. 常用运维与自动化管理示例
-omnidesk health --json
-omnidesk dashboard --range 7d --json
-omnidesk sites list --json
-omnidesk leads export --out ./leads.csv
-omnidesk knowledge reindex --wait --json
+smart health --json
+smart dashboard --range 7d --json
+smart sites list --json
+smart leads export --out ./leads.csv
+smart knowledge reindex --wait --json
 
 # 4. 前端三端与服务端全栈代码零停机热发布 / 秒级回滚
-omnidesk web deploy --target widget --note "升级独立对话页样式" --json
-omnidesk web deploy --target console --note "更新运营看板" --json
-omnidesk web deploy --target faq-portal --theme default --note "优化帮助中心排版" --json
-omnidesk system deploy --note "线上热更新全栈服务代码" --json
-omnidesk web rollback WIDGET-20261214-001 --json
+smart web deploy --target widget --note "升级独立对话页样式" --json
+smart web deploy --target console --note "更新运营看板" --json
+smart web deploy --target faq-portal --theme default --note "优化帮助中心排版" --json
+smart system deploy --note "线上热更新全栈服务代码" --json
+smart web rollback WIDGET-20261214-001 --json
 ```
 
 ---

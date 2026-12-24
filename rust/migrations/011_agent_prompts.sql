@@ -1,4 +1,4 @@
--- OmniDesk AI 增量迁移 011: Agent 客服提示词管理中心（结构化提示词模板、版本回滚与站点绑定）
+-- Smart AI 增量迁移 011: Agent 客服提示词管理中心（结构化提示词模板、版本回滚与站点绑定）
 
 CREATE TABLE IF NOT EXISTS agent_prompts (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),

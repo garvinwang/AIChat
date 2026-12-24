@@ -23,9 +23,9 @@ import zipfile
 from datetime import datetime, timezone
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-RUST_BIN = os.path.join(ROOT, "rust", "target", "debug", "omnidesk-server")
-RUST_DB = "omnidesk_admin_rust"
-NODE_DB = "omnidesk_admin_node"
+RUST_BIN = os.path.join(ROOT, "rust", "target", "debug", "smart-server")
+RUST_DB = "smart_admin_rust"
+NODE_DB = "smart_admin_node"
 NODE_PORT = 3121
 RUST_PORT = 3122
 NODE_REDIS = "13"
@@ -35,8 +35,8 @@ ADMIN_PW = "AdminPassw0rd!2026"
 CORP_ID = "22222222-2222-4222-8222-222222222201"
 SHOP_ID = "22222222-2222-4222-8222-222222222204"
 DOCS_ID = "22222222-2222-4222-8222-222222222203"
-RELEASES_ROOT = "/tmp/omnidesk-admin-test-releases"
-STORAGE_ROOT = "/tmp/omnidesk-admin-test-storage"
+RELEASES_ROOT = "/tmp/smart-admin-test-releases"
+STORAGE_ROOT = "/tmp/smart-admin-test-storage"
 AI_PORT = 18100
 
 ISO_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$")
@@ -63,7 +63,7 @@ DB_PASS = urllib.parse.urlparse(VALS["DATABASE_URL"]).password or ""
 
 def psql(sql, db):
     p = subprocess.run(
-        ["docker", "exec", "omnidesk-postgres", "psql", "-U", "omnidesk", "-d", db,
+        ["docker", "exec", "smart-postgres", "psql", "-U", "smart", "-d", db,
          "-At", "-F", "\t", "-v", "ON_ERROR_STOP=1", "-c", sql],
         capture_output=True, text=True,
     )
@@ -74,7 +74,7 @@ def psql(sql, db):
 
 def redis_cli(args, db):
     p = subprocess.run(
-        ["docker", "exec", "-e", f"REDISCLI_AUTH={REDIS_PW}", "omnidesk-redis",
+        ["docker", "exec", "-e", f"REDISCLI_AUTH={REDIS_PW}", "smart-redis",
          "redis-cli", "-n", db, *args],
         capture_output=True, text=True,
     )
@@ -154,7 +154,7 @@ class Client:
         if raw is not None:
             data = raw
         elif form is not None:
-            boundary = "----omnideskTestBoundary7MA4YWxkTrZu0gW"
+            boundary = "----smartTestBoundary7MA4YWxkTrZu0gW"
             parts = []
             for k, v in form.items():
                 if isinstance(v, tuple):
@@ -287,9 +287,9 @@ class Ctx:
 def setup_dbs():
     for db in (RUST_DB, NODE_DB):
         subprocess.run(
-            ["docker", "exec", "omnidesk-postgres", "psql", "-U", "omnidesk", "-d", "postgres",
+            ["docker", "exec", "smart-postgres", "psql", "-U", "smart", "-d", "postgres",
              "-c", f"DROP DATABASE IF EXISTS {db};",
-             "-c", f"CREATE DATABASE {db} TEMPLATE omnidesk_demo_rust;"],
+             "-c", f"CREATE DATABASE {db} TEMPLATE smart_demo_rust;"],
             check=True, capture_output=True,
         )
     for db in (RUST_DB, NODE_DB):
@@ -320,18 +320,18 @@ def setup_dbs():
 
 
 def start_ai_container():
-    subprocess.run(["docker", "rm", "-f", "omnidesk-ai-admin-test"], capture_output=True)
+    subprocess.run(["docker", "rm", "-f", "smart-ai-admin-test"], capture_output=True)
     cmd = [
-        "docker", "run", "-d", "--name", "omnidesk-ai-admin-test",
-        "--network", "omnidesk-net", "-p", f"127.0.0.1:{AI_PORT}:8100",
-        "-e", f"DATABASE_URL=postgresql://omnidesk:{DB_PASS}@omnidesk-postgres:5432/{NODE_DB}",
+        "docker", "run", "-d", "--name", "smart-ai-admin-test",
+        "--network", "smart-net", "-p", f"127.0.0.1:{AI_PORT}:8100",
+        "-e", f"DATABASE_URL=postgresql://smart:{DB_PASS}@smart-postgres:5432/{NODE_DB}",
         "-e", f"APP_MASTER_KEY={VALS['APP_MASTER_KEY']}",
         "-e", f"JWT_SECRET={VALS['JWT_SECRET']}",
         "-e", f"INTERNAL_API_TOKEN={VALS['INTERNAL_API_TOKEN']}",
         "-e", "NODE_ENV=production",
         "-e", "ALLOW_PRIVATE_AI_ENDPOINTS=true",
-        "-e", "OMNIDESK_SUPERVISED=false",
-        "omnidesk-ai-engine",
+        "-e", "SMART_SUPERVISED=false",
+        "smart-ai-engine",
     ]
     subprocess.run(cmd, check=True, capture_output=True)
     for _ in range(60):
@@ -410,7 +410,7 @@ def read_only_suite(ctx):
         ("cli-skill-meta", "GET", "/api/v1/cli/skill-meta"),
     ]
     # admin_faq routes (if implemented)
-    if b"/api/v1/faqs" in open(os.path.join(ROOT, "rust/crates/omnidesk-server/src/admin_faq.rs"), "rb").read():
+    if b"/api/v1/faqs" in open(os.path.join(ROOT, "rust/crates/smart-server/src/admin_faq.rs"), "rb").read():
         cases += [
             ("faqs", "GET", "/api/v1/faqs"),
             ("faqs-settings", "GET", "/api/v1/faqs/settings"),
@@ -1468,7 +1468,7 @@ def main():
                     p.wait(timeout=5)
                 except Exception:
                     p.kill()
-        subprocess.run(["docker", "rm", "-f", "omnidesk-ai-admin-test"], capture_output=True)
+        subprocess.run(["docker", "rm", "-f", "smart-ai-admin-test"], capture_output=True)
         nlog.close()
         rlog.close()
         wlog.close()

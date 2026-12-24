@@ -42,7 +42,7 @@ const MODE_LABELS: Record<string, string> = {
 };
 
 function getSandboxVisitorUid(siteKey: string): string {
-  const key = `omnidesk_vid_${siteKey}`;
+  const key = `smart_vid_${siteKey}`;
   try {
     const existing = localStorage.getItem(key);
     if (existing && existing.length >= 8) return existing;

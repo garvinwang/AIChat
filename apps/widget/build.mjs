@@ -12,7 +12,7 @@ const builtAt = new Date().toISOString();
 
 const jsBundles = [
   {
-    name: 'omnidesk.js',
+    name: 'smart.js',
     banner: `/* AIChat (客服系统) Production Shadow DOM Widget SDK v2.2.0 | Built ${builtAt} */\n`,
     required: true,
   },
@@ -31,7 +31,7 @@ for (const item of jsBundles) {
   }
   const code = fs.readFileSync(srcFile, 'utf8');
   fs.writeFileSync(path.join(distDir, item.name), item.banner + code, 'utf8');
-  console.log(`[omnidesk-widget] Built ${path.join(distDir, item.name)} (${code.length} bytes)`);
+  console.log(`[smart-widget] Built ${path.join(distDir, item.name)} (${code.length} bytes)`);
 }
 
 const staticFiles = ['chat-page.css', 'preview.html'];
@@ -40,5 +40,5 @@ for (const name of staticFiles) {
   if (!fs.existsSync(srcFile)) continue;
   const content = fs.readFileSync(srcFile, 'utf8');
   fs.writeFileSync(path.join(distDir, name), content, 'utf8');
-  console.log(`[omnidesk-widget] Built ${path.join(distDir, name)} (${content.length} bytes)`);
+  console.log(`[smart-widget] Built ${path.join(distDir, name)} (${content.length} bytes)`);
 }

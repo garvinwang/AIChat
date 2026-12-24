@@ -10,7 +10,7 @@ Covers:
   internal_note filtered, after overlap window, invalid after ignored, not found 404,
   origin not allowed 403, ownership-checked conversationId in ticket payload
 
-Requires docker postgres/redis and template DB omnidesk_demo_rust.
+Requires docker postgres/redis and template DB smart_demo_rust.
 """
 import hashlib
 import hmac
@@ -23,9 +23,9 @@ import urllib.request
 import urllib.error
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-RUST_BIN = os.path.join(ROOT, "rust", "target", "debug", "omnidesk-server")
-RUST_DB = "omnidesk_ticket_rust"
-NODE_DB = "omnidesk_ticket_node"
+RUST_BIN = os.path.join(ROOT, "rust", "target", "debug", "smart-server")
+RUST_DB = "smart_ticket_rust"
+NODE_DB = "smart_ticket_node"
 REDIS_DB = "6"
 PORT = 3102
 BASE = f"http://127.0.0.1:{PORT}"
@@ -48,7 +48,7 @@ REDIS_PW = VALS.get("REDIS_PASSWORD", "")
 
 def psql(sql, db):
     p = subprocess.run(
-        ["docker", "exec", "omnidesk-postgres", "psql", "-U", "omnidesk", "-d", db, "-At", "-F", "\t", "-c", sql],
+        ["docker", "exec", "smart-postgres", "psql", "-U", "smart", "-d", db, "-At", "-F", "\t", "-c", sql],
         capture_output=True, text=True,
     )
     if p.returncode != 0:
@@ -58,7 +58,7 @@ def psql(sql, db):
 
 def redis_cmd(*args):
     p = subprocess.run(
-        ["docker", "exec", "-e", f"REDISCLI_AUTH={REDIS_PW}", "omnidesk-redis", "redis-cli", "-n", REDIS_DB, *args],
+        ["docker", "exec", "-e", f"REDISCLI_AUTH={REDIS_PW}", "smart-redis", "redis-cli", "-n", REDIS_DB, *args],
         capture_output=True, text=True, check=True,
     )
     return p.stdout.strip()
@@ -140,14 +140,14 @@ def sse_post(payload, headers):
 
 def main():
     for db in (RUST_DB, NODE_DB):
-        subprocess.run(["docker", "exec", "omnidesk-postgres", "psql", "-U", "omnidesk", "-d", "postgres",
-                        "-c", f"DROP DATABASE IF EXISTS {db};", "-c", f"CREATE DATABASE {db} TEMPLATE omnidesk_demo_rust;"],
+        subprocess.run(["docker", "exec", "smart-postgres", "psql", "-U", "smart", "-d", "postgres",
+                        "-c", f"DROP DATABASE IF EXISTS {db};", "-c", f"CREATE DATABASE {db} TEMPLATE smart_demo_rust;"],
                        check=True, capture_output=True)
     redis_cmd("FLUSHDB")
 
     env = env_for("rust")
     env["API_PORT"] = str(PORT)
-    env["STORAGE_DIR"] = "/tmp/omnidesk-p0-storage"
+    env["STORAGE_DIR"] = "/tmp/smart-p0-storage"
     env["SEED_DEMO_DATA"] = "false"
     proc = subprocess.Popen([RUST_BIN, "--mode", "serve"], cwd=ROOT, env=env,
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)

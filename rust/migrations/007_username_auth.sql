@@ -1,4 +1,4 @@
--- OmniDesk AI 增量迁移 007: 管理后台切换为用户名 + 密码登录（邮箱改为可选）
+-- Smart AI 增量迁移 007: 管理后台切换为用户名 + 密码登录（邮箱改为可选）
 
 -- 1. 新增 username 字段并允许 email 为空
 ALTER TABLE admin_users
@@ -7,7 +7,7 @@ ALTER TABLE admin_users
 ALTER TABLE admin_users
   ALTER COLUMN email DROP NOT NULL;
 
--- 2. 将已有账号的邮箱平滑回填为简洁用户名（admin@omnidesk.local -> admin），自动处理重名前缀
+-- 2. 将已有账号的邮箱平滑回填为简洁用户名（admin@smart.local -> admin），自动处理重名前缀
 WITH candidates AS (
   SELECT
     id,

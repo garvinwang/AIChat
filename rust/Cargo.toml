@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/omnidesk-server"]
+members = ["crates/smart-server"]
 
 [workspace.package]
 version = "0.1.0"

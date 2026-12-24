@@ -16,9 +16,9 @@ import urllib.parse
 import http.client
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-RUST_BIN = os.path.join(ROOT, "rust", "target", "debug", "omnidesk-server")
-RUST_DB = "omnidesk_faq_rust"
-NODE_DB = "omnidesk_faq_node"
+RUST_BIN = os.path.join(ROOT, "rust", "target", "debug", "smart-server")
+RUST_DB = "smart_faq_rust"
+NODE_DB = "smart_faq_node"
 REDIS_RUST = "10"
 REDIS_NODE = "11"
 PORT = 3107
@@ -45,7 +45,7 @@ VALS = load_env()
 
 def psql(sql, db):
     p = subprocess.run(
-        ["docker", "exec", "omnidesk-postgres", "psql", "-U", "omnidesk", "-d", db, "-At", "-F", "\t", "-c", sql],
+        ["docker", "exec", "smart-postgres", "psql", "-U", "smart", "-d", db, "-At", "-F", "\t", "-c", sql],
         capture_output=True, text=True,
     )
     if p.returncode != 0:
@@ -65,7 +65,7 @@ def env_for(which):
     env["DATABASE_URL"] = db_base + "/" + (NODE_DB if which == "node" else RUST_DB)
     env["REDIS_URL"] = redis_base + "/" + (REDIS_NODE if which == "node" else REDIS_RUST)
     env["RELEASES_DIR"] = "/tmp/nonexistent-releases-for-parity"
-    env["STORAGE_DIR"] = "/tmp/omnidesk-p0-storage"
+    env["STORAGE_DIR"] = "/tmp/smart-p0-storage"
     env["SEED_DEMO_DATA"] = "false"
     return env
 
@@ -140,8 +140,8 @@ def extract_jsonld(html):
 
 def main():
     for db in (RUST_DB, NODE_DB):
-        subprocess.run(["docker", "exec", "omnidesk-postgres", "psql", "-U", "omnidesk", "-d", "postgres",
-                        "-c", f"DROP DATABASE IF EXISTS {db};", "-c", f"CREATE DATABASE {db} TEMPLATE omnidesk_demo_rust;"],
+        subprocess.run(["docker", "exec", "smart-postgres", "psql", "-U", "smart", "-d", "postgres",
+                        "-c", f"DROP DATABASE IF EXISTS {db};", "-c", f"CREATE DATABASE {db} TEMPLATE smart_demo_rust;"],
                        check=True, capture_output=True)
         psql(
             f"INSERT INTO site_faq_domains (tenant_id, site_id, domain, is_primary, protocol, verification_status) VALUES "
@@ -151,7 +151,7 @@ def main():
         )
     for idx in (REDIS_RUST, REDIS_NODE):
         pw = VALS.get("REDIS_PASSWORD", "")
-        subprocess.run(["docker", "exec", "-e", f"REDISCLI_AUTH={pw}", "omnidesk-redis",
+        subprocess.run(["docker", "exec", "-e", f"REDISCLI_AUTH={pw}", "smart-redis",
                         "redis-cli", "-n", idx, "FLUSHDB"], check=True, capture_output=True)
 
     env = env_for("rust")
@@ -246,7 +246,7 @@ def main():
         assert 'data-toc-id="sec-1"' in docs_html and 'data-toc-id="sec-2"' in docs_html and 'data-toc-id="sec-3"' in docs_html
         assert 'data-lang="javascript"' in docs_html
         assert "&#39;project&#39;" in docs_html
-        assert "window.OmniDesk?.setContext" in docs_html
+        assert "window.Smart?.setContext" in docs_html
         ld = extract_jsonld(docs_html)
         assert ld[0]["mainEntity"][0]["name"] == "React / Next.js 单页应用接入客服 Widget 后，切换路由时上下文会自动同步吗？"
         assert ld[0]["mainEntity"][0]["acceptedAnswer"]["text"].startswith("支持自动同步。")

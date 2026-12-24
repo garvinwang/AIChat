@@ -66,7 +66,7 @@ flowchart TB
 2. **商品目录**：新增快照表 `site_products`（sku、名称、价格、单位、属性/图片 JSON、状态、同步时间）。**价格与库存事实源在客户系统**，组合/加购时实时回查客户接口；AIChat 仅做展示用快照 + 定时/手动同步。来源配置走**连接器**（REST），复用 `connectors` 的鉴权与 SSRF 防护。
 3. **规则库**：新增结构化规则存储（站点级、可版本化）。规则分两类：`mapping`（需求特征 → 候选商品组）与 `constraint`（配伍必含/互斥、单日剂量/数量上限、禁忌人群/孕期、组合件数上限、价格带）。后台提供**规则可视化录入**（表格/表单），不要求写代码。**规则引擎是最终裁决方**：`mapping` 用于圈定「LLM 可挑选的候选空间」并判定某商品对某特征的合理性，`constraint` 由引擎强制校验；LLM 只能在圈定空间内生成方案与理由话术——这保证「无规则约束自由组合」这一反目标不会发生。
 4. **组合引擎**：确定性部分在 `apps/ai-engine`（Python）新增 `combination.py`（规则校验/过滤/补足，纯规则、无模型）。LLM 部分新增**结构化特征抽取**（症状/目标/预算/禁忌 多属性 JSON，采用与 `auto_analysis` 一致的 json 结构化输出约定，**不复用 `intent_router` 分类器**），候选生成复用 `chat_reply`（结构化 JSON 输出）。`/v1/combination/compose` 为**单次同步调用**（内部依次执行「召回 → LLM 候选 → 规则校验 → 产出」），结果经 SSE `done` 事件的 `combination` 负载以方案卡形式一次性下发，不进入逐字流，避免拖慢正文流式体验。MVP 不新增 scene，后续如需要再拆 `combination` 场景。
-5. **对话协议**：扩展 SSE `done` 事件与对话消息类型，新增 `combination` 负载（plan 列表 + 待确认态），与现有 `showLeadCard`/`followups` 同级；新增访客动作 `combination/select`、`combination/confirm`。前台三端（`omnidesk.js` / `chat-page.js` / 沙盒 / 工作台）新增「方案卡」渲染组件。**MVP 的「微调」限定为**：改数量 / 删单件（客户端编辑后走确定性规则重校验，不重新触发 LLM）；「换一套」若需新候选才重新调用引擎。
+5. **对话协议**：扩展 SSE `done` 事件与对话消息类型，新增 `combination` 负载（plan 列表 + 待确认态），与现有 `showLeadCard`/`followups` 同级；新增访客动作 `combination/select`、`combination/confirm`。前台三端（`smart.js` / `chat-page.js` / 沙盒 / 工作台）新增「方案卡」渲染组件。**MVP 的「微调」限定为**：改数量 / 删单件（客户端编辑后走确定性规则重校验，不重新触发 LLM）；「换一套」若需新候选才重新调用引擎。
 6. **加购与结算**：加购由**后端**调用客户「加购」连接器（含站点级鉴权），**密钥不出现在浏览器**；返回结算 URL 后以前端「去结算」按钮跳转（新标签/当前页同现有独立页打开策略）。**⚠ 待与客户系统确认（见下「待确认」）**：访客购物车身份的承接方式（自建购物车返结算链接 / 按访客会话加购 / 仅深链带 SKU）。
 7. **实价/库存确认契约**：确认组合时后端**实时回查客户接口**取最新价与库存；价格变动则以最新价让访客重确认；某件缺货时**部分加购 + 明确提醒**（不整单回滚），并把结果状态写入事件表。
 10. **兜底与合规**：规则校验不通过 → 修正后重出，仍失败 → 转人工（沿用 `handoff_pending`）；方案卡固定附免责文案「方案依据站点商品规则生成，非医疗建议」；所有组合交互写审计。
@@ -88,7 +88,7 @@ flowchart TB
 - **后端** `apps/api/src/modules/`：新增 `products.controller.ts`（目录同步/对账）、`combination-rules.controller.ts`（规则 CRUD）、`combination.controller.ts`（组合编排、确认、加购、结算 URL）；`widget.controller.ts` 扩展 `combination/select`、`combination/confirm` 公开端点；`conversations.controller.ts` 记录组合事件。
 - **连接器执行运行时（新增工作项，规模较大）**：当前 `connectors` 仅 CRUD，**缺少真正发起鉴权出站调用的运行时**。需新增 `connector-runtime`（服务内）：SSRF 校验、鉴权解密与应用（Bearer/Basic/自定义头）、字段映射、重试、幂等；商品同步、实价/库存回查、加购均依赖它。
 - **中台** `apps/console/src/`：`SitesPage` 新增「组合购买」Tab；新增「组合方案」管理页（商品对账、规则录入、事件流水）；`InboxPage` 方案卡回放视图。
-- **前台** `apps/widget/src/`：`omnidesk.js`、`chat-page.js`、`chat-page.css` 新增方案卡渲染与「选这套/换一套/去结算」交互。
+- **前台** `apps/widget/src/`：`smart.js`、`chat-page.js`、`chat-page.css` 新增方案卡渲染与「选这套/换一套/去结算」交互。
 - **迁移与种子**：`apps/api/src/db/migrations/015_combinable_purchase.sql`；示例站点预置一条「睡眠改善」示例规则与示例商品，方便演示。
 - **文档**：`README.md` 架构图与特性；本文档归档后补充使用说明。
 

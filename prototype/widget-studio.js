@@ -58,7 +58,7 @@
       category: "安全鉴权",
       title: "HMAC-SHA256 登录态验签与防重放规范",
       summary: "保障查订单、查账单等敏感工具仅对已认证用户开放。",
-      body: "宿主后端使用站点专属 hmacSecret，对 `${user.id}:${unixTimestamp}` 计算 SHA-256 摘要并通过 OmniDeskSettings.user.hmac 下发。服务端校验签名及 5 分钟时间窗口通过后，方可触发需认证的 AOP 业务流程。"
+      body: "宿主后端使用站点专属 hmacSecret，对 `${user.id}:${unixTimestamp}` 计算 SHA-256 摘要并通过 SmartSettings.user.hmac 下发。服务端校验签名及 5 分钟时间窗口通过后，方可触发需认证的 AOP 业务流程。"
     },
     {
       id: "art_4",

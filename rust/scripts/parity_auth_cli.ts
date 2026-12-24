@@ -77,8 +77,8 @@ function normalizeError(err: any) {
 async function runGuard(req: any, scopes: string[]) {
   const reflector = {
     getAllAndOverride(key: string) {
-      if (key === 'omnidesk:isPublic') return false;
-      if (key === 'omnidesk:requiredScopes') return scopes;
+      if (key === 'smart:isPublic') return false;
+      if (key === 'smart:requiredScopes') return scopes;
       return undefined;
     },
   } as any;

@@ -5,17 +5,17 @@ WORKDIR /app
 COPY rust ./rust
 COPY infra/postgres/init ./infra/postgres/init
 WORKDIR /app/rust
-RUN cargo build --release --bin omnidesk-server
+RUN cargo build --release --bin smart-server
 
 FROM rust:1-slim-bookworm
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates curl \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
-COPY --from=builder /app/rust/target/release/omnidesk-server /usr/local/bin/omnidesk-server
+COPY --from=builder /app/rust/target/release/smart-server /usr/local/bin/smart-server
 ENV API_HOST=0.0.0.0 \
     API_PORT=3100 \
-    OMNIDESK_DRAIN_TIMEOUT_SEC=120 \
-    OMNIDESK_ROLLOUT_TIMEOUT_SEC=45
+    SMART_DRAIN_TIMEOUT_SEC=120 \
+    SMART_ROLLOUT_TIMEOUT_SEC=45
 EXPOSE 3100
-CMD ["omnidesk-server", "--mode", "supervisor"]
+CMD ["smart-server", "--mode", "supervisor"]

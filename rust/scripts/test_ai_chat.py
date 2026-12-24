@@ -24,9 +24,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-RUST_BIN = os.path.join(ROOT, "rust", "target", "debug", "omnidesk-server")
-RUST_DB = "omnidesk_chat_rust"
-NODE_DB = "omnidesk_chat_py"
+RUST_BIN = os.path.join(ROOT, "rust", "target", "debug", "smart-server")
+RUST_DB = "smart_chat_rust"
+NODE_DB = "smart_chat_py"
 MOCK_PORT = 18330
 RUST_PORT = 3114
 TENANT = "11111111-1111-4111-8111-111111111111"
@@ -58,7 +58,7 @@ def load_env():
 VALS = load_env()
 AES_KEY = hashlib.sha256(VALS.get("APP_MASTER_KEY", "").encode("utf-8")).digest()
 HOST_DB_PASS = urllib.parse.urlparse(VALS["DATABASE_URL"]).password or ""
-PY_DB_URL = f"postgresql://omnidesk:{HOST_DB_PASS}@postgres:5432/{NODE_DB}"
+PY_DB_URL = f"postgresql://smart:{HOST_DB_PASS}@postgres:5432/{NODE_DB}"
 
 with open(os.path.join(ROOT, "rust", "scripts", "parity_ai_gateway.py")) as f:
     PY_PROBE_SCRIPT = f.read()
@@ -76,7 +76,7 @@ def enc_secret(plain: str) -> str:
 
 def psql(sql, db):
     p = subprocess.run(
-        ["docker", "exec", "omnidesk-postgres", "psql", "-U", "omnidesk", "-d", db, "-At", "-F", "\t", "-v", "ON_ERROR_STOP=1", "-c", sql],
+        ["docker", "exec", "smart-postgres", "psql", "-U", "smart", "-d", db, "-At", "-F", "\t", "-v", "ON_ERROR_STOP=1", "-c", sql],
         capture_output=True, text=True,
     )
     if p.returncode != 0:
@@ -292,7 +292,7 @@ def run_py_probe(payload):
            "-e", f"APP_MASTER_KEY={VALS.get('APP_MASTER_KEY', '')}"]
     for k, v in envs.items():
         cmd += ["-e", f"{k}={v}"]
-    cmd += ["omnidesk-ai-engine", "python", "-c", PY_PROBE_SCRIPT]
+    cmd += ["smart-ai-engine", "python", "-c", PY_PROBE_SCRIPT]
     p = subprocess.run(
         cmd, input=json.dumps(payload, ensure_ascii=False), capture_output=True, text=True, timeout=180,
     )
@@ -456,8 +456,8 @@ def parse_sse(raw):
 
 def main():
     for db in (RUST_DB, NODE_DB):
-        subprocess.run(["docker", "exec", "omnidesk-postgres", "psql", "-U", "omnidesk", "-d", "postgres",
-                        "-c", f"DROP DATABASE IF EXISTS {db};", "-c", f"CREATE DATABASE {db} TEMPLATE omnidesk_demo_rust;"],
+        subprocess.run(["docker", "exec", "smart-postgres", "psql", "-U", "smart", "-d", "postgres",
+                        "-c", f"DROP DATABASE IF EXISTS {db};", "-c", f"CREATE DATABASE {db} TEMPLATE smart_demo_rust;"],
                        check=True, capture_output=True)
     seed_target(RUST_DB, "rust")
     seed_target(NODE_DB, "py")
@@ -996,7 +996,7 @@ def main():
             "AI_ENGINE_URL": "http://127.0.0.1:9",
             "SEED_DEMO_DATA": "false",
         })
-        logf = open("/tmp/omnidesk-ai-chat-http.log", "w")
+        logf = open("/tmp/smart-ai-chat-http.log", "w")
         server = subprocess.Popen([RUST_BIN, "--mode", "serve"], cwd=ROOT, env=senv, stdout=logf, stderr=subprocess.STDOUT)
         for _ in range(120):
             try:
@@ -1006,7 +1006,7 @@ def main():
             except Exception:
                 time.sleep(0.25)
         else:
-            raise RuntimeError("rust server not ready (see /tmp/omnidesk-ai-chat-http.log)")
+            raise RuntimeError("rust server not ready (see /tmp/smart-ai-chat-http.log)")
         IH = {"X-Internal-Token": INTERNAL_TOKEN}
 
         st, _, body = http_req("POST", "/v1/chat/respond", {"Content-Type": "application/json"}, make_req())

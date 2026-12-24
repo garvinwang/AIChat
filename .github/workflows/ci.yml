@@ -70,4 +70,4 @@ jobs:
         run: python -m pip install --upgrade pip cryptography
 
       - name: Cross-language crypto interop gate (Node <-> Python <-> Rust)
-        run: BIN=rust/target/release/omnidesk-server bash rust/scripts/crypto_interop_gate.sh
+        run: BIN=rust/target/release/smart-server bash rust/scripts/crypto_interop_gate.sh

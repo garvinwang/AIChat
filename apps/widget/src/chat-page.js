@@ -1,7 +1,7 @@
 (function () {
-  if (typeof window === 'undefined' || !window.__OMNIDESK_CHAT_BOOT__) return;
+  if (typeof window === 'undefined' || !window.__SMART_CHAT_BOOT__) return;
 
-  var BOOT = window.__OMNIDESK_CHAT_BOOT__;
+  var BOOT = window.__SMART_CHAT_BOOT__;
   var API_BASE = String(BOOT.apiBase || (window.location.origin + '/api/v1')).replace(/\/+$/, '');
   var SITE_KEY = String(BOOT.siteKey || '');
   var CFG = BOOT.chatPageConfig || {};
@@ -20,7 +20,7 @@
 
   // Cross-domain visitorUid reconciliation
   function resolveVisitorUid() {
-    var key = 'omnidesk_vid_' + SITE_KEY;
+    var key = 'smart_vid_' + SITE_KEY;
     var incoming = String(CTX.visitorUid || '').trim();
     if (incoming && incoming.length >= 6) {
       try {
@@ -166,7 +166,7 @@
   }
 
   // ---- Gentle Web Audio Notification Chime (Zero external audio files) ----
-  var soundPrefKey = 'omnidesk_chat_sound_' + SITE_KEY;
+  var soundPrefKey = 'smart_chat_sound_' + SITE_KEY;
   var soundEnabled = CFG.soundEnabledDefault !== false;
   try {
     var savedSound = window.localStorage.getItem(soundPrefKey);
@@ -346,7 +346,7 @@
     // 2. Optional session persistence if enabled on site
     if (MKT.persistVisitorHistory) {
       try {
-        var raw = window.sessionStorage.getItem('omnidesk_standalone_sess_' + SITE_KEY);
+        var raw = window.sessionStorage.getItem('smart_standalone_sess_' + SITE_KEY);
         if (raw) {
           var parsed = JSON.parse(raw);
           if (parsed && Array.isArray(parsed.messages) && parsed.messages.length > 0) {
@@ -369,7 +369,7 @@
   }
 
   function saveSessionIfEnabled() {
-    var sk = 'omnidesk_standalone_sess_' + SITE_KEY;
+    var sk = 'smart_standalone_sess_' + SITE_KEY;
     if (!MKT.persistVisitorHistory) {
       try {
         window.sessionStorage.removeItem(sk);

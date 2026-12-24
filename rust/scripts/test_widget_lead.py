@@ -20,9 +20,9 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-RUST_BIN = os.path.join(ROOT, "rust", "target", "debug", "omnidesk-server")
-RUST_DB = "omnidesk_lead_rust"
-NODE_DB = "omnidesk_lead_node"
+RUST_BIN = os.path.join(ROOT, "rust", "target", "debug", "smart-server")
+RUST_DB = "smart_lead_rust"
+NODE_DB = "smart_lead_node"
 REDIS_RUST = "7"
 REDIS_NODE = "8"
 PORT = 3103
@@ -121,7 +121,7 @@ REDIS_PW = VALS.get("REDIS_PASSWORD", "")
 
 def psql(sql, db):
     p = subprocess.run(
-        ["docker", "exec", "omnidesk-postgres", "psql", "-U", "omnidesk", "-d", db, "-At", "-F", "\t", "-c", sql],
+        ["docker", "exec", "smart-postgres", "psql", "-U", "smart", "-d", db, "-At", "-F", "\t", "-c", sql],
         capture_output=True, text=True,
     )
     if p.returncode != 0:
@@ -141,7 +141,7 @@ def env_for(which):
     env["DATABASE_URL"] = db_base + "/" + (NODE_DB if which == "node" else RUST_DB)
     env["REDIS_URL"] = redis_base + "/" + (REDIS_NODE if which == "node" else REDIS_RUST)
     env["AI_ENGINE_URL"] = f"http://127.0.0.1:{MOCK_PORT}"
-    env["STORAGE_DIR"] = "/tmp/omnidesk-p0-storage"
+    env["STORAGE_DIR"] = "/tmp/smart-p0-storage"
     env["SEED_DEMO_DATA"] = "false"
     return env
 
@@ -193,11 +193,11 @@ def norm_resp(resp):
 
 def main():
     for db in (RUST_DB, NODE_DB):
-        subprocess.run(["docker", "exec", "omnidesk-postgres", "psql", "-U", "omnidesk", "-d", "postgres",
-                        "-c", f"DROP DATABASE IF EXISTS {db};", "-c", f"CREATE DATABASE {db} TEMPLATE omnidesk_demo_rust;"],
+        subprocess.run(["docker", "exec", "smart-postgres", "psql", "-U", "smart", "-d", "postgres",
+                        "-c", f"DROP DATABASE IF EXISTS {db};", "-c", f"CREATE DATABASE {db} TEMPLATE smart_demo_rust;"],
                        check=True, capture_output=True)
     for idx in (REDIS_RUST, REDIS_NODE):
-        subprocess.run(["docker", "exec", "-e", f"REDISCLI_AUTH={REDIS_PW}", "omnidesk-redis",
+        subprocess.run(["docker", "exec", "-e", f"REDISCLI_AUTH={REDIS_PW}", "smart-redis",
                         "redis-cli", "-n", idx, "FLUSHDB"], check=True, capture_output=True)
 
     psql(f"DELETE FROM ai_providers WHERE tenant_id='11111111-1111-4111-8111-111111111111'", RUST_DB)
