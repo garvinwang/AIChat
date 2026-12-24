@@ -54,3 +54,10 @@ lands on a fresh database.
 `apps/ai-engine/app/crypto_utils.py`: AES-256-GCM `v1:...` (key =
 sha256(APP_MASTER_KEY)), JWT HS256, HMAC-SHA256 `syncToken` / handoff auth, and
 scrypt password hashes.
+
+## P1 widget chat stream
+
+- `POST /api/v1/widget/chat/stream` — SSE (`meta` → optional `status` → `delta`* → `done`),
+  calls the Python AI engine's `/v1/chat/stream` (streamed passthrough) and falls back to
+  `/v1/chat/respond` + `api-fallback` when unreachable.
+- E2E test: `python3 rust/scripts/test_widget_stream.py` (needs docker PG/Redis + `omnidesk_demo_rust` template DB).

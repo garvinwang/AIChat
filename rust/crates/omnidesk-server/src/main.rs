@@ -1,3 +1,4 @@
+mod ai_client;
 mod ai_health;
 mod chat_page_config;
 mod config;
@@ -11,6 +12,7 @@ mod marketing_defaults;
 mod migrate;
 mod parity;
 mod prompts;
+mod realtime;
 mod redis_client;
 mod site_origin;
 mod state;
@@ -18,9 +20,11 @@ mod storage;
 mod unconverted;
 mod util;
 mod widget;
+mod widget_stream;
 
 use axum::http::{HeaderName, Request};
-use axum::{routing::get, Json, Router};
+use axum::routing::{get, post};
+use axum::{Json, Router};
 use clap::{Parser, ValueEnum};
 use config::Config;
 use error::ApiError;
@@ -74,6 +78,7 @@ fn build_router(state: Arc<AppState>) -> Router {
     Router::new()
         .route("/healthz", get(healthz))
         .route("/api/health", get(health::api_health))
+        .route("/api/v1/widget/chat/stream", post(widget_stream::chat_stream_handler))
         .fallback(fallback_not_found)
         .layer(
             TraceLayer::new_for_http().make_span_with(|req: &Request<_>| {
@@ -135,7 +140,11 @@ async fn run_serve(cfg: Config) -> Result<(), Box<dyn std::error::Error>> {
     let addr = format!("{}:{}", cfg.api_host, cfg.api_port);
     let listener = tokio::net::TcpListener::bind(&addr).await?;
     tracing::info!(%addr, "omnidesk-server listening");
-    axum::serve(listener, app).await?;
+    axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+    )
+    .await?;
     Ok(())
 }
 
