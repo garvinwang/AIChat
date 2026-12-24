@@ -542,9 +542,23 @@ pub async fn portal_dispatch(
         .filter(|rest| rest.is_empty() || rest.starts_with('/'))
         .unwrap_or(&raw_path);
     let sub = if stripped.is_empty() { "/" } else { stripped };
+    let mut host_for_match = header_first(&headers, "x-forwarded-host");
+    if host_for_match.is_empty() {
+        host_for_match = header_first(&headers, "host");
+    }
+    let chat_match = crate::chat_page_render::resolve_site_by_chat_host(&state, &host_for_match).await;
 
     if sub == "/" {
-        // NOTE: chat-domain standalone page branch is added in task 2.8.
+        if let Some(cm) = &chat_match {
+            return crate::chat_page_render::render_standalone_page(
+                &state,
+                &headers,
+                &cm.site_key,
+                "custom_domain",
+                &q,
+            )
+            .await;
+        }
         let (req_meta, all_sites, platform, site) = match resolve_custom_domain(&state, &headers, &uri).await {
             Ok(v) => v,
             Err(resp) => return resp,
@@ -565,6 +579,12 @@ pub async fn portal_dispatch(
     }
 
     if sub == "/robots.txt" {
+        if chat_match.is_some() {
+            let mut resp = Response::new(Body::from("User-agent: *\nDisallow: /\n"));
+            resp.headers_mut()
+                .insert(CONTENT_TYPE, HeaderValue::from_static("text/plain; charset=utf-8"));
+            return resp;
+        }
         let (req_meta, _all_sites, platform, site) = match resolve_custom_domain(&state, &headers, &uri).await {
             Ok(v) => v,
             Err(resp) => return resp,
@@ -674,6 +694,19 @@ pub async fn portal_dispatch(
     }
 
     // fallback: _portal/*path
+    if chat_match.is_some() {
+        if sub == "/favicon.ico" {
+            return StatusCode::NO_CONTENT.into_response();
+        }
+        let raw_qs = uri.query().unwrap_or("");
+        let location = if raw_qs.is_empty() { "/".to_string() } else { format!("/?{raw_qs}") };
+        let mut resp = Response::new(Body::empty());
+        *resp.status_mut() = StatusCode::FOUND;
+        if let Ok(hv) = HeaderValue::from_str(&location) {
+            resp.headers_mut().insert(LOCATION, hv);
+        }
+        return resp;
+    }
     let (req_meta, _all_sites, platform, site) = match resolve_custom_domain(&state, &headers, &uri).await {
         Ok(v) => v,
         Err(resp) => return resp,

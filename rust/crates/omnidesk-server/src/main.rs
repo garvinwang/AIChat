@@ -3,6 +3,7 @@ mod ai_health;
 mod auth;
 mod chat_page;
 mod chat_page_config;
+mod chat_page_render;
 mod config;
 mod crypto;
 mod crypto_gate;
@@ -111,6 +112,7 @@ fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/v1/public/faqs/{slug}/feedback", post(faq_public::submit_public_feedback))
         .route("/api/v1/public/faq-domain/allow-tls", get(faq_public::allow_tls))
         .route("/api/v1/public/custom-domain/allow-tls", get(faq_public::allow_tls))
+        .route("/chat/{site_key}", get(chat_page_render::render_platform_chat_page))
         .route(
             "/api/v1/widget/handoff-ticket",
             post(widget_sync::create_handoff_ticket_handler),

@@ -88,3 +88,10 @@ scrypt password hashes.
 - `GET /api/v1/public/faqs`, `POST /api/v1/public/faqs/:slug/feedback`,
   `GET /api/v1/public/{faq-domain,custom-domain}/allow-tls`
 - E2E + Node HTML parity: `python3 rust/scripts/test_faq_portal.py` (requires template DB `omnidesk_demo_rust`)
+
+## P1 standalone chat page SSR (task 2.8)
+
+- `GET /chat/:siteKey` (+ `/_portal*` chat-domain host branch) — SSR standalone chat page
+  with `window.__OMNIDESK_CHAT_BOOT__` payload, ticket consumption, handoff user/conversation,
+  disabled/paused pages, platform-path redirect rules
+- E2E + Node parity: `python3 rust/scripts/test_chat_page.py`
