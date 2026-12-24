@@ -10,8 +10,10 @@ import sys
 sys.path.insert(0, "/app/apps/ai-engine")
 
 import psycopg  # noqa: E402
+from app.crypto_utils import scrub_pii  # noqa: E402
 from app.gateway import DATABASE_URL, ProviderGateway, RuntimeResolver, normalize_embedding_1536  # noqa: E402
 from app.rag_and_docs import _tokenize, find_duplicate_chunk, hybrid_search_chunks  # noqa: E402
+from app import main as ai_main  # noqa: E402
 
 
 async def dispatch(resolver, gateway, a):
@@ -99,6 +101,58 @@ async def dispatch(resolver, gateway, a):
         return resolver.get_active_chat_runtime(tenant, site_id)
     if action == "active_embedding":
         return resolver.get_active_embedding_runtime(tenant, site_id)
+    if action == "scrub_pii":
+        return scrub_pii(a.get("text") or "")
+    if action == "strip_jargon":
+        return ai_main._strip_frontstage_jargon(a.get("text") or "")
+    if action == "detect_lead":
+        return ai_main._detect_lead_contact(a.get("text") or "")
+    if action == "persona_prompt":
+        req = ai_main.ChatRespondRequest(**(a.get("request") or {}))
+        ctx = await ai_main._prepare_chat_context(req)
+        sp, messages = ai_main._build_llm_messages(req, ctx)
+        return {
+            "systemPrompt": sp,
+            "messages": messages,
+            "cfg": ctx["cfg"],
+            "chunks": ctx["chunks"],
+            "detectedNow": ctx["detected_now"],
+            "showLeadCard": ctx["show_lead_card"],
+            "citations": ctx["citations"],
+            "topScore": ctx["top_score"],
+            "ragEngine": ctx["rag_engine"],
+            "chatMode": ctx["chat_mode"],
+            "promptProfile": ctx["prompt_profile"],
+            "explicitHandoff": ctx["explicit_handoff"],
+            "alreadyCaptured": ctx["already_captured"],
+            "hasLiveLlm": ctx["has_live_llm"],
+        }
+    if action == "persona_respond":
+        req = ai_main.ChatRespondRequest(**(a.get("request") or {}))
+        return await ai_main.chat_respond(req, x_internal_token=ai_main.INTERNAL_API_TOKEN)
+    if action == "persona_stream":
+        req = ai_main.ChatRespondRequest(**(a.get("request") or {}))
+        resp = await ai_main.chat_stream(req, x_internal_token=ai_main.INTERNAL_API_TOKEN)
+        raw_chunks = []
+        async for chunk in resp.body_iterator:
+            if isinstance(chunk, bytes):
+                chunk = chunk.decode("utf-8")
+            raw_chunks.append(chunk)
+        raw = "".join(raw_chunks)
+        events = []
+        for block in raw.split("\n\n"):
+            if not block.strip():
+                continue
+            ev = None
+            data_lines = []
+            for line in block.splitlines():
+                if line.startswith("event:"):
+                    ev = line[6:].strip()
+                elif line.startswith("data:"):
+                    data_lines.append(line[5:].strip())
+            if ev is not None and data_lines:
+                events.append([ev, json.loads("\n".join(data_lines))])
+        return events
     if action == "rag_search":
         items, engine = await hybrid_search_chunks(
             gateway=gateway,

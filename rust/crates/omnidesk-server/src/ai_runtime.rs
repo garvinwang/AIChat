@@ -15,7 +15,7 @@ use axum::Json;
 use serde_json::{json, Map, Value};
 use std::sync::Arc;
 
-fn verify_internal_token(state: &AppState, headers: &HeaderMap) -> Result<(), Response> {
+pub(crate) fn verify_internal_token(state: &AppState, headers: &HeaderMap) -> Result<(), Response> {
     let expected = &state.cfg.internal_api_token;
     if expected.is_empty() {
         return Ok(());

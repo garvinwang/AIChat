@@ -270,6 +270,33 @@ pub async fn run_gateway_probe() -> Result<(), Box<dyn std::error::Error>> {
             }
             "active_chat" => resolver.get_active_chat_runtime(tenant, site_id).await,
             "active_embedding" => resolver.get_active_embedding_runtime(tenant, site_id).await,
+            "scrub_pii" => {
+                let text = a.get("text").and_then(|v| v.as_str()).unwrap_or("");
+                json!(crate::ai_chat::scrub_pii(text))
+            }
+            "strip_jargon" => {
+                let text = a.get("text").and_then(|v| v.as_str()).unwrap_or("");
+                json!(crate::ai_chat::strip_frontstage_jargon(text))
+            }
+            "detect_lead" => {
+                let text = a.get("text").and_then(|v| v.as_str()).unwrap_or("");
+                crate::ai_chat::detect_lead_contact(text).unwrap_or(Value::Null)
+            }
+            "persona_prompt" | "persona_respond" | "persona_stream" => {
+                let req_val = a.get("request").cloned().unwrap_or_else(|| json!({}));
+                match crate::ai_chat::ChatRequest::from_value(&req_val) {
+                    Err(msg) => json!({"error": msg}),
+                    Ok(req) => {
+                        if action == "persona_prompt" {
+                            crate::ai_chat::build_prompt_debug(&gateway, &pool, &req).await
+                        } else if action == "persona_respond" {
+                            crate::ai_chat::respond_chat(&gateway, &pool, &req).await
+                        } else {
+                            Value::Array(crate::ai_chat::chat_stream_events(&gateway, &pool, &req).await)
+                        }
+                    }
+                }
+            }
             "rag_search" => {
                 let query = a.get("query").and_then(|v| v.as_str()).unwrap_or("");
                 let audience = a.get("audience").and_then(|v| v.as_str());

@@ -1,3 +1,4 @@
+mod ai_chat;
 mod ai_client;
 mod ai_gateway;
 mod ai_health;
@@ -125,6 +126,8 @@ fn build_router(state: Arc<AppState>) -> Router {
         .route("/v1/runtime/test-embedding", post(ai_runtime::test_embedding))
         .route("/v1/embeddings", post(ai_runtime::create_embeddings))
         .route("/v1/rag/search", post(ai_runtime::rag_search))
+        .route("/v1/chat/respond", post(ai_chat::chat_respond_handler))
+        .route("/v1/chat/stream", post(ai_chat::chat_stream_handler))
         .route(
             "/api/v1/public/site-assets/{site_id}/{filename}",
             get(site_assets::get_public_brand_asset),

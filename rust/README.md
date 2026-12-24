@@ -136,3 +136,15 @@ scrypt password hashes.
 - `normalize_embedding_1536` parity covered by probe action (`normalize`).
 - HTTP endpoint: `POST /v1/rag/search` (`{"query","engine","items"}`).
 - E2E: `python3 rust/scripts/test_hybrid_rag.py`
+
+## P2 persona / conversation state machine (task 3.3)
+
+- `ai_chat.rs` — port of the persona & script state machine from `apps/ai-engine/app/main.py`:
+  prompt profile / marketing config normalization, lead contact detection (phone, Chinese digits,
+  WeChat), `scrub_pii`, frontstage jargon stripping, persona system prompt, deterministic reply
+  state machine (lead capture, handoff, billing guardrail, order, objection, KB hit, no-hit),
+  lead-card timing, followups, LLM message building and `_finalize_chat_payload`.
+- HTTP endpoints: `POST /v1/chat/respond`, `POST /v1/chat/stream` (SSE status/delta/done).
+- Probe actions: `scrub_pii`, `strip_jargon`, `detect_lead`, `persona_prompt`, `persona_respond`,
+  `persona_stream` (parity with Python main.py).
+- E2E: `python3 rust/scripts/test_ai_chat.py`
