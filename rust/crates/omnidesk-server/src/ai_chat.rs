@@ -789,6 +789,7 @@ pub struct ChatCtx {
     pub explicit_handoff: bool,
     pub show_lead_card: bool,
     pub has_live_llm: bool,
+    pub chat_runtime: Value,
 }
 
 fn chunk_score(c: &Value) -> f64 {
@@ -1207,6 +1208,7 @@ pub async fn prepare_chat_context(
         explicit_handoff,
         show_lead_card,
         has_live_llm,
+        chat_runtime,
     }
 }
 
@@ -2027,4 +2029,203 @@ mod tests {
         assert_eq!(cfg.sla_text, "SLA");
         assert_eq!(cfg.temperature_override, Some(0.7));
     }
+}
+
+
+/// Port of POST /v1/prompts/test (PromptTestRequest) from main.py.
+pub async fn run_prompt_test(
+    gateway: &ProviderGateway,
+    pool: &PgPool,
+    req: &ChatRequest,
+    dry_run_only: bool,
+) -> Value {
+    let started = std::time::Instant::now();
+    let ctx = prepare_chat_context(gateway, pool, req).await;
+    let cfg = &ctx.cfg;
+    let rag_engine = ctx.rag_engine.clone();
+    let (compiled_prompt, llm_messages) = build_llm_messages(req, &ctx);
+    let rag_hits: Vec<Value> = ctx
+        .chunks
+        .iter()
+        .map(|c| {
+            json!({
+                "chunkId": c.get("chunkId").cloned().unwrap_or(Value::Null),
+                "sourceId": c.get("sourceId").cloned().unwrap_or(Value::Null),
+                "sourceTitle": c.get("sourceTitle").cloned().unwrap_or(Value::Null),
+                "sourceType": c.get("sourceType").cloned().unwrap_or_else(|| json!("knowledge")),
+                "content": first_chars(&chunk_str(c, "content"), 400),
+                "score": c.get("score").cloned().unwrap_or(Value::Null),
+            })
+        })
+        .collect();
+
+    let payload: Value = if dry_run_only {
+        finalize_chat_payload(
+            req,
+            &ctx,
+            "（仅编译提示词与知识检索预览，未触发真实大模型调用）",
+            ctx.top_score,
+            "平和",
+            false,
+            None,
+            lead_capture_tool_calls(req, ctx.detected_now.as_ref()),
+            &format!("dry-run+{rag_engine}"),
+            ctx.show_lead_card,
+        )
+    } else if ctx.has_live_llm && !ctx.explicit_handoff {
+        let llm_res = gateway
+            .chat_completion(
+                &req.tenant_id,
+                "chat_reply",
+                &llm_messages,
+                Some(&req.site_id),
+                false,
+                cfg.temperature_override,
+                None,
+            )
+            .await;
+        match llm_res {
+            Some(res)
+                if res
+                    .get("text")
+                    .and_then(|v| v.as_str())
+                    .filter(|s| !s.is_empty())
+                    .is_some() =>
+            {
+                let llm_text = res.get("text").and_then(|v| v.as_str()).unwrap_or("");
+                let raw_reply = if req.policy.supervisor_enabled {
+                    scrub_pii(llm_text)
+                } else {
+                    llm_text.to_string()
+                };
+                let top_score = ctx
+                    .top_score
+                    .max(if !ctx.chunks.is_empty() { 0.9 } else { 0.8 });
+                let has_detected = ctx
+                    .detected_now
+                    .as_ref()
+                    .map(|v| py_truthy(Some(v)))
+                    .unwrap_or(false);
+                let sentiment = if has_detected
+                    || is_high_intent(&ctx.text, &ctx.cfg.high_intent_keywords)
+                {
+                    "高意向"
+                } else {
+                    "平和"
+                };
+                let model = res
+                    .get("model")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string();
+                finalize_chat_payload(
+                    req,
+                    &ctx,
+                    &raw_reply,
+                    top_score,
+                    sentiment,
+                    false,
+                    None,
+                    lead_capture_tool_calls(req, ctx.detected_now.as_ref()),
+                    &format!("llm({model})+{rag_engine}"),
+                    ctx.show_lead_card,
+                )
+            }
+            _ => {
+                let det = build_deterministic_reply(req, &ctx);
+                finalize_chat_payload(
+                    req,
+                    &ctx,
+                    &det.reply,
+                    det.top_score,
+                    &det.sentiment,
+                    det.handoff,
+                    det.handoff_reason.as_deref(),
+                    det.tool_calls,
+                    &format!("{rag_engine}-llm-fallback"),
+                    det.show_lead_card,
+                )
+            }
+        }
+    } else {
+        let det = build_deterministic_reply(req, &ctx);
+        finalize_chat_payload(
+            req,
+            &ctx,
+            &det.reply,
+            det.top_score,
+            &det.sentiment,
+            det.handoff,
+            det.handoff_reason.as_deref(),
+            det.tool_calls,
+            &format!("{rag_engine}-persona-{}", ctx.chat_mode),
+            det.show_lead_card,
+        )
+    };
+
+    let mut out = payload.as_object().cloned().unwrap_or_default();
+    out.insert("compiledSystemPrompt".into(), json!(compiled_prompt));
+    out.insert("ragEngine".into(), json!(rag_engine));
+    out.insert("ragHits".into(), json!(rag_hits));
+    out.insert(
+        "llmConfigured".into(),
+        json!(
+            ctx.chat_runtime
+                .get("configured")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false)
+        ),
+    );
+    out.insert(
+        "activeModel".into(),
+        ctx.chat_runtime.get("model").cloned().unwrap_or(Value::Null),
+    );
+    out.insert(
+        "activeProviderName".into(),
+        ctx.chat_runtime
+            .get("providerName")
+            .cloned()
+            .unwrap_or(Value::Null),
+    );
+    out.insert(
+        "latencyMs".into(),
+        json!(started.elapsed().as_millis() as i64),
+    );
+    Value::Object(out)
+}
+
+pub async fn prompt_test_handler(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    if let Err(resp) = verify_internal_token(&state, &headers) {
+        return resp;
+    }
+    let v: Value = match serde_json::from_slice(&body) {
+        Ok(v) => v,
+        Err(_) => {
+            return (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                Json(json!({"detail": "Invalid request payload"})),
+            )
+                .into_response()
+        }
+    };
+    let dry_run_only = v
+        .get("dryRunOnly")
+        .and_then(|x| x.as_bool())
+        .unwrap_or(false);
+    let req = match ChatRequest::from_value(&v) {
+        Ok(r) => r,
+        Err(msg) => {
+            return (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                Json(json!({"detail": msg})),
+            )
+                .into_response()
+        }
+    };
+    let res = run_prompt_test(&state.ai, &state.db, &req, dry_run_only).await;
+    Json(res).into_response()
 }

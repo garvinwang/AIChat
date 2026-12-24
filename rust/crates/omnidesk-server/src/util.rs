@@ -180,3 +180,65 @@ pub fn js_nil_to_string(v: Option<&Value>) -> String {
         Some(x) => js_string(Some(x)),
     }
 }
+
+/// Python `round(x, ndigits)` (correctly rounded, ties to even) as f64.
+pub fn py_round_ndigits(x: f64, digits: usize) -> f64 {
+    format!("{:.*}", digits, x).parse::<f64>().unwrap_or(x)
+}
+
+/// Python `json.dumps(value, ensure_ascii=False)` default formatting (', ', ': ' separators,
+/// raw Unicode, escaping only quotes/backslash/control chars).
+pub fn py_json_dumps(v: &Value) -> String {
+    let mut out = String::new();
+    py_json_dumps_into(v, &mut out);
+    out
+}
+
+fn py_json_dumps_into(v: &Value, out: &mut String) {
+    match v {
+        Value::Null => out.push_str("null"),
+        Value::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
+        Value::Number(n) => out.push_str(&n.to_string()),
+        Value::String(s) => py_json_escape_into(s, out),
+        Value::Array(arr) => {
+            out.push('[');
+            for (i, item) in arr.iter().enumerate() {
+                if i > 0 {
+                    out.push_str(", ");
+                }
+                py_json_dumps_into(item, out);
+            }
+            out.push(']');
+        }
+        Value::Object(map) => {
+            out.push('{');
+            for (i, (k, val)) in map.iter().enumerate() {
+                if i > 0 {
+                    out.push_str(", ");
+                }
+                py_json_escape_into(k, out);
+                out.push_str(": ");
+                py_json_dumps_into(val, out);
+            }
+            out.push('}');
+        }
+    }
+}
+
+fn py_json_escape_into(s: &str, out: &mut String) {
+    out.push('"');
+    for ch in s.chars() {
+        match ch {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\u{08}' => out.push_str("\\b"),
+            '\u{0c}' => out.push_str("\\f"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+}

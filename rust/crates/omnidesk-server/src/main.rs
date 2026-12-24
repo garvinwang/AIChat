@@ -1,8 +1,11 @@
 mod ai_chat;
 mod ai_client;
+mod ai_faq;
 mod ai_gateway;
 mod ai_health;
+mod ai_lead_cleaner;
 mod ai_rag;
+mod ai_tools;
 mod ai_runtime;
 mod auth;
 mod chat_page;
@@ -128,6 +131,13 @@ fn build_router(state: Arc<AppState>) -> Router {
         .route("/v1/rag/search", post(ai_runtime::rag_search))
         .route("/v1/chat/respond", post(ai_chat::chat_respond_handler))
         .route("/v1/chat/stream", post(ai_chat::chat_stream_handler))
+        .route("/v1/prompts/test", post(ai_chat::prompt_test_handler))
+        .route("/v1/leads/clean", post(ai_lead_cleaner::clean_lead_handler))
+        .route("/v1/faq/analyze", post(ai_faq::faq_analyze_handler))
+        .route("/v1/faq/generate-from-source", post(ai_faq::faq_generate_handler))
+        .route("/v1/faq/mine-from-conversations", post(ai_faq::faq_mine_handler))
+        .route("/v1/copilot/suggest", post(ai_tools::copilot_suggest_handler))
+        .route("/v1/analyze/conversation", post(ai_tools::analyze_conversation_handler))
         .route(
             "/api/v1/public/site-assets/{site_id}/{filename}",
             get(site_assets::get_public_brand_asset),

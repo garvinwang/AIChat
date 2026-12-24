@@ -270,6 +270,78 @@ pub async fn run_gateway_probe() -> Result<(), Box<dyn std::error::Error>> {
             }
             "active_chat" => resolver.get_active_chat_runtime(tenant, site_id).await,
             "active_embedding" => resolver.get_active_embedding_runtime(tenant, site_id).await,
+            "lead_clean" => {
+                let rv = a.get("request").cloned().unwrap_or_else(|| json!({}));
+                match crate::ai_lead_cleaner::LeadCleanRequest::from_value(&rv) {
+                    Err(msg) => json!({"error": msg}),
+                    Ok(req) => crate::ai_lead_cleaner::clean_lead_structured(&req, &gateway).await,
+                }
+            }
+            "faq_analyze" => {
+                let rv = a.get("request").cloned().unwrap_or_else(|| json!({}));
+                match crate::ai_faq::FaqAnalyzeRequest::from_value(&rv) {
+                    Err(msg) => json!({"error": msg}),
+                    Ok(req) => crate::ai_faq::analyze_for_faq(&req, &gateway, &pool).await,
+                }
+            }
+            "faq_generate" => {
+                let rv = a.get("request").cloned().unwrap_or_else(|| json!({}));
+                let tenant = rv.get("tenantId").and_then(|v| v.as_str()).unwrap_or("");
+                let title = rv.get("sourceTitle").and_then(|v| v.as_str()).unwrap_or("");
+                let chunks: Vec<String> = rv
+                    .get("chunks")
+                    .and_then(|v| v.as_array())
+                    .map(|arr| arr.iter().filter_map(|x| x.as_str().map(|s| s.to_string())).collect())
+                    .unwrap_or_default();
+                let count = rv.get("count").and_then(|v| v.as_i64()).unwrap_or(8);
+                crate::ai_faq::generate_faq_from_source(&gateway, &pool, tenant, title, &chunks, count).await
+            }
+            "faq_mine" => {
+                let rv = a.get("request").cloned().unwrap_or_else(|| json!({}));
+                let tenant = rv.get("tenantId").and_then(|v| v.as_str()).unwrap_or("");
+                let transcripts = rv
+                    .get("transcripts")
+                    .and_then(|v| v.as_array())
+                    .cloned()
+                    .unwrap_or_default();
+                let max_items = rv.get("maxItems").and_then(|v| v.as_i64()).unwrap_or(10);
+                crate::ai_faq::mine_faq_from_conversations(&gateway, &pool, tenant, &transcripts, max_items).await
+            }
+            "copilot_suggest" => {
+                let rv = a.get("request").cloned().unwrap_or_else(|| json!({}));
+                let tenant = rv.get("tenantId").and_then(|v| v.as_str()).unwrap_or("");
+                let site = rv.get("siteId").and_then(|v| v.as_str()).unwrap_or("");
+                let history = rv
+                    .get("history")
+                    .and_then(|v| v.as_array())
+                    .cloned()
+                    .unwrap_or_default();
+                crate::ai_tools::copilot_suggest(&gateway, &pool, tenant, site, &history).await
+            }
+            "analyze_conversation" => {
+                let rv = a.get("request").cloned().unwrap_or_else(|| json!({}));
+                let tenant = rv.get("tenantId").and_then(|v| v.as_str()).unwrap_or("");
+                let site = rv.get("siteId").and_then(|v| v.as_str());
+                let site_name = rv.get("siteName").and_then(|v| v.as_str()).unwrap_or("AIChat");
+                let messages = rv
+                    .get("messages")
+                    .and_then(|v| v.as_array())
+                    .cloned()
+                    .unwrap_or_default();
+                crate::ai_tools::analyze_conversation(&gateway, tenant, site, site_name, &messages).await
+            }
+            "prompt_test" => {
+                let rv = a.get("request").cloned().unwrap_or_else(|| json!({}));
+                let dry = rv
+                    .get("dryRunOnly")
+                    .and_then(|v| v.as_bool())
+                    .or_else(|| a.get("dryRunOnly").and_then(|v| v.as_bool()))
+                    .unwrap_or(false);
+                match crate::ai_chat::ChatRequest::from_value(&rv) {
+                    Err(msg) => json!({"error": msg}),
+                    Ok(req) => crate::ai_chat::run_prompt_test(&gateway, &pool, &req, dry).await,
+                }
+            }
             "scrub_pii" => {
                 let text = a.get("text").and_then(|v| v.as_str()).unwrap_or("");
                 json!(crate::ai_chat::scrub_pii(text))

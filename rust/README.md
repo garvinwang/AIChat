@@ -148,3 +148,15 @@ scrypt password hashes.
 - Probe actions: `scrub_pii`, `strip_jargon`, `detect_lead`, `persona_prompt`, `persona_respond`,
   `persona_stream` (parity with Python main.py).
 - E2E: `python3 rust/scripts/test_ai_chat.py`
+
+## P2 lead cleaning, FAQ pipeline, QA & copilot (task 3.4)
+
+- `ai_lead_cleaner.rs` — `lead_cleaner.py` port (deterministic rules + AI structured clean with
+  guardrail merge) and `POST /v1/leads/clean`.
+- `ai_faq.rs` — `faq_pipeline.py` port (`analyze_for_faq`: topics/keywords/similar FAQ/grounding/
+  LLM/deterministic create-update-skip) + `POST /v1/faq/analyze`, `POST /v1/faq/generate-from-source`,
+  `POST /v1/faq/mine-from-conversations` (PII scrubbing).
+- `ai_tools.rs` — `POST /v1/copilot/suggest`, `POST /v1/analyze/conversation` (AI JSON + deterministic QA).
+- `POST /v1/prompts/test` — prompt playground dry-run / LLM / fallback parity.
+- E2E: `python3 rust/scripts/test_ai_tools.py` (outputs, LLM requests, usage logs, HTTP endpoints,
+  LLM_API_KEY env fallback).

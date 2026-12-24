@@ -101,6 +101,27 @@ async def dispatch(resolver, gateway, a):
         return resolver.get_active_chat_runtime(tenant, site_id)
     if action == "active_embedding":
         return resolver.get_active_embedding_runtime(tenant, site_id)
+    if action == "lead_clean":
+        req = ai_main.LeadCleanRequest(**(a.get("request") or {}))
+        return await ai_main.clean_lead(req, x_internal_token=ai_main.INTERNAL_API_TOKEN)
+    if action == "faq_analyze":
+        req = ai_main.FaqAnalyzeRequest(**(a.get("request") or {}))
+        return await ai_main.faq_analyze(req, x_internal_token=ai_main.INTERNAL_API_TOKEN)
+    if action == "faq_generate":
+        req = ai_main.FaqFromSourceRequest(**(a.get("request") or {}))
+        return await ai_main.generate_faq_from_source(req, x_internal_token=ai_main.INTERNAL_API_TOKEN)
+    if action == "faq_mine":
+        req = ai_main.FaqMineRequest(**(a.get("request") or {}))
+        return await ai_main.mine_faq_from_conversations(req, x_internal_token=ai_main.INTERNAL_API_TOKEN)
+    if action == "copilot_suggest":
+        req = ai_main.CopilotRequest(**(a.get("request") or {}))
+        return await ai_main.copilot_suggest(req, x_internal_token=ai_main.INTERNAL_API_TOKEN)
+    if action == "analyze_conversation":
+        req = ai_main.AnalyzeConversationRequest(**(a.get("request") or {}))
+        return await ai_main.analyze_conversation(req, x_internal_token=ai_main.INTERNAL_API_TOKEN)
+    if action == "prompt_test":
+        req = ai_main.PromptTestRequest(**(a.get("request") or {}))
+        return await ai_main.test_prompt_playground(req, x_internal_token=ai_main.INTERNAL_API_TOKEN)
     if action == "scrub_pii":
         return scrub_pii(a.get("text") or "")
     if action == "strip_jargon":
