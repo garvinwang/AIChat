@@ -91,6 +91,22 @@ fn parse_login_body(v: &Value) -> Result<(String, String), ZodErrors> {
 }
 
 fn parse_change_password_body(v: &Value) -> Result<(String, String), ZodErrors> {
+    // Compatibility shim: the bundled CLI (`omnidesk auth password --current ... --new ...`)
+    // sends `currentPassword`, while the legacy Nest contract uses `oldPassword`.
+    let normalized;
+    let v = match v {
+        Value::Object(map)
+            if !map.contains_key("oldPassword") && map.contains_key("currentPassword") =>
+        {
+            let mut m = map.clone();
+            if let Some(cur) = m.remove("currentPassword") {
+                m.insert("oldPassword".to_string(), cur);
+            }
+            normalized = Value::Object(m);
+            &normalized
+        }
+        other => other,
+    };
     let mut errs = ZodErrors::default();
     if let Some(obj) = parse_object(v, &mut errs) {
         let old_password = string_field(

@@ -294,3 +294,36 @@ scrypt password hashes.
   all three static targets, FAQ SSR theme switch, fast rollback, supervisor blue/green deploy
   with an in-flight SSE chat stream and an in-flight async worker job surviving the switch,
   second deploy and sub-second binary rollback without rebuild.
+
+## P3 full CLI + Console regression (task 4.6)
+
+- `python3 rust/scripts/test_cli_full.py` — 168 CLI invocations covering every command and
+  branch of the unchanged `apps/cli/src/index.ts` against the Rust backend:
+  - global `--version` / `--help`; auth profiles, device pairing login (approve + reject),
+    `pair-pending`/`pair-approve`/`pair-reject`, `auth use`, `auth status`, `auth password`,
+    device revoke, logout, `upgrade-skill`
+  - health, dashboard, sites (CRUD/diagnostics/rotate-secret/demo/faq-config rich fields/domains
+    add-verify-set-primary-delete), conversations (all actions), leads (all fields + batch/export),
+    keywords (`--lines`/`--file`), knowledge (create/upload/scope/sync/reindex/search/delete)
+  - FAQs (create/update/export/generate from question|conversation|keyword/batch-generate/reviews/
+    revision approve+reject+rollback/publish/archive/delete/config rich fields), FAQ candidates
+    (generate/mine/update/approve/reject/publish/batch-publish/delete)
+  - AI providers/routes/policy/usage, procedures, connectors, QA (`list`/`summary`/`gaps`/`run`),
+    jobs (`list`/`get`/`watch`), audit, users CRUD/reset/logs
+  - web `pull`/`build`/`deploy --dry-run`/`deploy`/`releases`/`current`/`rollback` for
+    console/widget/faq-portal themes; `faq-portal preview` both remote-data and `--mock` modes
+  - system `status`/`pull`/`deploy`/`releases`/`rollback` (build hook + installed-binary rollback
+    without rebuild, `restart=false` mode)
+- `python3 rust/scripts/test_console_pages.py` — drives the unchanged Console app in headless
+  Google Chrome over CDP against the Rust API + Vite proxy:
+  - real `/login` form submit -> token storage -> authenticated overview
+  - all 14 Console routes render real API data with zero uncaught JS exceptions, console errors,
+    or failed HTTP requests; unauthenticated API access redirects to `/login`
+  - Inbox detail panel + native `/ws` handshake through the dev proxy
+  - secondary tabs exercised: AI routes/usage, AI guardrails/connectors, knowledge FAQ/search,
+    FAQ reviews/decision logs, CLI devices/releases/audit, user login/operation logs
+- Compatibility shim in `auth_api.rs`: `PATCH /api/v1/auth/password` also accepts the existing
+  CLI's `currentPassword` alias (mapping to legacy `oldPassword`) so `omnidesk auth password`
+  works without modifying the CLI; legacy validation/parity cases remain unchanged.
+- Frontend typecheck/build (`npm run build -w apps/console`, `npm run build -w apps/cli`) passes
+  without frontend source changes.
