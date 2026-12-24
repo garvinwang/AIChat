@@ -241,7 +241,7 @@ def main():
         }
         st, r = http_json("POST", "/api/v1/widget/lead", body, H())
         print("  rust:", st, r)
-        assert st == 200 and r["ok"] is True
+        assert st == 201 and r["ok"] is True
         assert len(r["lead"]["id"]) == 36
         assert r["lead"]["phone"] == "138****8000" and r["lead"]["wechat"] == ""
         assert r["lead"]["name"] == "沈先生" and r["lead"]["submitCount"] == 1
@@ -319,7 +319,7 @@ def main():
             "intentSummary": "自定义摘要",
         }
         st, r2 = http_json("POST", "/api/v1/widget/lead", lead_body, H("10.0.1.4"))
-        assert st == 200, r2
+        assert st == 201, r2
         assert r2["lead"]["phone"] == "139****9000"
         assert r2["confirmText"].startswith("已收到您的联系方式（139****9000）！")
         # DB checks on message + conversation
@@ -347,7 +347,7 @@ def main():
             "siteKey": "sk_live_corp_9f2a", "phone": "13900139000", "visitorUid": "vu_lead_1",
             "company": "新公司",
         }, H("10.0.1.6"))
-        assert st == 200 and r3["lead"]["submitCount"] == 2, r3
+        assert st == 201 and r3["lead"]["submitCount"] == 2, r3
         assert r3["lead"]["id"] == r2["lead"]["id"], "dedup by phone should merge into same lead"
         print("  OK duplicate phone merges (submit_count=2)")
 
@@ -361,7 +361,7 @@ def main():
             "wechat": "wx_test_001",
             "captureChannel": "standalone_bar",
         }, H("10.0.1.7"))
-        assert st == 200, r4
+        assert st == 201, r4
         assert r4["lead"]["phone"] == "wx_test_001" and r4["maskedPhone"] == "wx_test_001"
         assert r4["lead"]["wechat"] == "wx_test_001"
         assert "（wx_test_001）" in r4["confirmText"] and "免费 1 对 1 专属诊断与方案评估" in r4["confirmText"], r4["confirmText"]

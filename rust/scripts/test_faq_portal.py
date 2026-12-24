@@ -333,9 +333,9 @@ def main():
 
         # feedback
         st, _, r = http_post("/api/v1/public/faqs/nextjs-spa-route-context-tracking/feedback", {"helpful": True}, GH)
-        assert st == 200 and r == {"ok": True, "helpfulYes": 25, "helpfulNo": 1}, r
+        assert st == 201 and r == {"ok": True, "helpfulYes": 25, "helpfulNo": 1}, r
         st, _, r = http_post("/api/v1/public/faqs/nextjs-spa-route-context-tracking/feedback", {"helpful": False}, GH)
-        assert st == 200 and r == {"ok": True, "helpfulYes": 25, "helpfulNo": 2}, r
+        assert st == 201 and r == {"ok": True, "helpfulYes": 25, "helpfulNo": 2}, r
         row = psql("SELECT helpful_yes||'|'||helpful_no FROM faq_documents WHERE slug='nextjs-spa-route-context-tracking'", RUST_DB)
         assert row == "25|2", row
         st, _, err = http_post("/api/v1/public/faqs/nope/feedback", {"helpful": True}, GH)

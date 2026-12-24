@@ -86,6 +86,8 @@ pub struct UpsertLeadParams {
     pub intent_summary: Option<String>,
     pub custom_fields: Option<Map<String, Value>>,
     pub raw_text: Option<String>,
+    pub raw_payload: Option<Value>,
+    pub notes: Option<String>,
     pub actor_label: Option<String>,
     pub sync_clean: bool,
     pub skip_clean: bool,
@@ -122,6 +124,8 @@ impl UpsertLeadParams {
             intent_summary,
             custom_fields: None,
             raw_text,
+            raw_payload: None,
+            notes: None,
             actor_label: None,
             sync_clean: false,
             skip_clean: false,
@@ -205,20 +209,29 @@ pub async fn upsert_lead(
     }
 
     let now_iso = Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true);
-    let submission_entry = json!({
-        "at": now_iso,
-        "channel": db_channel,
-        "phone": params.phone.clone().unwrap_or_default(),
-        "wechat": params.wechat.clone().unwrap_or_default(),
-        "name": params.name.clone().unwrap_or_default(),
-        "company": params.company.clone().unwrap_or_default(),
-        "email": params.email.clone().unwrap_or_default(),
-        "city": params.city.clone().unwrap_or_default(),
-        "budget": params.budget.clone().unwrap_or_default(),
-        "intentSummary": params.intent_summary.clone().unwrap_or_default(),
-        "customFields": Value::Object(clean_custom_fields.clone()),
-        "rawText": raw_text_val,
-    });
+    let mut submission_map = Map::new();
+    submission_map.insert("at".into(), Value::String(now_iso));
+    submission_map.insert("channel".into(), Value::String(db_channel.to_string()));
+    submission_map.insert("phone".into(), Value::String(params.phone.clone().unwrap_or_default()));
+    submission_map.insert("wechat".into(), Value::String(params.wechat.clone().unwrap_or_default()));
+    submission_map.insert("name".into(), Value::String(params.name.clone().unwrap_or_default()));
+    submission_map.insert("company".into(), Value::String(params.company.clone().unwrap_or_default()));
+    submission_map.insert("email".into(), Value::String(params.email.clone().unwrap_or_default()));
+    submission_map.insert("city".into(), Value::String(params.city.clone().unwrap_or_default()));
+    submission_map.insert("budget".into(), Value::String(params.budget.clone().unwrap_or_default()));
+    submission_map.insert(
+        "intentSummary".into(),
+        Value::String(params.intent_summary.clone().unwrap_or_default()),
+    );
+    submission_map.insert(
+        "customFields".into(),
+        Value::Object(clean_custom_fields.clone()),
+    );
+    submission_map.insert("rawText".into(), Value::String(raw_text_val));
+    if let Some(extra) = &params.raw_payload {
+        submission_map.insert("extra".into(), extra.clone());
+    }
+    let submission_entry = Value::Object(submission_map);
 
     // Smart dedup: phone -> wechat -> conversation -> visitor.
     let mut existing: Option<ExistingLead> = None;
@@ -349,7 +362,7 @@ pub async fn upsert_lead(
         .bind(Value::Object(clean_custom_fields).to_string())
         .bind(initial_raw.to_string())
         .bind(if params.skip_clean { "cleaned" } else { "pending" })
-        .bind("")
+        .bind(params.notes.clone().unwrap_or_default())
         .fetch_one(pool)
         .await?;
         (

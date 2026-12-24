@@ -217,18 +217,15 @@ pub async fn require_auth(
             device_id: Some(id.to_string()),
             ip: ip.to_string(),
         };
-        // Non-blocking last_used update.
-        let pool = state.db.clone();
-        let ip_owned = ip.to_string();
-        tokio::spawn(async move {
-            let _ = sqlx::query(
-                "UPDATE cli_devices SET last_used_at = NOW(), last_ip = $1 WHERE id = $2",
-            )
-            .bind(ip_owned)
-            .bind(id)
-            .execute(&pool)
-            .await;
-        });
+        // Update last_used_at before returning so a subsequent request observes it
+        // deterministically (mirrors Node issuing the update query first).
+        let _ = sqlx::query(
+            "UPDATE cli_devices SET last_used_at = NOW(), last_ip = $1 WHERE id = $2",
+        )
+        .bind(&ip)
+        .bind(id)
+        .execute(&state.db)
+        .await;
         return Ok(actor);
     }
 

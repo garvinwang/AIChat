@@ -176,7 +176,7 @@ def main():
         }
         st, res = http_json("POST", "/api/v1/widget/handoff-ticket", body, origin_headers)
         print("  rust:", st, res)
-        assert st == 200 and res["ok"] is True and res["expiresIn"] == 60
+        assert st == 201 and res["ok"] is True and res["expiresIn"] == 60
         token = res["ticket"]
         assert token.startswith("ct_") and len(token) == 39, token
         rust_payload_raw = redis_cmd("GET", f"od:chat_ticket:{token}")
@@ -328,7 +328,7 @@ def main():
             "conversationId": conv_id,
             "fromUrl": "https://www.liekan.ai/chat",
         }, {**origin_headers, "X-Forwarded-For": "10.0.0.36"})
-        assert st == 200, res
+        assert st == 201, res
         p4 = json.loads(redis_cmd("GET", f"od:chat_ticket:{res['ticket']}"))
         assert p4.get("conversationId") == conv_id, p4
         # not owned (wrong visitorUid) -> conversationId omitted

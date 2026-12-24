@@ -145,9 +145,12 @@ try {
     default:
       throw new Error(`unknown action ${input.action}`);
   }
+  const postActions = new Set([
+    'login', 'logout', 'pair_start', 'pair_poll', 'pair_approve', 'pair_reject', 'revoke',
+  ]);
   output = {
     ok: true,
-    status: 200,
+    status: postActions.has(input.action) ? 201 : 200,
     body: JSON.parse(JSON.stringify(result ?? null)),
     setCookies,
   };

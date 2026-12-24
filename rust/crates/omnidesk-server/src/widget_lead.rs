@@ -255,6 +255,8 @@ pub async fn submit_lead_handler(
         intent_summary: Some(intent_summary),
         custom_fields,
         raw_text: None,
+        raw_payload: None,
+        notes: None,
         actor_label: None,
         sync_clean: false,
         skip_clean: false,

@@ -65,15 +65,22 @@ impl IntoResponse for ApiError {
                     ApiError::NotFound(_) => Some("Not Found"),
                     _ => None,
                 };
+                let message = match &self {
+                    ApiError::Internal(detail) => {
+                        tracing::error!(%detail, "internal server error");
+                        "Internal server error".to_string()
+                    }
+                    other => other.to_string(),
+                };
                 match description {
                     Some(error) => json!({
                         "statusCode": status.as_u16(),
-                        "message": self.to_string(),
+                        "message": message,
                         "error": error,
                     }),
                     None => json!({
                         "statusCode": status.as_u16(),
-                        "message": self.to_string(),
+                        "message": message,
                     }),
                 }
             }

@@ -193,3 +193,27 @@ scrypt password hashes.
 - E2E: `python3 rust/scripts/test_auth_cli.py` — runs the same 82-step scenario against Node
   controllers and Rust (cloned DBs + separate Redis DBs) and compares responses, cookies, rate
   limits, audit logs, DB snapshots and Redis state.
+
+## P3 admin console controllers (task 4.2)
+
+- Ported the remaining admin console controllers into Rust axum modules:
+  - `admin_core.rs`: audit, jobs, analytics (QA/gaps/run-batch), keywords, users.
+  - `admin_aiops.rs`: AI policy/procedures/connectors, AI providers/routes/usage, CLI skill-meta/skill-package.
+  - `admin_sites.rs`: sites CRUD, platform chat settings, diagnostics, demo init/clear,
+    FAQ/chat domains, rotate-secret.
+  - `admin_dashboard.rs`: `/api/v1/dashboard/overview` aggregations/health/funnel/trends.
+  - `admin_knowledge.rs`: knowledge embedding config/sources/upload/sync/scope/reindex/parse/chunk-preview + prompts CRUD/duplicate/bind/rollback/preview-and-test.
+  - `admin_faq.rs`: FAQ candidates generate/mine/review/publish + FAQ docs CRUD/export/settings/revisions/generate.
+  - `admin_conversations.rs`: conversations list/detail/messages/takeover/handback/resolve/analyze/copilot + leads CRUD/ingest/parse-preview/clean/export/search.
+  - `admin_releases.rs`: releases/themes/export/deploy/rollback + system status/source-export/deploy/rollback.
+  - `admin_misc.rs`: widget bootstrap/ping/chat/feedback + brand asset upload.
+- Matched NestJS HTTP semantics: POST `/api/**` successes return 201 (except the explicit 200
+  `widget/chat/stream`), built-in error bodies include `error`, unknown internal errors render the
+  generic Nest `Internal server error` body, Zod `.flatten()` bodies are returned raw.
+- `Conversations.resolve` now runs the same background QA analysis + `auto_on_resolve` FAQ evolution
+  as NestJS; server startup seeds default release directories like `ReleasesController.onModuleInit`.
+- E2E/regression:
+  - `python3 rust/scripts/test_admin_e2e.py` — 239 HTTP↔HTTP Node(dist)+Python-engine vs Rust
+    comparisons across all admin controllers (CRUD, async jobs, AI pipelines, uploads, releases,
+    source export, ZIP skill package, widget misc, demo init/clear).
+  - `python3 rust/scripts/test_cli_admin.py` — 115 unchanged `omnidesk` CLI commands against Rust.

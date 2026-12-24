@@ -40,3 +40,5 @@ zip.workspace = true
 quick-xml.workspace = true
 encoding_rs.workspace = true
 pdf-extract.workspace = true
+tar.workspace = true
+flate2.workspace = true

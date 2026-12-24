@@ -196,11 +196,11 @@ def main():
         st, er = http_json("POST", "/api/v1/knowledge/search", {"query": "x"}, {"Authorization": "Bearer bad.token.here"})
         assert st == 401 and er.get("message") == "登录状态已过期，请重新登录", (st, er)
         st, res = http_json("POST", "/api/v1/knowledge/search", {"query": "mock-ai-hit", "topK": 1}, AUTH)
-        assert st == 200, (st, res)
+        assert st == 201, (st, res)
         # cookie auth
         st, res = http_json("POST", "/api/v1/knowledge/search", {"query": "mock-ai-hit", "topK": 1},
                             {"Cookie": f"omnidesk_session={jwt}"})
-        assert st == 200, (st, res)
+        assert st == 201, (st, res)
         # CLI device scopes: ops:write-only -> 403; with read -> 200
         tok_noread = "omd_dev_noread_token"
         tok_read = "omd_dev_read_token"
@@ -210,7 +210,7 @@ def main():
         st, er = http_json("POST", "/api/v1/knowledge/search", {"query": "x"}, {"Authorization": f"Bearer {tok_noread}"})
         assert st == 403 and er.get("message") == "缺少必要权限域: read", (st, er)
         st, res = http_json("POST", "/api/v1/knowledge/search", {"query": "mock-ai-hit", "topK": 1}, {"Authorization": f"Bearer {tok_read}"})
-        assert st == 200, (st, res)
+        assert st == 201, (st, res)
         print("  OK auth (401/403/200, JWT bearer+cookie, CLI scopes)")
 
         # ---- T2 local Hybrid RAG (no Python engine) ----
@@ -218,7 +218,7 @@ def main():
         ai_requests.clear()
         body = {"query": "私有化部署", "siteId": corp_id, "audience": "public", "topK": 3}
         st, res = http_json("POST", "/api/v1/knowledge/search", body, AUTH)
-        assert st == 200 and res["query"] == "私有化部署", (st, res)
+        assert st == 201 and res["query"] == "私有化部署", (st, res)
         assert res["engine"] == "bm25+trgm-fallback", res["engine"]
         items = res["items"]
         assert 1 <= len(items) <= 3, len(items)
@@ -228,7 +228,7 @@ def main():
         assert [it["score"] for it in items] == sorted([it["score"] for it in items], reverse=True)
 
         st, res = http_json("POST", "/api/v1/knowledge/search", {"query": "私有化部署", "siteId": "all", "topK": 2}, AUTH)
-        assert st == 200 and res["engine"] == "bm25+trgm-fallback" and len(res["items"]) <= 2
+        assert st == 201 and res["engine"] == "bm25+trgm-fallback" and len(res["items"]) <= 2
         print("  OK local hybrid engine/isolation/topK, no legacy AI call")
 
         # ---- T3 local hybrid parity cases (site isolation / order / limits) ----
@@ -243,7 +243,7 @@ def main():
         ]
         for name, body, topk in cases:
             st, rust_res = http_json("POST", "/api/v1/knowledge/search", body, AUTH)
-            assert st == 200, (name, st, rust_res)
+            assert st == 201, (name, st, rust_res)
             assert rust_res["query"] == body["query"] and rust_res["engine"] == "bm25+trgm-fallback", (name, rust_res)
             items = rust_res["items"]
             assert len(items) <= topk, (name, len(items))
@@ -261,7 +261,7 @@ def main():
 
         # unknown site -> local hybrid empty -> SQL fallback path
         st, res = http_json("POST", "/api/v1/knowledge/search", {"query": "私有化部署", "siteId": "33333333-3333-4333-8333-333333333333", "topK": 3}, AUTH)
-        assert st == 200 and res["engine"] == "postgres-fallback" and res["items"] == [], res
+        assert st == 201 and res["engine"] == "postgres-fallback" and res["items"] == [], res
 
         # ---- T4 validation ----
         print("=== T4 validation ===")

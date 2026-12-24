@@ -233,7 +233,7 @@ def main():
             "visitorName": "张三",
         })
         res = json.loads(body)
-        assert st == 200 and res.get("ok"), res
+        assert st == 201 and res.get("ok"), res
         ticket = res["ticket"]
         st, _, html = http_req("GET", f"/chat/sk_live_docs_7e1d?ticket={ticket}", H)
         assert st == 200
@@ -264,7 +264,7 @@ def main():
             "externalUserId": "user-hmac", "hmac": sig, "timestamp": ts, "visitorEmail": "u@example.com",
         })
         res = json.loads(body)
-        assert st == 200, res
+        assert st == 201, res
         st, _, html = http_req("GET", f"/chat/sk_live_docs_7e1d?ticket={res['ticket']}", H)
         boot = extract_boot(html)
         hu = boot["handoffUser"]

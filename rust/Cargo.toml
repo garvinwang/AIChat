@@ -8,8 +8,8 @@ edition = "2021"
 license = "MIT"
 
 [workspace.dependencies]
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal", "net", "time"] }
-axum = "0.8"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal", "net", "time", "process", "fs", "io-util", "sync"] }
+axum = { version = "0.8", features = ["multipart"] }
 tower = "0.5"
 tower-http = { version = "0.6", features = ["request-id", "trace", "catch-panic"] }
 sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio-rustls", "postgres", "json", "uuid", "chrono"] }
@@ -39,3 +39,5 @@ zip = { version = "3", default-features = false, features = ["deflate"] }
 quick-xml = "0.30"
 encoding_rs = "0.8"
 pdf-extract = "0.12"
+tar = "0.4"
+flate2 = "1"

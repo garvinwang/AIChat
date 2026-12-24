@@ -1,3 +1,12 @@
+mod admin_core;
+mod admin_aiops;
+mod admin_sites;
+mod admin_dashboard;
+mod admin_knowledge;
+mod admin_faq;
+mod admin_conversations;
+mod admin_releases;
+mod admin_misc;
 mod ai_chat;
 mod ai_faq;
 mod ai_gateway;
@@ -45,8 +54,11 @@ mod widget_stream;
 mod widget_lead;
 mod widget_sync;
 
-use axum::http::{HeaderName, Request};
+use axum::http::{HeaderName, Method, Request, StatusCode};
 use axum::routing::{get, patch, post};
+use axum::extract::Request as AxumRequest;
+use axum::middleware::{self, Next};
+use axum::response::Response;
 use axum::{Json, Router};
 use clap::{Parser, ValueEnum};
 use config::Config;
@@ -100,9 +112,32 @@ async fn fallback_not_found(req: Request<axum::body::Body>) -> ApiError {
     ))
 }
 
+
+/// Mirrors NestJS default HTTP status semantics for controller routes:
+/// `@Post` returns 201 on success unless the handler writes the response
+/// directly (only `/api/v1/widget/chat/stream` sets 200 explicitly here).
+async fn nest_post_status(req: AxumRequest, next: Next) -> Response {
+    let is_post = req.method() == Method::POST && req.uri().path().starts_with("/api/");
+    let explicit_200 = req.uri().path() == "/api/v1/widget/chat/stream";
+    let mut resp = next.run(req).await;
+    if is_post && !explicit_200 && resp.status() == StatusCode::OK {
+        *resp.status_mut() = StatusCode::CREATED;
+    }
+    resp
+}
+
 fn build_router(state: Arc<AppState>) -> Router {
     let x_request_id = HeaderName::from_static("x-request-id");
     Router::new()
+        .merge(admin_core::router())
+        .merge(admin_aiops::router())
+        .merge(admin_sites::router())
+        .merge(admin_dashboard::router())
+        .merge(admin_knowledge::router())
+        .merge(admin_faq::router())
+        .merge(admin_conversations::router())
+        .merge(admin_releases::router())
+        .merge(admin_misc::router())
         .route("/healthz", get(healthz))
         .route("/health", get(ai_runtime::ai_engine_health))
         .route("/api/health", get(health::api_health))
@@ -190,6 +225,8 @@ fn build_router(state: Arc<AppState>) -> Router {
         )
         .layer(PropagateRequestIdLayer::new(x_request_id.clone()))
         .layer(SetRequestIdLayer::new(x_request_id, MakeRequestUuid))
+        .layer(middleware::from_fn(nest_post_status))
+        .layer(axum::extract::DefaultBodyLimit::max(110 * 1024 * 1024))
         .layer(CatchPanicLayer::new())
         .with_state(state)
 }
@@ -234,6 +271,8 @@ async fn run_serve(cfg: Config) -> Result<(), Box<dyn std::error::Error>> {
         ai,
     });
 
+    // Mirror ReleasesController.onModuleInit(): seed default release directories.
+    admin_releases::initialize_default_release_dirs(&state).await;
     let app = build_router(state);
     let addr = format!("{}:{}", cfg.api_host, cfg.api_port);
     let listener = tokio::net::TcpListener::bind(&addr).await?;

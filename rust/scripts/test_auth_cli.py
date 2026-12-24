@@ -336,7 +336,7 @@ def scenario(d: Driver):
     # ---- T3 login success + cookie + JWT ----
     r = d.call("login", body={"username": "  ADMIN  ", "password": ADMIN_PW},
                headers=H(ip="10.9.0.1", ua="AuthTest/1.0"))
-    assert r["status"] == 200, r
+    assert r["status"] == 201, r
     admin_tok = r["body"]["token"]
     payload = verify_jwt(admin_tok)
     assert payload["sub"] == admin_id and payload["username"] == "admin" and payload["role"] == "super_admin", payload
@@ -382,7 +382,7 @@ def scenario(d: Driver):
 
     # ---- T7 logout ----
     r = d.call("logout", headers=H(token=admin_tok, ip="10.9.0.12"))
-    assert r["status"] == 200 and r["body"] == {"ok": True}, r
+    assert r["status"] == 201 and r["body"] == {"ok": True}, r
     assert r["setCookies"] == ["omnidesk_session=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT"], r["setCookies"]
     rec("logout-bearer", r)
     r = d.call("logout", headers=H(cookie=f"omnidesk_session={admin_tok}", ip="10.9.0.12"))
@@ -393,7 +393,7 @@ def scenario(d: Driver):
     # ---- T8 change password ----
     r = d.call("login", body={"username": "pwduser", "password": OLD_PW},
                headers=H(ip="10.9.4.1", ua="AuthTest/1.0"))
-    assert r["status"] == 200, r
+    assert r["status"] == 201, r
     pwd_tok_old = r["body"]["token"]
     rec("login-pwduser-old", r, body={"token": "<session>", "user": r["body"]["user"]},
         cookies=norm_cookies(r["setCookies"]))
@@ -427,7 +427,7 @@ def scenario(d: Driver):
                                      headers=H(ip="10.9.4.2", ua="AuthTest/1.0")))
     r = d.call("login", body={"username": "pwduser", "password": NEW_PW},
                headers=H(ip="10.9.4.2", ua="AuthTest/1.0"))
-    assert r["status"] == 200, r
+    assert r["status"] == 201, r
     rec("login-new-pw-after", r, body={"token": "<session>", "user": r["body"]["user"]},
         cookies=norm_cookies(r["setCookies"]))
 
@@ -456,7 +456,7 @@ def scenario(d: Driver):
         "deviceName": "  终端 A  ", "hostname": "mbp", "platform": "darwin",
         "requestedScopes": ["read", "ops:write"],
     }, headers=H(ip="10.9.0.4"))
-    assert r["status"] == 200, r
+    assert r["status"] == 201, r
     code = r["body"]["code"]
     secret = r["body"]["pollSecret"]
     assert re.match(r"^OMD-[A-Z2-9]{6}$", code), code
@@ -521,7 +521,7 @@ def scenario(d: Driver):
                                        headers=H(token=admin_tok, ip="10.9.3.1")))
     r = d.call("pair_approve", code=code, body={"scopes": ["read", "web:deploy", "ops:write"]},
                headers=H(token=admin_tok, ip="10.9.3.1"))
-    assert r["status"] == 200 and r["body"]["ok"] is True, r
+    assert r["status"] == 201 and r["body"]["ok"] is True, r
     dev = r["body"]["device"]
     device_id = dev["id"]
     assert UUID_RE.fullmatch(device_id), dev
@@ -547,7 +547,7 @@ def scenario(d: Driver):
 
     # ---- T14 poll approved: one-time token retrieval ----
     r = d.call("pair_poll", body={"code": code, "pollSecret": secret}, headers=H(ip="10.9.2.2"))
-    assert r["status"] == 200 and r["body"]["status"] == "approved", r
+    assert r["status"] == 201 and r["body"]["status"] == "approved", r
     dev_token = r["body"]["token"]
     assert re.match(r"^omd_dev_[0-9a-f]{48}$", dev_token), dev_token
     assert dev_token[:14] == token_prefix
@@ -572,12 +572,12 @@ def scenario(d: Driver):
 
     # ---- T15 reject + rejected poll ----
     r = d.call("pair_start", body={"deviceName": "终端 B"}, headers=H(ip="10.9.0.6"))
-    assert r["status"] == 200, r
+    assert r["status"] == 201, r
     code_b, secret_b = r["body"]["code"], r["body"]["pollSecret"]
     assert d.psql(f"SELECT array_to_string(requested_scopes, ','), hostname IS NULL, platform IS NULL "
                   f"FROM cli_pairing_codes WHERE code='{code_b}'") == "read,ops:write,web:deploy,auth:admin\tt\tt"
     r = d.call("pair_reject", code=code_b, headers=H(token=admin_tok, ip="10.9.3.1"))
-    assert r["status"] == 200 and r["body"] == {"ok": True, "code": code_b}, r
+    assert r["status"] == 201 and r["body"] == {"ok": True, "code": code_b}, r
     rec("pair-reject-ok", r, body={"ok": True, "code": "<code>"})
     assert d.psql(f"SELECT status FROM cli_pairing_codes WHERE code='{code_b}'") == "rejected"
     rec("pair-reject-again", d.call("pair_reject", code=code_b, headers=H(token=admin_tok, ip="10.9.3.1")))
@@ -587,7 +587,7 @@ def scenario(d: Driver):
     # ---- T16 expired flows ----
     def start_expired(name):
         rr = d.call("pair_start", body={"deviceName": name}, headers=H(ip="10.9.0.7"))
-        assert rr["status"] == 200, rr
+        assert rr["status"] == 201, rr
         c, s = rr["body"]["code"], rr["body"]["pollSecret"]
         d.psql(f"UPDATE cli_pairing_codes SET expires_at = NOW() - interval '1 minute' WHERE code='{c}'")
         return c, s
@@ -656,7 +656,7 @@ def scenario(d: Driver):
                                  headers=H(token=admin_tok, ip="10.9.3.1")))
     rec("revoke-invalid-uuid", d.call("revoke", id="not-a-uuid", headers=H(token=admin_tok, ip="10.9.3.1")))
     r = d.call("revoke", id=device_id, headers=H(token=admin_tok, ip="10.9.3.1"))
-    assert r["status"] == 200 and r["body"] == {"ok": True, "id": device_id, "status": "revoked"}, r
+    assert r["status"] == 201 and r["body"] == {"ok": True, "id": device_id, "status": "revoked"}, r
     rec("revoke-ok", r, body={"ok": True, "id": "<deviceId>", "status": "revoked"})
     assert d.psql(f"SELECT status, revoked_at IS NOT NULL FROM cli_devices WHERE id='{device_id}'") == "revoked\tt"
     key = "cli:revoked:" + hashlib.sha256(dev_token.encode()).hexdigest()

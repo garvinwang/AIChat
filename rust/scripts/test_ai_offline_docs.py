@@ -721,7 +721,7 @@ def main():
                 "Content-Type": "application/json", "Origin": "https://www.liekan.ai",
                 "Host": "www.liekan.ai", "X-Forwarded-For": "10.9.0.2",
             }, {"siteKey": "sk_live_corp_9f2a", "visitorUid": "vu_offline_2", "phone": "13800138000"})
-            assert st == 200 and body["ok"] is True and body["lead"]["phone"] == "138****8000"
+            assert st == 201 and body["ok"] is True and body["lead"]["phone"] == "138****8000"
             print("  OK all /v1/* and public C-end endpoints work with ai-engine container stopped")
         finally:
             server.terminate()
