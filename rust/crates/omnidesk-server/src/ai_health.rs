@@ -1,46 +1,30 @@
-use serde::Deserialize;
-use std::time::Duration;
+use crate::ai_gateway::ProviderGateway;
+use crate::migrate::DEFAULT_TENANT_ID;
 
 pub struct AiHealth {
     pub status: String,
     pub mode: Option<String>,
 }
 
-#[derive(Deserialize)]
-struct AiHealthBody {
-    status: Option<String>,
-    mode: Option<String>,
-}
-
-/// Mirrors Node AiClientService.health(): 2.5s timeout, `degraded` on non-OK, `offline` on error.
-pub async fn check(http: &reqwest::Client, ai_engine_url: &str) -> AiHealth {
-    let url = format!("{ai_engine_url}/health");
-    let res = http
-        .get(&url)
-        .timeout(Duration::from_millis(2500))
-        .send()
-        .await;
-
-    let Ok(resp) = res else {
-        return AiHealth {
-            status: "offline".to_string(),
-            mode: None,
-        };
+/// Local AI runtime health report (mirrors Python /health after removing the FastAPI hop).
+pub async fn local(gateway: &ProviderGateway, db_ok: bool) -> AiHealth {
+    let llm_ready = if db_ok {
+        gateway
+            .resolver
+            .has_any_configured_chat_provider(DEFAULT_TENANT_ID, None)
+            .await
+    } else {
+        false
     };
-    if !resp.status().is_success() {
-        return AiHealth {
-            status: "degraded".to_string(),
-            mode: None,
-        };
-    }
-    match resp.json::<AiHealthBody>().await {
-        Ok(body) => AiHealth {
-            status: body.status.unwrap_or_else(|| "ok".to_string()),
-            mode: body.mode,
-        },
-        Err(_) => AiHealth {
-            status: "degraded".to_string(),
-            mode: None,
-        },
+    AiHealth {
+        status: if db_ok { "ok" } else { "degraded" }.to_string(),
+        mode: Some(
+            if llm_ready {
+                "unified-llm+hybrid-rag"
+            } else {
+                "hybrid-rag-deterministic"
+            }
+            .to_string(),
+        ),
     }
 }

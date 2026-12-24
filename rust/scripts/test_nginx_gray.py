@@ -54,7 +54,7 @@ def make_mock(name):
     return H
 
 
-def start_nginx(rust_upstream):
+def start_nginx(rust_upstream, ai_upstream):
     subprocess.run(["docker", "rm", "-f", "omnidesk-nginx-gray-test"], capture_output=True)
     cmd = [
         "docker", "run", "-d", "--name", "omnidesk-nginx-gray-test",
@@ -64,7 +64,7 @@ def start_nginx(rust_upstream):
         "-e", "CONSOLE_HOST_REGEX=^(localhost|127\\.0\\.0\\.1|\\[::1\\])(:[0-9]+)?$",
         "-e", f"API_UPSTREAM=host.docker.internal:{API_MOCK}",
         "-e", f"RUST_UPSTREAM={rust_upstream}",
-        "-e", f"AI_ENGINE_UPSTREAM=host.docker.internal:{AI_MOCK}",
+        "-e", f"AI_UPSTREAM={ai_upstream}",
         "nginx:1.27-alpine",
     ]
     p = subprocess.run(cmd, capture_output=True, text=True)
@@ -112,7 +112,7 @@ def main():
     try:
         # ================= Part A: nginx gray routing =================
         print("=== Part A: nginx RUST_UPSTREAM routing ===")
-        start_nginx(f"host.docker.internal:{RUST_MOCK}")
+        start_nginx(f"host.docker.internal:{RUST_MOCK}", f"host.docker.internal:{RUST_MOCK}")
 
         public_cases = [
             ("GET", "/api/v1/widget/ping"),
@@ -139,13 +139,17 @@ def main():
             ("POST", "/api/v1/system/status"),
             ("GET", "/api/v1/sites"),
             ("GET", "/socket.io/?EIO=4&transport=polling"),
-            ("GET", "/ai-engine/health"),
         ]
         for method, path in api_cases:
             st, up, _ = upstream_of(path, "localhost", method)
-            expect = "ai" if path == "/ai-engine/health" else "api"
-            assert st == 200 and up == expect, (method, path, st, up)
-            print(f"  {expect} <- {method} {path}")
+            assert st == 200 and up == "api", (method, path, st, up)
+            print(f"  api <- {method} {path}")
+        # AI prefix switched to Rust (with AI_UPSTREAM defaulting to rust upstream)
+        st, up, _ = upstream_of("/ai-engine/health", "localhost", "GET")
+        assert st == 200 and up == "rust", (st, up)
+        print("  rust <- GET /ai-engine/health (AI prefix switched)")
+        st, _, _ = req("GET", "/ai-engine/health", {"Host": "help.docs.test"})
+        assert st == 404, st
 
         # custom FAQ domain: @faq_portal -> /_portal -> rust; admin API blocked 404; widget public allowed
         for method, path in [("GET", "/"), ("GET", "/p/nextjs-spa-route-context-tracking"), ("GET", "/faq"),
@@ -158,17 +162,19 @@ def main():
         assert st == 404, st
         print("  custom domain @faq_portal -> rust; admin /api blocked 404")
 
-        # ---- Rollback: RUST_UPSTREAM := API upstream value (config-only, no template change) ----
-        print("=== Part A rollback: RUST_UPSTREAM=API_UPSTREAM ===")
+        # ---- Rollback: RUST_UPSTREAM := API_UPSTREAM, AI_UPSTREAM := legacy ai-engine ----
+        print("=== Part A rollback: RUST_UPSTREAM=API_UPSTREAM, AI_UPSTREAM=legacy AI ===")
         stop_nginx()
-        start_nginx(f"host.docker.internal:{API_MOCK}")
+        start_nginx(f"host.docker.internal:{API_MOCK}", f"host.docker.internal:{AI_MOCK}")
         for method, path in public_cases:
             st, up, _ = upstream_of(path, "localhost", method if method == "POST" else "GET")
             assert st == 200 and up == "api", (method, path, st, up)
         for method, path in [("GET", "/"), ("GET", "/p/nextjs-spa-route-context-tracking")]:
             st, up, _ = upstream_of(path, "help.docs.test", method)
             assert st == 200 and up == "api", (path, st, up)
-        print("  rollback OK: all public prefixes served by legacy API after env change")
+        st, up, _ = upstream_of("/ai-engine/health", "localhost", "GET")
+        assert st == 200 and up == "ai", (st, up)
+        print("  rollback OK: public prefixes -> legacy API and AI prefix -> legacy ai-engine after env change")
         stop_nginx()
 
         # ================= Part B: Rust site-assets handler =================

@@ -264,9 +264,7 @@ pub async fn submit_lead_handler(
         &state.db,
         &params,
         DEFAULT_TENANT_ID,
-        &state.http,
-        &state.cfg.ai_engine_url,
-        &state.cfg.internal_api_token,
+        state.ai.clone(),
     )
     .await
     .map_err(|e| ApiError::Internal(e.to_string()))?;

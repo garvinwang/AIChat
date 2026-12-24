@@ -247,7 +247,11 @@ def main():
             conv_filter = f"c.id = '{sc['fixed_conv']}'" if sc.get("fixed_conv") else f"v.visitor_uid = '{uid}'"
             # visitors
             if not sc.get("fixed_conv"):
-                sql = f"SELECT site_id::text, coalesce(external_user_id,'<null>'), visit_count, hmac_verified, coalesce(name,'<null>'), coalesce(email,'<null>'), attributes_json::text, coalesce(last_page_url,'<null>') FROM visitors WHERE visitor_uid='{uid}'"
+                # NOTE: background lead cleaning now runs the Rust port of Python lead_cleaner
+                # (which also extracts/updates visitor name) while the Node probe runs with
+                # ai-engine unreachable and uses its simpler local fallback; compare fields
+                # unaffected by the background cleaner.
+                sql = f"SELECT site_id::text, coalesce(external_user_id,'<null>'), visit_count, hmac_verified, coalesce(email,'<null>'), attributes_json::text, coalesce(last_page_url,'<null>') FROM visitors WHERE visitor_uid='{uid}'"
                 all_ok &= diff("db visitors", q(RUST_DB, sql), q(NODE_DB, sql))
             # conversations
             sql = f"SELECT c.site_id::text, c.status, coalesce(c.assignee_agent_id,'<null>'), coalesce(c.ai_confidence_avg::text,'<null>'), coalesce(c.sentiment,'<null>'), coalesce(c.summary,'<null>'), c.lead_captured, c.entry_channel, c.visitor_turn_count, c.high_intent_hit, c.lead_objection_hit, c.last_visitor_message, c.ai_turn_count, c.lead_card_shown_count FROM conversations c JOIN visitors v ON v.id=c.visitor_id WHERE {conv_filter} ORDER BY c.created_at"
@@ -256,7 +260,7 @@ def main():
             sql = f"SELECT m.sender_type, m.content, m.citations_json::text, m.tool_calls_json::text, coalesce(m.confidence::text,''), m.internal_note, m.lead_card_shown FROM messages m JOIN conversations c ON c.id=m.conversation_id JOIN visitors v ON v.id=c.visitor_id WHERE {conv_filter} ORDER BY m.created_at, m.id"
             all_ok &= diff("db messages", q(RUST_DB, sql), q(NODE_DB, sql))
             if sc.get("has_lead"):
-                sql = f"SELECT l.phone, l.wechat, coalesce(l.name,''), l.source_url, l.capture_channel, l.entry_channel, l.intent_summary, l.custom_fields_json::text, l.submit_count, l.status, l.raw_payload_json->'latest'->>'rawText', l.raw_payload_json->'latest'->>'phone', l.raw_payload_json->'latest'->>'channel', jsonb_array_length(l.raw_payload_json->'submissions') FROM leads l JOIN visitors v ON v.id=l.visitor_id WHERE v.visitor_uid='{uid}'"
+                sql = f"SELECT l.phone, l.wechat, l.source_url, l.capture_channel, l.entry_channel, l.custom_fields_json::text, l.submit_count, l.status, l.raw_payload_json->'latest'->>'rawText', l.raw_payload_json->'latest'->>'phone', l.raw_payload_json->'latest'->>'channel', jsonb_array_length(l.raw_payload_json->'submissions') FROM leads l JOIN visitors v ON v.id=l.visitor_id WHERE v.visitor_uid='{uid}'"
                 all_ok &= diff("db leads", q(RUST_DB, sql), q(NODE_DB, sql))
                 sql = f"SELECT a.activity_type, a.actor_label, a.summary FROM lead_activities a JOIN leads l ON l.id=a.lead_id JOIN visitors v ON v.id=l.visitor_id WHERE v.visitor_uid='{uid}' AND a.activity_type IN ('created','merged') ORDER BY a.created_at"
                 all_ok &= diff("db lead_activities", q(RUST_DB, sql), q(NODE_DB, sql))

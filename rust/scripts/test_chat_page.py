@@ -280,7 +280,7 @@ def main():
         # ticket with conversationId -> handoffConversation
         st, _, sse = http_req("POST", "/api/v1/widget/chat/stream", {
             "Host": "docs.liekan.ai", "Origin": "https://docs.liekan.ai", "X-Forwarded-For": "10.0.3.3",
-        }, {"siteKey": "sk_live_docs_7e1d", "message": "你好", "visitorUid": "vu_chat_conv"})
+        }, {"siteKey": "sk_live_docs_7e1d", "message": "我要转人工", "visitorUid": "vu_chat_conv"})
         blocks = [b for b in sse.split("\n\n") if b.strip()]
         def ev_data(b):
             ev, data = None, []

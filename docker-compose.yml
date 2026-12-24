@@ -63,7 +63,7 @@ services:
       CONSOLE_HOST_REGEX: ${CONSOLE_HOST_REGEX:-^(localhost|127\.0\.0\.1|\[::1\])(:[0-9]+)?$}
       API_UPSTREAM: ${API_UPSTREAM:-host.docker.internal:3100}
       RUST_UPSTREAM: ${RUST_UPSTREAM:-host.docker.internal:3101}
-      AI_ENGINE_UPSTREAM: ${AI_ENGINE_UPSTREAM:-host.docker.internal:8100}
+      AI_UPSTREAM: ${AI_UPSTREAM:-host.docker.internal:3101}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:

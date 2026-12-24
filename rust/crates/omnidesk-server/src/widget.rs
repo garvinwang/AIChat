@@ -1,6 +1,7 @@
 //! Port of WidgetController.loadSiteByKey / assertOriginAllowed /
 //! prepareChatSession from apps/api/src/modules/widget.controller.ts.
 
+use crate::ai_gateway::ProviderGateway;
 use crate::chat_page_config::{
     is_valid_entry_channel, normalize_entry_channel, platform_public_base_url, url_host_lower,
 };
@@ -460,9 +461,7 @@ pub async fn prepare_chat_session(
     crypto: &Crypto,
     input: &ChatInput,
     req_info: &RequestInfo,
-    http: &reqwest::Client,
-    ai_engine_url: &str,
-    internal_token: &str,
+    gateway: &std::sync::Arc<ProviderGateway>,
 ) -> Result<ChatSession, ApiError> {
     let d = &input.raw;
     let ip = req_info.client_ip();
@@ -734,9 +733,7 @@ pub async fn prepare_chat_session(
                 pool,
                 &params,
                 DEFAULT_TENANT_ID,
-                http,
-                ai_engine_url,
-                internal_token,
+                gateway.clone(),
             )
             .await
             {

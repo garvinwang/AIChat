@@ -242,3 +242,14 @@ fn py_json_escape_into(s: &str, out: &mut String) {
     }
     out.push('"');
 }
+
+/// Python `float(v)` best-effort (None/null -> None, bool -> 0/1, numeric string parsed).
+pub fn py_to_f64_opt(v: Option<&Value>) -> Option<f64> {
+    match v {
+        None | Some(Value::Null) => None,
+        Some(Value::Bool(b)) => Some(if *b { 1.0 } else { 0.0 }),
+        Some(Value::Number(n)) => n.as_f64(),
+        Some(Value::String(s)) => s.trim().parse::<f64>().ok(),
+        _ => None,
+    }
+}

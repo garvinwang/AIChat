@@ -3,7 +3,8 @@
 //! - formatLeadRow / getLeadWithSiteRow
 //! - cleanLeadById (AI /v1/leads/clean + local fallback) + logActivity
 
-use crate::ai_client;
+use crate::ai_gateway::ProviderGateway;
+use crate::ai_lead_cleaner::{clean_lead_structured, LeadCleanRequest};
 use crate::chat_page_config::normalize_entry_channel;
 use crate::marketing_defaults::{normalize_chat_mode, normalize_marketing_config};
 use crate::util::{js_number, js_number_to_string, js_or, js_slice, js_string, js_truthy};
@@ -11,7 +12,7 @@ use chrono::{DateTime, SecondsFormat, Utc};
 use fancy_regex::Regex;
 use serde_json::{json, Map, Value};
 use sqlx::{PgPool, Row};
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 use uuid::Uuid;
 
 pub fn normalize_china_phone(raw: Option<&str>) -> String {
@@ -162,9 +163,7 @@ pub async fn upsert_lead(
     pool: &PgPool,
     params: &UpsertLeadParams,
     tenant_id: &str,
-    http: &reqwest::Client,
-    ai_engine_url: &str,
-    internal_token: &str,
+    gateway: Arc<ProviderGateway>,
 ) -> Result<Value, sqlx::Error> {
     let phone = normalize_china_phone(params.phone.as_deref());
     let wechat = js_slice(params.wechat.as_deref().unwrap_or("").trim(), 60);
@@ -458,9 +457,7 @@ pub async fn upsert_lead(
         if params.sync_clean {
             if let Ok(Some(cleaned)) = clean_lead_by_id(
                 pool,
-                http,
-                ai_engine_url,
-                internal_token,
+                &gateway,
                 lead_id,
                 &actor,
                 &extra,
@@ -471,18 +468,14 @@ pub async fn upsert_lead(
                 return Ok(cleaned);
             }
         } else {
-            // Fire-and-forget background AI structured cleaning.
+            // Fire-and-forget background AI structured cleaning (local runtime).
             let pool_c = pool.clone();
-            let http_c = http.clone();
-            let url = ai_engine_url.to_string();
-            let token = internal_token.to_string();
+            let gateway_c = gateway.clone();
             let tenant = tenant_id.to_string();
             tokio::spawn(async move {
                 let _ = clean_lead_by_id(
                     &pool_c,
-                    &http_c,
-                    &url,
-                    &token,
+                    &gateway_c,
                     lead_id,
                     "AI 自动清洗",
                     &extra,
@@ -613,9 +606,7 @@ fn build_local_fallback_clean(raw_text: &str, raw_form: &Value, site_name: &str)
 /// Mirrors LeadsService.cleanLeadById() (lines 557-741).
 pub async fn clean_lead_by_id(
     pool: &PgPool,
-    http: &reqwest::Client,
-    ai_engine_url: &str,
-    internal_token: &str,
+    gateway: &ProviderGateway,
     lead_id: Uuid,
     actor_label: &str,
     extra_raw_text: &str,
@@ -745,10 +736,9 @@ pub async fn clean_lead_by_id(
         "customFieldDefs": custom_field_defs,
     });
 
-    let cleaned = match ai_client::clean_lead(http, ai_engine_url, internal_token, &clean_payload).await
-    {
-        Some(v) => v,
-        None => build_local_fallback_clean(&raw_text, &latest_sub, &site_name),
+    let cleaned = match LeadCleanRequest::from_value(&clean_payload) {
+        Ok(clean_req) => clean_lead_structured(&clean_req, gateway).await,
+        Err(_) => build_local_fallback_clean(&raw_text, &latest_sub, &site_name),
     };
 
     let cleaned_phone = js_or(cleaned.get("phone"), "");

@@ -1,8 +1,7 @@
 //! Port of WidgetController.chatStream / chat and persistAiResult
 //! (apps/api/src/modules/widget.controller.ts lines 587-658, 856-1077).
 
-use crate::ai_client;
-use crate::config::Config;
+use crate::ai_gateway::ProviderGateway;
 use crate::crypto::Crypto;
 use crate::error::ApiError;
 use crate::migrate::DEFAULT_TENANT_ID;
@@ -22,7 +21,6 @@ use serde_json::{json, Map, Value};
 use sqlx::{PgPool, Row};
 use std::net::SocketAddr;
 use std::sync::Arc;
-use std::time::Duration;
 
 fn sse_event(name: &str, data: &Value) -> Bytes {
     let body = serde_json::to_string(data).unwrap_or_else(|_| "{}".to_string());
@@ -334,13 +332,12 @@ fn build_stream_done_event(
 
 async fn stream_producer(
     pool: PgPool,
-    http: reqwest::Client,
-    cfg: Config,
+    gateway: Arc<ProviderGateway>,
     session: ChatSession,
     message: String,
     current_url: Option<String>,
     is_admin_preview: bool,
-    tx: tokio::sync::mpsc::Sender<Bytes>,
+    tx: tokio::sync::mpsc::UnboundedSender<Bytes>,
 ) {
     // meta
     let meta = json!({
@@ -350,7 +347,7 @@ async fn stream_producer(
         "personaName": session.marketing_config.persona_name,
         "personaTitle": session.marketing_config.persona_title,
     });
-    if tx.send(sse_event("meta", &meta)).await.is_err() {
+    if tx.send(sse_event("meta", &meta)).is_err() {
         return;
     }
 
@@ -364,7 +361,7 @@ async fn stream_producer(
             "您的补充消息已同步给正在跟进您的{}，请稍候片刻。",
             session.marketing_config.persona_title
         );
-        let _ = tx.send(sse_event("delta", &json!({ "text": text }))).await;
+        let _ = tx.send(sse_event("delta", &json!({ "text": text })));
         let done = json!({
             "conversationId": session.conversation_id,
             "syncToken": session.sync_token,
@@ -378,112 +375,27 @@ async fn stream_producer(
             "showLeadCard": false,
             "leadCaptured": session.lead_captured,
         });
-        let _ = tx.send(sse_event("done", &done)).await;
+        let _ = tx.send(sse_event("done", &done));
         return;
     }
 
     let ai_payload = build_ai_payload(&session, &message, current_url.as_deref());
-    let upstream =
-        ai_client::stream_reply(&http, &cfg.ai_engine_url, &cfg.internal_api_token, &ai_payload)
-            .await;
-
-    let Some(upstream) = upstream else {
-        // Fallback: non-streaming generateReply (with its own api-fallback).
-        let fallback = ai_client::generate_reply(
-            &http,
-            &cfg.ai_engine_url,
-            &cfg.internal_api_token,
-            &ai_payload,
-            &session,
-            &message,
-        )
-        .await;
-        let reply_text = js_or(fallback.get("reply"), "");
-        let _ = tx
-            .send(sse_event("delta", &json!({ "text": reply_text })))
-            .await;
-        match persist_ai_result(
-            &pool,
-            &session.conversation_id,
-            &fallback,
-            session.lead_captured,
-            session.turn_count,
-        )
-        .await
-        {
-            Ok(p) => {
-                let mut done_map = fallback.as_object().cloned().unwrap_or_default();
-                done_map.insert("conversationId".into(), json!(session.conversation_id));
-                done_map.insert("syncToken".into(), json!(session.sync_token));
-                done_map.insert("messageId".into(), json!(p.message_id));
-                done_map.insert("status".into(), json!(p.next_status));
-                done_map.insert(
-                    "showLeadCard".into(),
-                    json!(js_truthy(fallback.get("showLeadCard")) && !p.final_lead_captured),
-                );
-                done_map.insert("leadCaptured".into(), json!(p.final_lead_captured));
-                let _ = tx
-                    .send(sse_event("done", &Value::Object(done_map)))
-                    .await;
-            }
-            Err(err) => tracing::error!(%err, "persist fallback ai result failed"),
-        }
-        return;
-    };
-
-    // Stream upstream SSE events through.
-    let mut body_stream = upstream.bytes_stream();
-    let mut buf: Vec<u8> = Vec::new();
     let mut done_payload: Option<Value> = None;
     let mut streamed_text = String::new();
-
-    while let Some(chunk) = body_stream.next().await {
-        let Ok(bytes) = chunk else {
-            break;
+    if let Ok(req) = crate::ai_chat::ChatRequest::from_value(&ai_payload) {
+        let mut emit = |event: &str, payload: &Value| {
+            if event == "done" {
+                done_payload = Some(payload.clone());
+                return;
+            }
+            if event == "delta" {
+                if let Some(t) = payload.get("text").and_then(|v| v.as_str()) {
+                    streamed_text.push_str(t);
+                }
+            }
+            let _ = tx.send(sse_event(event, payload));
         };
-        buf.extend_from_slice(&bytes);
-        while let Some(pos) = find_subslice(&buf, b"\n\n") {
-            let block_bytes: Vec<u8> = buf[..pos].to_vec();
-            buf.drain(..pos + 2);
-            let raw_block = String::from_utf8_lossy(&block_bytes);
-            let raw_block = raw_block.trim();
-            if raw_block.is_empty() {
-                continue;
-            }
-            let mut ev_name = "message".to_string();
-            let mut data_lines: Vec<String> = Vec::new();
-            for line in raw_block.split('\n') {
-                if let Some(rest) = line.strip_prefix("event:") {
-                    ev_name = rest.trim().to_string();
-                } else if let Some(rest) = line.strip_prefix("data:") {
-                    data_lines.push(rest.trim().to_string());
-                }
-            }
-            let raw_data = data_lines.join("\n");
-            if raw_data.is_empty() {
-                continue;
-            }
-            let Ok(parsed_data) = serde_json::from_str::<Value>(&raw_data) else {
-                continue;
-            };
-            if ev_name == "status" {
-                let _ = tx.send(sse_event("status", &parsed_data)).await;
-            } else if ev_name == "delta" {
-                let chunk_text = if js_truthy(parsed_data.get("text")) {
-                    js_string(parsed_data.get("text"))
-                } else {
-                    String::new()
-                };
-                if !chunk_text.is_empty() {
-                    streamed_text.push_str(&chunk_text);
-                    let _ = tx
-                        .send(sse_event("delta", &json!({ "text": chunk_text })))
-                        .await;
-                }
-            } else if ev_name == "done" {
-                done_payload = Some(parsed_data);
-            }
-        }
+        crate::ai_chat::stream_chat(&gateway, &pool, &req, &mut emit).await;
     }
 
     let final_ai = match done_payload {
@@ -531,7 +443,7 @@ async fn stream_producer(
     {
         Ok(p) => {
             let done = build_stream_done_event(&session, &final_ai, &p, is_admin_preview);
-            let _ = tx.send(sse_event("done", &done)).await;
+            let _ = tx.send(sse_event("done", &done));
         }
         Err(err) => tracing::error!(%err, "persist ai result failed"),
     }
@@ -570,9 +482,7 @@ pub async fn chat_stream_handler(
         &crypto,
         &input,
         &req_info,
-        &state.http,
-        &cfg.ai_engine_url,
-        &cfg.internal_api_token,
+        &state.ai,
     )
     .await
     {
@@ -581,16 +491,15 @@ pub async fn chat_stream_handler(
     };
 
     let is_admin_preview = has_admin_backstage_auth(&headers);
-    let (tx, rx) = tokio::sync::mpsc::channel::<Bytes>(64);
+    let (tx, rx) = tokio::sync::mpsc::unbounded_channel::<Bytes>();
     let pool = state.db.clone();
-    let http = state.http.clone();
-    let cfg2 = cfg.clone();
+    let gateway = state.ai.clone();
     let session2 = session.clone();
     let message = input.raw.message.clone();
     let current_url = input.raw.current_url.clone();
 
     tokio::spawn(async move {
-        stream_producer(pool, http, cfg2, session2, message, current_url, is_admin_preview, tx).await;
+        stream_producer(pool, gateway, session2, message, current_url, is_admin_preview, tx).await;
     });
 
     let stream = futures_util::stream::unfold(rx, |mut rx| async move {
@@ -604,10 +513,4 @@ pub async fn chat_stream_handler(
     h.insert(CONNECTION, HeaderValue::from_static("keep-alive"));
     h.insert("x-accel-buffering", HeaderValue::from_static("no"));
     resp
-}
-
-// Keep Duration import referenced (timeouts live in ai_client).
-#[allow(dead_code)]
-fn _duration_keepalive() -> Duration {
-    Duration::from_secs(1)
 }

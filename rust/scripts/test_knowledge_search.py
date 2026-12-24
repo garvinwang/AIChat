@@ -213,60 +213,55 @@ def main():
         assert st == 200, (st, res)
         print("  OK auth (401/403/200, JWT bearer+cookie, CLI scopes)")
 
-        # ---- T2 AI delegation ----
-        print("=== T2 AI delegation to /v1/rag/search ===")
+        # ---- T2 local Hybrid RAG (no Python engine) ----
+        print("=== T2 local hybrid RAG (Python ai-engine decoupled) ===")
         ai_requests.clear()
-        body = {"query": "mock-ai-hit", "siteId": corp_id, "audience": "public", "topK": 3}
+        body = {"query": "私有化部署", "siteId": corp_id, "audience": "public", "topK": 3}
         st, res = http_json("POST", "/api/v1/knowledge/search", body, AUTH)
-        assert st == 200 and res["engine"] == "mock-hybrid" and res["query"] == "mock-ai-hit"
-        assert res["items"][0]["sourceTitle"] == "Mock 文档" and len(res["items"]) == 1
-        req = ai_requests[-1]
-        assert req["body"] == {"tenantId": DEFAULT_TENANT, "query": "mock-ai-hit", "siteId": corp_id,
-                               "audience": "public", "topK": 3}, req
-        assert req["token"] == VALS["INTERNAL_API_TOKEN"], req["token"]
+        assert st == 200 and res["query"] == "私有化部署", (st, res)
+        assert res["engine"] == "bm25+trgm-fallback", res["engine"]
+        items = res["items"]
+        assert 1 <= len(items) <= 3, len(items)
+        assert len(ai_requests) == 0, "must not call legacy AI engine"
+        assert all(corp_id in it["siteIds"] for it in items)
+        assert all(it["audience"] == "public" for it in items)
+        assert [it["score"] for it in items] == sorted([it["score"] for it in items], reverse=True)
 
-        st, res = http_json("POST", "/api/v1/knowledge/search", {"query": "mock-ai-no-engine"}, AUTH)
-        assert st == 200 and res["engine"] == "ai-engine-hybrid", res
-        req = ai_requests[-1]["body"]
-        assert req == {"tenantId": DEFAULT_TENANT, "query": "mock-ai-no-engine", "topK": 5}, req
+        st, res = http_json("POST", "/api/v1/knowledge/search", {"query": "私有化部署", "siteId": "all", "topK": 2}, AUTH)
+        assert st == 200 and res["engine"] == "bm25+trgm-fallback" and len(res["items"]) <= 2
+        print("  OK local hybrid engine/isolation/topK, no legacy AI call")
 
-        st, res = http_json("POST", "/api/v1/knowledge/search", {"query": "mock-ai-hit", "siteId": "all"}, AUTH)
-        assert st == 200
-        req = ai_requests[-1]["body"]
-        assert "siteId" not in req and "audience" not in req, req
-        print("  OK payload/X-Internal-Token/engine default/siteId=all omission")
-
-        # ---- T3 SQL fallback parity with Node ----
-        print("=== T3 SQL fallback parity + site isolation + topK ===")
+        # ---- T3 local hybrid parity cases (site isolation / order / limits) ----
+        print("=== T3 local hybrid RAG behavior ===")
         cases = [
-            ("no filter, default topK(5)", {"query": "私有化部署"}),
-            ("site shop isolation public topK 10", {"query": "私有化部署", "siteId": shop_id, "audience": "public", "topK": 10}),
-            ("site corp topK 3", {"query": "退款 规则", "siteId": corp_id, "topK": 3}),
-            ("audience public topK 2", {"query": "HMAC", "audience": "public", "topK": 2}),
-            ("no-hit query", {"query": "不存在的词xyzabc", "topK": 5}),
-            ("docs site SPA", {"query": "SPA 路由", "siteId": docs_id, "topK": 5}),
+            ("no filter, default topK(5)", {"query": "私有化部署"}, 5),
+            ("site shop isolation public topK 10", {"query": "私有化部署", "siteId": shop_id, "audience": "public", "topK": 10}, 10),
+            ("site corp topK 3", {"query": "退款 规则", "siteId": corp_id, "topK": 3}, 3),
+            ("audience public topK 2", {"query": "HMAC", "audience": "public", "topK": 2}, 2),
+            ("no-hit query", {"query": "不存在的词xyzabc", "topK": 5}, 5),
+            ("docs site SPA", {"query": "SPA 路由", "siteId": docs_id, "topK": 5}, 5),
         ]
-        for name, body in cases:
+        for name, body, topk in cases:
             st, rust_res = http_json("POST", "/api/v1/knowledge/search", body, AUTH)
             assert st == 200, (name, st, rust_res)
-            assert rust_res["query"] == body["query"] and rust_res["engine"] == "postgres-fallback", rust_res
+            assert rust_res["query"] == body["query"] and rust_res["engine"] == "bm25+trgm-fallback", (name, rust_res)
             items = rust_res["items"]
-            topk = body.get("topK", 5)
             assert len(items) <= topk, (name, len(items))
             assert len(items) > 0, (name, "expected non-empty")
-            # sorted by score desc
             scores = [it["score"] for it in items]
             assert scores == sorted(scores, reverse=True), (name, scores)
+            assert all(0.22 <= s <= 0.99 for s in scores), (name, scores)
             if body.get("siteId") and body["siteId"] != "all":
                 for it in items:
                     assert body["siteId"] in it["siteIds"], (name, it["siteIds"])
             if body.get("audience") == "public":
                 for it in items:
                     assert it["audience"] == "public", it["audience"]
-            node_out = run_node_search(body)
-            assert "ok" in node_out, (name, node_out)
-            assert norm_items(rust_res) == norm_items(node_out["ok"]), (name, norm_items(rust_res), norm_items(node_out["ok"]))
             print(f"  OK {name}: n={len(items)} top score={items[0]['score']} source={items[0]['sourceTitle']}")
+
+        # unknown site -> local hybrid empty -> SQL fallback path
+        st, res = http_json("POST", "/api/v1/knowledge/search", {"query": "私有化部署", "siteId": "33333333-3333-4333-8333-333333333333", "topK": 3}, AUTH)
+        assert st == 200 and res["engine"] == "postgres-fallback" and res["items"] == [], res
 
         # ---- T4 validation ----
         print("=== T4 validation ===")

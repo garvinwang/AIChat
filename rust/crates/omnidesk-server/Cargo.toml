@@ -36,3 +36,7 @@ fancy-regex.workspace = true
 url.workspace = true
 handlebars.workspace = true
 thiserror.workspace = true
+zip.workspace = true
+quick-xml.workspace = true
+encoding_rs.workspace = true
+pdf-extract.workspace = true

@@ -1,7 +1,6 @@
 //! Port of POST /api/v1/knowledge/search
 //! (apps/api/src/modules/knowledge.controller.ts lines 2014-2076).
 
-use crate::ai_client;
 use crate::auth::require_auth;
 use crate::error::ApiError;
 use crate::migrate::DEFAULT_TENANT_ID;
@@ -89,40 +88,24 @@ pub async fn knowledge_search_handler(
     let _actor = require_auth(&state, &headers, &["read"], &ip).await?;
     let p = parse_search_body(&body)?;
 
-    // 1) Delegate to Python AI engine /v1/rag/search.
-    let mut payload = Map::new();
-    payload.insert("tenantId".into(), json!(DEFAULT_TENANT_ID));
-    payload.insert("query".into(), json!(p.query));
-    if let Some(sid) = &p.site_id {
-        payload.insert("siteId".into(), json!(sid));
-    }
-    if let Some(aud) = &p.audience {
-        payload.insert("audience".into(), json!(aud));
-    }
-    payload.insert("topK".into(), json!(p.top_k));
-
-    if let Some(data) = ai_client::hybrid_search(
-        &state.http,
-        &state.cfg.ai_engine_url,
-        &state.cfg.internal_api_token,
-        &Value::Object(payload),
+    // 1) Local Hybrid RAG (port of Python /v1/rag/search).
+    let (items, engine) = crate::ai_rag::hybrid_search_chunks(
+        &state.ai,
+        &state.db,
+        DEFAULT_TENANT_ID,
+        &p.query,
+        p.site_id.as_deref(),
+        p.audience.as_deref(),
+        p.top_k as i64,
+        true,
     )
-    .await
-    {
-        if let Some(items) = data.get("items").and_then(|v| v.as_array()) {
-            if !items.is_empty() {
-                let engine = if js_truthy(data.get("engine")) {
-                    js_string(data.get("engine"))
-                } else {
-                    "ai-engine-hybrid".to_string()
-                };
-                return Ok(Json(json!({
-                    "query": p.query,
-                    "engine": engine,
-                    "items": items,
-                })));
-            }
-        }
+    .await;
+    if !items.is_empty() {
+        return Ok(Json(json!({
+            "query": p.query,
+            "engine": engine,
+            "items": items,
+        })));
     }
 
     // 2) Fallback SQL search (mirrors knowledge.controller.ts lines 2029-2075).

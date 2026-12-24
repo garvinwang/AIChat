@@ -101,6 +101,18 @@ async def dispatch(resolver, gateway, a):
         return resolver.get_active_chat_runtime(tenant, site_id)
     if action == "active_embedding":
         return resolver.get_active_embedding_runtime(tenant, site_id)
+    if action == "ai_health":
+        return ai_main.health()
+    if action == "doc_parse":
+        from fastapi import HTTPException
+        req = ai_main.ParseDocumentRequest(**(a.get("request") or {}))
+        try:
+            return ai_main.parse_document(req, x_internal_token=ai_main.INTERNAL_API_TOKEN)
+        except HTTPException as e:
+            return {"error": {"statusCode": e.status_code, "detail": e.detail}}
+    if action == "doc_chunk":
+        req = ai_main.ChunkDocumentRequest(**(a.get("request") or {}))
+        return await ai_main.chunk_document(req, x_internal_token=ai_main.INTERNAL_API_TOKEN)
     if action == "lead_clean":
         req = ai_main.LeadCleanRequest(**(a.get("request") or {}))
         return await ai_main.clean_lead(req, x_internal_token=ai_main.INTERNAL_API_TOKEN)

@@ -35,3 +35,7 @@ fancy-regex = "0.14"
 url = "2"
 handlebars = "6"
 thiserror = "2"
+zip = { version = "3", default-features = false, features = ["deflate"] }
+quick-xml = "0.30"
+encoding_rs = "0.8"
+pdf-extract = "0.12"

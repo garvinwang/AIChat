@@ -307,3 +307,85 @@ pub async fn rag_search(
     }))
     .into_response()
 }
+
+
+/// Local AI runtime health report matching Python GET /health.
+pub async fn ai_health_value(
+    gateway: &crate::ai_gateway::ProviderGateway,
+    pool: &sqlx::PgPool,
+) -> Value {
+    let db_ok = sqlx::query("SELECT 1").fetch_optional(pool).await.is_ok();
+    let llm_ready = if db_ok {
+        gateway
+            .resolver
+            .has_any_configured_chat_provider(crate::migrate::DEFAULT_TENANT_ID, None)
+            .await
+    } else {
+        false
+    };
+    json!({
+        "status": if db_ok { "ok" } else { "degraded" },
+        "service": "omnidesk-ai-engine",
+        "version": "0.3.0",
+        "mode": if llm_ready { "unified-llm+hybrid-rag" } else { "hybrid-rag-deterministic" },
+        "postgres": if db_ok { "ok" } else { "error" },
+    })
+}
+
+pub async fn ai_engine_health(State(state): State<Arc<AppState>>) -> Json<Value> {
+    Json(ai_health_value(&state.ai, &state.db).await)
+}
+
+/// Port of POST /internal/reload from ai-engine main.py.
+pub async fn internal_reload(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    if let Err(resp) = verify_internal_token(&state, &headers) {
+        return resp;
+    }
+    let mut restart_process = false;
+    if !body.is_empty() {
+        match serde_json::from_slice::<Value>(&body) {
+            Ok(Value::Null) => {}
+            Ok(Value::Object(obj)) => {
+                restart_process = obj
+                    .get("restartProcess")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false);
+            }
+            Ok(_) => {}
+            Err(_) => {
+                return (
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    Json(json!({"detail": "Invalid request payload"})),
+                )
+                    .into_response()
+            }
+        }
+    }
+    state.ai.resolver.invalidate(None);
+    let supervised_env = std::env::var("OMNIDESK_SUPERVISED")
+        .map(|v| matches!(v.to_lowercase().as_str(), "1" | "true" | "yes"))
+        .unwrap_or(false);
+    let invocation_id = std::env::var("INVOCATION_ID")
+        .map(|v| !v.is_empty())
+        .unwrap_or(false);
+    let supervised = supervised_env || invocation_id || std::path::Path::new("/.dockerenv").exists();
+    let will_restart = restart_process && supervised;
+    if will_restart {
+        tokio::spawn(async {
+            tokio::time::sleep(std::time::Duration::from_millis(600)).await;
+            std::process::exit(0);
+        });
+    }
+    Json(json!({
+        "ok": true,
+        "cacheInvalidated": true,
+        "supervised": supervised,
+        "restarting": will_restart,
+        "pid": std::process::id(),
+    }))
+    .into_response()
+}

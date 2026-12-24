@@ -28,10 +28,7 @@ pub async fn api_health(State(state): State<Arc<AppState>>) -> Json<HealthRespon
     let storage_root = storage::resolve_root(&state.cfg.storage_dir);
     let pool = state.db.clone();
     let redis = state.redis.clone();
-    let http = state.http.clone();
-    let ai_url = state.cfg.ai_engine_url.clone();
-
-    let (pg_ok, redis_ok, storage_ok, ai) = tokio::join!(
+    let (pg_ok, redis_ok, storage_ok) = tokio::join!(
         db::ping(&pool),
         async {
             match redis {
@@ -40,8 +37,8 @@ pub async fn api_health(State(state): State<Arc<AppState>>) -> Json<HealthRespon
             }
         },
         storage::ping(&storage_root),
-        ai_health::check(&http, &ai_url),
     );
+    let ai = ai_health::local(&state.ai, pg_ok).await;
 
     let ok = pg_ok && redis_ok && storage_ok;
     Json(HealthResponse {

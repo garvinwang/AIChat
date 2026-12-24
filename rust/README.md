@@ -160,3 +160,17 @@ scrypt password hashes.
 - `POST /v1/prompts/test` — prompt playground dry-run / LLM / fallback parity.
 - E2E: `python3 rust/scripts/test_ai_tools.py` (outputs, LLM requests, usage logs, HTTP endpoints,
   LLM_API_KEY env fallback).
+
+## P2 full /v1/* parity + decoupling ai-engine (task 3.5)
+
+- Added the remaining AI runtime endpoints in Rust: `GET /health`, `POST /internal/reload`,
+  `POST /v1/documents/parse` (txt/md/json/csv/html/docx/pdf), `POST /v1/documents/chunk`
+  (program/delimiter/fixed_window/none + model semantic chunking).
+- Removed the internal Python HTTP hop: widget stream/respond, lead cleaning, knowledge RAG and
+  health now call the Rust AI runtime directly (`ai_gateway`, `ai_rag`, `ai_chat`,
+  `ai_lead_cleaner`, `ai_faq`, `ai_tools`). `AI_ENGINE_URL` is no longer used by Rust.
+- Nginx `/ai-engine/health` now proxies to `${AI_UPSTREAM}` (defaults: dev `host.docker.internal:3101`,
+  prod `rust-api:3100`); rollback is config-only by setting `AI_UPSTREAM` to the legacy ai-engine
+  upstream. `rust-api` no longer depends on `ai-engine`.
+- E2E: `python3 rust/scripts/test_ai_offline_docs.py` (documents parity, health/reload, Nginx AI
+  prefix switch, and full `/v1/*` + C-end smoke with `omnidesk-ai-engine` container stopped).

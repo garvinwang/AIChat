@@ -1,5 +1,4 @@
 mod ai_chat;
-mod ai_client;
 mod ai_faq;
 mod ai_gateway;
 mod ai_health;
@@ -15,6 +14,7 @@ mod config;
 mod crypto;
 mod crypto_gate;
 mod db;
+mod documents;
 mod error;
 mod faq_engine;
 mod faq_markdown;
@@ -100,6 +100,7 @@ fn build_router(state: Arc<AppState>) -> Router {
     let x_request_id = HeaderName::from_static("x-request-id");
     Router::new()
         .route("/healthz", get(healthz))
+        .route("/health", get(ai_runtime::ai_engine_health))
         .route("/api/health", get(health::api_health))
         .route("/api/v1/widget/chat/stream", post(widget_stream::chat_stream_handler))
         .route("/api/v1/widget/lead", post(widget_lead::submit_lead_handler))
@@ -124,6 +125,9 @@ fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/v1/public/custom-domain/allow-tls", get(faq_public::allow_tls))
         .route("/chat/{site_key}", get(chat_page_render::render_platform_chat_page))
         .route("/v1/runtime/cache/invalidate", post(ai_runtime::invalidate_cache))
+        .route("/v1/documents/parse", post(documents::parse_document_handler))
+        .route("/v1/documents/chunk", post(documents::chunk_document_handler))
+        .route("/internal/reload", post(ai_runtime::internal_reload))
         .route("/v1/runtime/test-provider", post(ai_runtime::test_provider))
         .route("/v1/runtime/fetch-models", post(ai_runtime::fetch_models))
         .route("/v1/runtime/test-embedding", post(ai_runtime::test_embedding))

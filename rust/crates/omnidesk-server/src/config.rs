@@ -28,7 +28,6 @@ pub struct Config {
     pub api_port: u16,
     pub storage_dir: String,
     pub releases_dir: String,
-    pub ai_engine_url: String,
     pub llm_api_key: String,
     pub llm_base_url: String,
     pub llm_model: String,
@@ -93,10 +92,6 @@ impl Config {
                 .unwrap_or(3100),
             storage_dir: get("STORAGE_DIR").unwrap_or_else(|| "./data/storage".to_string()),
             releases_dir: get("RELEASES_DIR").unwrap_or_else(|| "./data/releases".to_string()),
-            ai_engine_url: get("AI_ENGINE_URL")
-                .unwrap_or_else(|| "http://127.0.0.1:8100".to_string())
-                .trim_end_matches('/')
-                .to_string(),
             llm_api_key: get("LLM_API_KEY")
                 .filter(|v| !v.is_empty())
                 .or_else(|| get("OPENAI_API_KEY").filter(|v| !v.is_empty()))

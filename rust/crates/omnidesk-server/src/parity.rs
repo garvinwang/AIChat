@@ -10,6 +10,7 @@ use crate::site_origin::RequestInfo;
 use crate::widget::{prepare_chat_session, validate_chat_input, SessionInput};
 use serde_json::{json, Value};
 use std::io::Read;
+use std::sync::Arc;
 
 /// Consumes a handoff ticket from stdin JSON `{"token": "...", "siteKey": "..."}`
 /// using the same Redis as the Node side (cross-language ticket interop checks).
@@ -72,15 +73,19 @@ pub async fn run_session_parity() -> Result<(), Box<dyn std::error::Error>> {
     };
 
     let http = reqwest::Client::new();
+    let resolver = Arc::new(crate::ai_gateway::RuntimeResolver::from_config(pool.clone(), &cfg));
+    let ai = Arc::new(crate::ai_gateway::ProviderGateway::new(
+        resolver,
+        pool.clone(),
+        http,
+    ));
     match prepare_chat_session(
         &pool,
         &mut redis,
         &crypto,
         &input,
         &req_info,
-        &http,
-        &cfg.ai_engine_url,
-        &cfg.internal_api_token,
+        &ai,
     )
     .await
     {
@@ -270,6 +275,51 @@ pub async fn run_gateway_probe() -> Result<(), Box<dyn std::error::Error>> {
             }
             "active_chat" => resolver.get_active_chat_runtime(tenant, site_id).await,
             "active_embedding" => resolver.get_active_embedding_runtime(tenant, site_id).await,
+            "ai_health" => {
+                crate::ai_runtime::ai_health_value(&gateway, &pool).await
+            }
+            "doc_parse" => {
+                let rv = a.get("request").cloned().unwrap_or_else(|| json!({}));
+                let filename = rv.get("filename").and_then(|v| v.as_str()).unwrap_or("");
+                let b64 = rv.get("contentBase64").and_then(|v| v.as_str()).unwrap_or("");
+                let strategy = rv.get("strategy").and_then(|v| v.as_str()).unwrap_or("heading_paragraph");
+                let max_len = rv.get("maxLen").and_then(|v| v.as_i64()).unwrap_or(460);
+                let overlap = rv.get("overlap").and_then(|v| v.as_i64()).unwrap_or(60);
+                let delimiter = rv.get("delimiter").and_then(|v| v.as_str()).unwrap_or("\n\n");
+                match crate::documents::parse_document_bytes(filename, b64) {
+                    Ok(text) => {
+                        let chunks = crate::documents::split_programmatic_chunks(&text, strategy, max_len, overlap, delimiter);
+                        json!({"text": text, "chunks": chunks})
+                    }
+                    Err(err) => json!({"error": {"statusCode": 400, "detail": format!("文档解析失败：{}", err.chars().take(200).collect::<String>())}}),
+                }
+            }
+            "doc_chunk" => {
+                let rv = a.get("request").cloned().unwrap_or_else(|| json!({}));
+                let tenant = rv.get("tenantId").and_then(|v| v.as_str()).unwrap_or("");
+                let site = rv.get("siteId").and_then(|v| v.as_str());
+                let text = rv.get("text").and_then(|v| v.as_str()).unwrap_or("");
+                let mode = rv.get("mode").and_then(|v| v.as_str()).unwrap_or("program");
+                let strategy = rv.get("strategy").and_then(|v| v.as_str()).unwrap_or("heading_paragraph");
+                let max_len = rv.get("maxLen").and_then(|v| v.as_i64()).unwrap_or(460);
+                let min_len = rv.get("minLen").and_then(|v| v.as_i64()).unwrap_or(80);
+                let overlap = rv.get("overlap").and_then(|v| v.as_i64()).unwrap_or(60);
+                let delimiter = rv.get("delimiter").and_then(|v| v.as_str()).unwrap_or("\n\n");
+                let sem = rv.get("semanticThreshold").and_then(|v| v.as_f64()).unwrap_or(0.72);
+                if mode == "none" {
+                    let chunks = crate::documents::split_programmatic_chunks(text, "none", 460, 60, "\n\n");
+                    json!({"ok": true, "configured": true, "mode": "none", "chunks": chunks})
+                } else if mode == "model" {
+                    let res = crate::documents::split_model_semantic_chunks(&gateway, tenant, text, site, max_len, min_len, sem).await;
+                    let mut out = serde_json::Map::new();
+                    out.insert("mode".into(), json!("model"));
+                    if let Value::Object(m) = res { for (k, v) in m { out.insert(k, v); } }
+                    Value::Object(out)
+                } else {
+                    let chunks = crate::documents::split_programmatic_chunks(text, strategy, max_len, overlap, delimiter);
+                    json!({"ok": true, "configured": true, "mode": "program", "chunks": chunks})
+                }
+            }
             "lead_clean" => {
                 let rv = a.get("request").cloned().unwrap_or_else(|| json!({}));
                 match crate::ai_lead_cleaner::LeadCleanRequest::from_value(&rv) {

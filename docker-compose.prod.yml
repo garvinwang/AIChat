@@ -83,8 +83,6 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-      ai-engine:
-        condition: service_healthy
     env_file:
       - .env
     environment:
@@ -92,7 +90,6 @@ services:
       API_PORT: 3100
       DATABASE_URL: postgresql://${POSTGRES_USER:-omnidesk}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-omnidesk}
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
-      AI_ENGINE_URL: http://ai-engine:8100
       RELEASES_DIR: /data/releases
       STORAGE_DIR: /data/storage
       TZ: Asia/Shanghai
@@ -118,7 +115,7 @@ services:
       CONSOLE_HOST_REGEX: ${CONSOLE_HOST_REGEX:-^(localhost|127\.0\.0\.1|\[::1\])(:[0-9]+)?$}
       API_UPSTREAM: api:3100
       RUST_UPSTREAM: ${RUST_UPSTREAM:-rust-api:3100}
-      AI_ENGINE_UPSTREAM: ai-engine:8100
+      AI_UPSTREAM: ${AI_UPSTREAM:-rust-api:3100}
     volumes:
       - ./infra/nginx/default.conf.template:/etc/nginx/templates/default.conf.template:ro
       - ./data/releases:/data/releases:ro

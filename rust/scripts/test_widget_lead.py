@@ -30,17 +30,26 @@ MOCK_PORT = 8124
 BASE = f"http://127.0.0.1:{PORT}"
 
 clean_requests = []
+llm_calls = []
 
 
 class MockAi(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
+    def _json(self, obj):
+        out = json.dumps(obj, ensure_ascii=False).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(out)))
+        self.end_headers()
+        self.wfile.write(out)
+
     def do_POST(self):
         length = int(self.headers.get("Content-Length", "0"))
         raw = self.rfile.read(length)
+        body = json.loads(raw or b"{}")
         if self.path == "/v1/leads/clean":
-            body = json.loads(raw or b"{}")
             clean_requests.append(body)
             existing = body.get("existingLead") or {}
             result = {
@@ -59,14 +68,37 @@ class MockAi(BaseHTTPRequestHandler):
                 "cleanStatus": "cleaned",
                 "confidence": 0.9,
                 "cleanNotes": "AI 清洗：高意向企业客户",
-                "cleanMode": "llm-mock",
+                "cleanMode": "ai:chat-model",
             }
-            out = json.dumps(result, ensure_ascii=False).encode()
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(out)))
-            self.end_headers()
-            self.wfile.write(out)
+            self._json(result)
+        elif self.path == "/v1/chat/completions":
+            llm_calls.append(body)
+            if body.get("stream"):
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+                self.end_headers()
+                payload = json.dumps({"choices": [{"delta": {"content": "好的"}}]}, ensure_ascii=False)
+                self.wfile.write(f"data: {payload}\n\ndata: [DONE]\n\n".encode())
+                self.wfile.flush()
+                self.close_connection = True
+                return
+            clean_json = {
+                "name": "沈先生",
+                "company": "测试公司",
+                "city": "上海",
+                "intentSummary": "客户咨询私有化部署报价",
+                "intentLevel": "A",
+                "leadScore": 82,
+                "tags": ["高意向", "私有化部署"],
+                "customFields": {"industry": "制造"},
+                "cleanStatus": "cleaned",
+                "confidence": 0.9,
+                "cleanNotes": "AI 清洗：高意向企业客户",
+            }
+            self._json({
+                "choices": [{"message": {"content": json.dumps(clean_json, ensure_ascii=False)}}],
+                "usage": {"prompt_tokens": 10, "completion_tokens": 20},
+            })
         else:
             self.send_response(404)
             self.end_headers()
@@ -168,6 +200,16 @@ def main():
         subprocess.run(["docker", "exec", "-e", f"REDISCLI_AUTH={REDIS_PW}", "omnidesk-redis",
                         "redis-cli", "-n", idx, "FLUSHDB"], check=True, capture_output=True)
 
+    psql(f"DELETE FROM ai_providers WHERE tenant_id='11111111-1111-4111-8111-111111111111'", RUST_DB)
+    models = json.dumps([{"id": "chat-model", "capabilities": ["chat"]}]).replace("'", "''")
+    psql(
+        "INSERT INTO ai_providers (id, tenant_id, name, provider_type, base_url, api_key_enc, api_key_masked, "
+        "models_json, extra_headers_enc, timeout_ms, max_retries, enabled, health_status) VALUES ("
+        f"'ffffffff-ffff-4fff-8fff-000000000002', '11111111-1111-4111-8111-111111111111', 'MockLLM', 'openai_compatible', "
+        f"'http://127.0.0.1:{MOCK_PORT}/v1', '', 'masked', '{models}'::jsonb, NULL, 8000, 0, true, 'healthy')",
+        RUST_DB,
+    )
+
     mock = HTTPServer(("127.0.0.1", MOCK_PORT), MockAi)
     threading.Thread(target=mock.serve_forever, daemon=True).start()
 
@@ -216,15 +258,15 @@ def main():
         # wait background AI clean
         cleaned = wait_for(RUST_DB,
                            "SELECT clean_status||'|'||intent_level||'|'||lead_score||'|'||tags_json::text||'|'||custom_fields_json::text||'|'||coalesce(ai_confidence::text,'')||'|'||clean_mode||'|'||clean_notes FROM leads l JOIN visitors v ON v.id=l.visitor_id WHERE v.visitor_uid='vu_lead_1'",
-                           "cleaned|A|82|[\"高意向\", \"私有化部署\"]|{\"industry\": \"制造\"}|0.900|llm-mock|AI 清洗：高意向企业客户")
+                           "cleaned|A|82|[\"高意向\", \"私有化部署\"]|{\"industry\": \"制造\"}|0.900|ai:chat-model|AI 清洗：高意向企业客户")
         print("  db cleaned:", cleaned)
-        assert cleaned == 'cleaned|A|82|["高意向", "私有化部署"]|{"industry": "制造"}|0.900|llm-mock|AI 清洗：高意向企业客户'
+        assert cleaned == 'cleaned|A|82|["高意向", "私有化部署"]|{"industry": "制造"}|0.900|ai:chat-model|AI 清洗：高意向企业客户'
         node_cleaned = wait_for(NODE_DB,
                                 "SELECT clean_status||'|'||intent_level||'|'||lead_score||'|'||tags_json::text||'|'||custom_fields_json::text||'|'||coalesce(ai_confidence::text,'')||'|'||clean_mode||'|'||clean_notes FROM leads l JOIN visitors v ON v.id=l.visitor_id WHERE v.visitor_uid='vu_lead_1'",
                                 cleaned)
         assert node_cleaned == cleaned, node_cleaned
         print("  OK AI clean parity with Node (invoked /v1/leads/clean %d times)" % len(clean_requests))
-        assert len(clean_requests) >= 2  # rust + node both called mock
+        assert len(clean_requests) >= 1 and len(llm_calls) >= 1  # Node probe hits /v1/leads/clean; Rust calls local AI gateway
         last_req = clean_requests[0]
         assert last_req["tenantId"] == "11111111-1111-4111-8111-111111111111"
         assert last_req["siteName"] == "企业官网" and last_req["messages"] == []
@@ -323,11 +365,12 @@ def main():
         assert r4["lead"]["phone"] == "wx_test_001" and r4["maskedPhone"] == "wx_test_001"
         assert r4["lead"]["wechat"] == "wx_test_001"
         assert "（wx_test_001）" in r4["confirmText"] and "免费 1 对 1 专属诊断与方案评估" in r4["confirmText"], r4["confirmText"]
+        expected_fb = 'cleaned|B|61|["潜在线索"]|deterministic-rules|已提取规范微信号|通过独立对话页极速留电栏提交联系方式'
         fb = wait_for(RUST_DB,
                       "SELECT clean_status||'|'||intent_level||'|'||lead_score||'|'||tags_json::text||'|'||clean_mode||'|'||clean_notes||'|'||intent_summary FROM leads l JOIN visitors v ON v.id=l.visitor_id WHERE v.visitor_uid='vu_lead_3'",
-                      'cleaned|C|45|["待核实线索"]|api-local-fallback|AI 引擎暂不可达，已执行本地基础规则规范化|通过独立对话页极速留电栏提交联系方式')
+                      expected_fb, timeout=8.0)
         print("  db fallback clean:", fb)
-        assert fb == 'cleaned|C|45|["待核实线索"]|api-local-fallback|AI 引擎暂不可达，已执行本地基础规则规范化|通过独立对话页极速留电栏提交联系方式'
+        assert fb == expected_fb, fb
 
         # ---- T4 validation errors ----
         print("=== T4 validation errors ===")

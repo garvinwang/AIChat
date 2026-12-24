@@ -244,13 +244,15 @@ def main():
             "visitorUid": "vu_ticket_conv",
             "currentUrl": "https://www.liekan.ai/pricing",
             "entryChannel": "widget_embedded",
-        }, {**origin_headers, "X-Forwarded-For": "10.0.0.35"})
+        }, {**origin_headers, "X-Forwarded-For": "10.0.0.35",
+            "Authorization": "Bearer admin-preview-token-123456"})
         meta = events[0][1]
         done = events[-1][1]
         conv_id = meta["conversationId"]
         sync_token = meta["syncToken"]
         assert events[0][0] == "meta" and events[-1][0] == "done"
-        assert done["engineMode"] == "api-fallback"  # AI unreachable -> fallback
+        assert done["engineMode"] == "bm25+trgm-fallback-persona-hybrid", done
+        expected_status = "handoff_pending" if done["handoff"] else "ai_active"
         # stateless HMAC formula cross-check
         expected_token = hmac.new(VALS["JWT_SECRET"].encode(),
                                   f"sync:sk_live_corp_9f2a:{conv_id}:vu_ticket_conv".encode(),
@@ -262,14 +264,14 @@ def main():
         st, body_msgs = http_json("GET", f"/api/v1/widget/conversations/{conv_id}/messages?{qs}", None, origin_headers)
         assert st == 200, (st, body_msgs)
         assert body_msgs["conversationId"] == conv_id
-        assert body_msgs["status"] == "handoff_pending"
+        assert body_msgs["status"] == expected_status, (body_msgs["status"], expected_status)
         assert body_msgs["assigneeAgentName"] is None
         assert body_msgs["leadCaptured"] is False
         types = [m["senderType"] for m in body_msgs["messages"]]
         assert types == ["visitor", "ai"], types  # internal_note system message filtered
         assert body_msgs["messages"][0]["content"] == "我想了解私有化部署报价"
-        assert "您好，我已经收到您的问题了" in body_msgs["messages"][1]["content"]
-        assert all(m["citations"] == [] for m in body_msgs["messages"])
+        assert body_msgs["messages"][1]["content"] == done["reply"]
+        assert all(isinstance(m["citations"], list) for m in body_msgs["messages"])
         assert body_msgs["messages"][0]["createdAt"].endswith("Z")
         print("  OK messages:", types, "| status:", body_msgs["status"])
 

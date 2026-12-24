@@ -30,7 +30,7 @@
 - [x] 3.2 移植 `normalize_embedding_1536` 与 Hybrid RAG（pgvector 余弦 + 全文 + FAQ，站点隔离）；验证检索结果与 Python `hybrid_search_chunks` 对齐
 - [x] 3.3 移植人设/话术状态机：system prompt 构建、`chatMode` 三态、留电卡片时机、术语清洗、确定性兜底；验证典型对话 JSON 与 Python `_finalize_chat_payload` 对齐
 - [x] 3.4 移植线索清洗、FAQ 生成/挖掘、会话质检管线；验证关键字段与 Python 一致
-- [ ] 3.5 全量 `/v1/*` 端点行为对齐（behavior parity），Nginx 将 AI 前缀切到 Rust 并下线 ai-engine；验证切回可回滚
+- [x] 3.5 全量 `/v1/*` 端点行为对齐（behavior parity），Nginx 将 AI 前缀切到 Rust 并下线 ai-engine；验证切回可回滚
 
 ## 4. P3 — 管理台 + 实时 + 热发布收敛（下线 NestJS）
 
