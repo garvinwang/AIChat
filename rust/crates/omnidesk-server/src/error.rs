@@ -26,6 +26,11 @@ pub enum ApiError {
         code: String,
         message: String,
     },
+    #[error("raw error")]
+    Raw {
+        status: StatusCode,
+        body: serde_json::Value,
+    },
 }
 
 impl ApiError {
@@ -38,6 +43,7 @@ impl ApiError {
             ApiError::TooManyRequests(_) => StatusCode::TOO_MANY_REQUESTS,
             ApiError::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
             ApiError::Coded { status, .. } => *status,
+            ApiError::Raw { status, .. } => *status,
         }
     }
 }
@@ -50,10 +56,27 @@ impl IntoResponse for ApiError {
                 "code": code,
                 "message": message,
             }),
-            _ => json!({
-                "statusCode": status.as_u16(),
-                "message": self.to_string(),
-            }),
+            ApiError::Raw { body, .. } => body.clone(),
+            _ => {
+                let description = match &self {
+                    ApiError::BadRequest(_) => Some("Bad Request"),
+                    ApiError::Unauthorized(_) => Some("Unauthorized"),
+                    ApiError::Forbidden(_) => Some("Forbidden"),
+                    ApiError::NotFound(_) => Some("Not Found"),
+                    _ => None,
+                };
+                match description {
+                    Some(error) => json!({
+                        "statusCode": status.as_u16(),
+                        "message": self.to_string(),
+                        "error": error,
+                    }),
+                    None => json!({
+                        "statusCode": status.as_u16(),
+                        "message": self.to_string(),
+                    }),
+                }
+            }
         };
         (status, Json(body)).into_response()
     }

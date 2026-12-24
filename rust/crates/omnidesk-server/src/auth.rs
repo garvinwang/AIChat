@@ -4,10 +4,12 @@
 use crate::crypto::{sha256_hex, Crypto};
 use crate::error::ApiError;
 use crate::state::AppState;
+use axum::extract::ConnectInfo;
 use axum::http::HeaderMap;
 use chrono::{DateTime, Utc};
 use sqlx::Row;
 use std::collections::HashMap;
+use std::net::SocketAddr;
 use uuid::Uuid;
 
 pub const DEFAULT_TENANT_ID: &str = "11111111-1111-4111-8111-111111111111";
@@ -34,7 +36,28 @@ pub fn role_to_scopes(role: &str) -> Vec<String> {
     list.iter().map(|s| s.to_string()).collect()
 }
 
-fn parse_cookie_header(header: Option<&str>) -> HashMap<String, String> {
+/// JS `decodeURIComponent` best-effort (invalid sequences stay as-is).
+pub fn percent_decode(input: &str) -> String {
+    let bytes = input.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            let hi = (bytes[i + 1] as char).to_digit(16);
+            let lo = (bytes[i + 2] as char).to_digit(16);
+            if let (Some(h), Some(l)) = (hi, lo) {
+                out.push((h * 16 + l) as u8);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).to_string()
+}
+
+pub(crate) fn parse_cookie_header(header: Option<&str>) -> HashMap<String, String> {
     let mut map = HashMap::new();
     let Some(header) = header else {
         return map;
@@ -46,11 +69,74 @@ fn parse_cookie_header(header: Option<&str>) -> HashMap<String, String> {
         }
         let key = part[..idx].trim().to_string();
         let val = part[idx + 1..].trim().to_string();
-        // decodeURIComponent best-effort (tokens contain only url-safe chars)
-        let val = val.replace("%3D", "=").replace("%2B", "+").replace("%2F", "/");
+        let val = percent_decode(&val);
         map.insert(key, val);
     }
     map
+}
+
+/// First matching `name=value` cookie (mirrors the logout regex `(?:^|;\s*)name=([^;]+)`).
+pub fn raw_cookie_value(headers: &HeaderMap, name: &str) -> Option<String> {
+    let header = headers.get("cookie").and_then(|v| v.to_str().ok())?;
+    let prefix = format!("{name}=");
+    for part in header.split(';') {
+        let trimmed = part.trim_start();
+        if let Some(rest) = trimmed.strip_prefix(&prefix) {
+            if !rest.is_empty() {
+                return Some(percent_decode(rest));
+            }
+        }
+    }
+    None
+}
+
+/// Port of auth.guard.ts `extractClientIp`: x-forwarded-for first hop, else socket IP.
+pub fn client_ip(headers: &HeaderMap, peer: &SocketAddr) -> String {
+    if let Some(xff) = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok()) {
+        if !xff.trim().is_empty() {
+            return xff.split(',').next().unwrap_or("").trim().to_string();
+        }
+    }
+    peer.ip().to_string()
+}
+
+pub fn state_crypto(state: &AppState) -> Crypto {
+    let cfg = &state.cfg;
+    Crypto::new(
+        cfg.master_key,
+        &cfg.jwt_secret,
+        &Crypto::resolve_sync_secret(&cfg.jwt_secret),
+    )
+}
+
+/// Redis fixed-window rate limit matching RedisService.checkRateLimit.
+pub async fn check_rate_limit(
+    state: &AppState,
+    key: &str,
+    limit: i64,
+    window_sec: u64,
+) -> Result<bool, ApiError> {
+    let Some(mut conn) = state.redis.clone() else {
+        return Err(ApiError::Internal("Redis connection unavailable".into()));
+    };
+    let bucket_key = format!("ratelimit:{key}");
+    let count: i64 = redis::cmd("INCR")
+        .arg(&bucket_key)
+        .query_async(&mut conn)
+        .await
+        .map_err(|e| ApiError::Internal(e.to_string()))?;
+    if count == 1 {
+        let _: Result<i64, _> = redis::cmd("EXPIRE")
+            .arg(&bucket_key)
+            .arg(window_sec)
+            .query_async(&mut conn)
+            .await;
+    }
+    Ok(count <= limit)
+}
+
+pub fn peer_of(info: &ConnectInfo<SocketAddr>) -> SocketAddr {
+    info.0
 }
 
 fn assert_scopes(granted: &[String], required: &[&str]) -> Result<(), ApiError> {

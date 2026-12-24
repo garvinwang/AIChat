@@ -174,3 +174,22 @@ scrypt password hashes.
   upstream. `rust-api` no longer depends on `ai-engine`.
 - E2E: `python3 rust/scripts/test_ai_offline_docs.py` (documents parity, health/reload, Nginx AI
   prefix switch, and full `/v1/*` + C-end smoke with `omnidesk-ai-engine` container stopped).
+
+## P3 auth + CLI pairing (task 4.1)
+
+- Ported `apps/api/src/modules/auth.controller.ts`: `POST /api/v1/auth/login`, `POST /api/v1/auth/logout`,
+  `GET /api/v1/auth/me`, `PATCH /api/v1/auth/password` with Zod-compatible validation messages,
+  Redis login rate limiting (12/5min), scrypt password verification, `auth.login_failed` /
+  `auth.login` / `auth.logout` / `auth.change_password` audit rows, HttpOnly/SameSite=Lax session
+  cookie (Secure in production, 7-day Max-Age) and password-change session invalidation.
+- Ported CLI device pairing/management: `POST /api/v1/cli/pair/start|poll`,
+  `GET /api/v1/cli/pair/pending`, `GET /api/v1/cli/pair/:code`,
+  `POST /api/v1/cli/pair/:code/approve|reject`, `GET /api/v1/cli/devices`,
+  `POST /api/v1/cli/devices/:id/revoke` with `OMD-XXXXXX` short codes, 10-minute expiry,
+  one-time AES-encrypted token retrieval, `auth:admin`/`read` scope enforcement, 30-day Redis
+  revocation flag plus DB status fallback.
+- Shared `audit.rs` (audit_logs writer) and NestJS-compatible error bodies (`error` field on
+  built-in BadRequest/Unauthorized/Forbidden/NotFound exceptions; raw Zod flattened bodies).
+- E2E: `python3 rust/scripts/test_auth_cli.py` — runs the same 82-step scenario against Node
+  controllers and Rust (cloned DBs + separate Redis DBs) and compares responses, cookies, rate
+  limits, audit logs, DB snapshots and Redis state.

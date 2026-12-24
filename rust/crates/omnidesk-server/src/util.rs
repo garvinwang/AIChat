@@ -181,6 +181,11 @@ pub fn js_nil_to_string(v: Option<&Value>) -> String {
     }
 }
 
+/// JS `Date.toISOString()` (UTC, always 3 millisecond digits, trailing `Z`).
+pub fn iso_utc(dt: chrono::DateTime<chrono::Utc>) -> String {
+    dt.to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
+}
+
 /// Python `round(x, ndigits)` (correctly rounded, ties to even) as f64.
 pub fn py_round_ndigits(x: f64, digits: usize) -> f64 {
     format!("{:.*}", digits, x).parse::<f64>().unwrap_or(x)

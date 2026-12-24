@@ -121,6 +121,28 @@ impl Crypto {
         format!("{signing_input}.{sig_b64}")
     }
 
+    pub fn sign_admin_jwt(
+        &self,
+        sub: &str,
+        username: &str,
+        name: &str,
+        role: &str,
+        tenant_id: &str,
+        ttl_sec: i64,
+    ) -> String {
+        let now = chrono::Utc::now().timestamp();
+        let payload = AdminJwtPayload {
+            sub: sub.to_string(),
+            username: username.to_string(),
+            name: name.to_string(),
+            role: role.to_string(),
+            tenant_id: tenant_id.to_string(),
+            iat: now,
+            exp: now + ttl_sec,
+        };
+        self.sign_jwt(&payload)
+    }
+
     pub fn verify_jwt(&self, token: &str) -> Option<AdminJwtPayload> {
         let parts: Vec<&str> = token.split('.').collect();
         if parts.len() != 3 {

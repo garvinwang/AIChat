@@ -6,10 +6,13 @@ mod ai_lead_cleaner;
 mod ai_rag;
 mod ai_tools;
 mod ai_runtime;
+mod audit;
 mod auth;
+mod auth_api;
 mod chat_page;
 mod chat_page_config;
 mod chat_page_render;
+mod cli_auth;
 mod config;
 mod crypto;
 mod crypto_gate;
@@ -36,13 +39,14 @@ mod state;
 mod storage;
 mod unconverted;
 mod util;
+mod validation;
 mod widget;
 mod widget_stream;
 mod widget_lead;
 mod widget_sync;
 
 use axum::http::{HeaderName, Request};
-use axum::routing::{get, post};
+use axum::routing::{get, patch, post};
 use axum::{Json, Router};
 use clap::{Parser, ValueEnum};
 use config::Config;
@@ -102,6 +106,18 @@ fn build_router(state: Arc<AppState>) -> Router {
         .route("/healthz", get(healthz))
         .route("/health", get(ai_runtime::ai_engine_health))
         .route("/api/health", get(health::api_health))
+        .route("/api/v1/auth/login", post(auth_api::login))
+        .route("/api/v1/auth/logout", post(auth_api::logout))
+        .route("/api/v1/auth/me", get(auth_api::me))
+        .route("/api/v1/auth/password", patch(auth_api::change_password))
+        .route("/api/v1/cli/pair/start", post(cli_auth::pair_start))
+        .route("/api/v1/cli/pair/poll", post(cli_auth::pair_poll))
+        .route("/api/v1/cli/pair/pending", get(cli_auth::pair_pending))
+        .route("/api/v1/cli/pair/{code}", get(cli_auth::pair_get))
+        .route("/api/v1/cli/pair/{code}/approve", post(cli_auth::pair_approve))
+        .route("/api/v1/cli/pair/{code}/reject", post(cli_auth::pair_reject))
+        .route("/api/v1/cli/devices", get(cli_auth::list_devices))
+        .route("/api/v1/cli/devices/{id}/revoke", post(cli_auth::revoke_device))
         .route("/api/v1/widget/chat/stream", post(widget_stream::chat_stream_handler))
         .route("/api/v1/widget/lead", post(widget_lead::submit_lead_handler))
         .route("/api/v1/knowledge/search", post(knowledge::knowledge_search_handler))

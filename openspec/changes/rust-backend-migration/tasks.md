@@ -34,7 +34,7 @@
 
 ## 4. P3 — 管理台 + 实时 + 热发布收敛（下线 NestJS）
 
-- [ ] 4.1 移植鉴权：JWT(HS256) + CLI 设备令牌（`OMD-XXXXXX` 短码配对）+ 权限域 + 吊销；验证未授权 401、越权被拒、吊销即失效
+- [x] 4.1 移植鉴权：JWT(HS256) + CLI 设备令牌（`OMD-XXXXXX` 短码配对）+ 权限域 + 吊销；验证未授权 401、越权被拒、吊销即失效
 - [ ] 4.2 管理台 24 控制器按域分批迁移（sites/auth/users/dashboard/knowledge/faq/prompts/keywords/leads/ai-providers/audit/analytics/cli/releases/system/jobs）；每批用 `omnidesk` CLI 与 Console 单页回归验证
 - [ ] 4.3 后台实时：原生 WS `/ws` + Redis Pub/Sub 扇出 `conversation:updated`/`lead:captured`；`InboxPage`/`LeadsPage` 由 `socket.io-client` 改为原生 WS client；验证双实例下跨实例事件可达
 - [ ] 4.4 持久化任务队列：`async_jobs` + `FOR UPDATE SKIP LOCKED` worker + 「running 超时无心跳→重回 queued」清扫器 + 进度上报；验证 worker 崩溃后任务被重领且不重复
