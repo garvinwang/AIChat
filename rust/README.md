@@ -73,3 +73,10 @@ scrypt password hashes.
 - `POST /api/v1/widget/lead` — public lead capture (captureChannel 6 types, dedup merge, confirm message)
 - Background AI cleaning: `POST {AI_ENGINE_URL}/v1/leads/clean` with local fallback (`api-local-fallback`)
 - E2E test: `python3 rust/scripts/test_widget_lead.py`
+
+## P1 knowledge search (task 2.6)
+
+- `POST /api/v1/knowledge/search` (requires `read` scope) — delegates to Python `/v1/rag/search`,
+  SQL fallback (`postgres-fallback`) mirrors Node (site isolation, topK, audience, scores)
+- Auth guard port: `auth.rs` (admin JWT bearer/cookie, CLI device token + scopes, dev bypass)
+- E2E test: `python3 rust/scripts/test_knowledge_search.py`

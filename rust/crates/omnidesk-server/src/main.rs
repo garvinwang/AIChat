@@ -1,5 +1,6 @@
 mod ai_client;
 mod ai_health;
+mod auth;
 mod chat_page;
 mod chat_page_config;
 mod config;
@@ -8,6 +9,7 @@ mod crypto_gate;
 mod db;
 mod error;
 mod health;
+mod knowledge;
 mod leads;
 mod marketing_defaults;
 mod migrate;
@@ -85,6 +87,7 @@ fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/health", get(health::api_health))
         .route("/api/v1/widget/chat/stream", post(widget_stream::chat_stream_handler))
         .route("/api/v1/widget/lead", post(widget_lead::submit_lead_handler))
+        .route("/api/v1/knowledge/search", post(knowledge::knowledge_search_handler))
         .route(
             "/api/v1/widget/handoff-ticket",
             post(widget_sync::create_handoff_ticket_handler),

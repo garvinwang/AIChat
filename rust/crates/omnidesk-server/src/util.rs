@@ -144,3 +144,17 @@ mod tests {
         assert!(js_truthy(Some(&json!({}))));
     }
 }
+
+/// JS string `.length` (UTF-16 code units).
+pub fn js_len(s: &str) -> usize {
+    s.encode_utf16().count()
+}
+
+/// JS `Number` JSON representation (integral values as integers).
+pub fn js_num_value(f: f64) -> Value {
+    if f.is_finite() && f.fract() == 0.0 && f.abs() < 9_007_199_254_740_992.0 {
+        serde_json::json!(f as i64)
+    } else {
+        serde_json::json!(f)
+    }
+}

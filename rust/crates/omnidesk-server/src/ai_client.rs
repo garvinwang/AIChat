@@ -98,3 +98,24 @@ pub async fn clean_lead(
         _ => None,
     }
 }
+
+/// Port of AiClientService.hybridSearch(): POST Python /v1/rag/search (15s timeout).
+pub async fn hybrid_search(
+    http: &reqwest::Client,
+    base_url: &str,
+    token: &str,
+    payload: &Value,
+) -> Option<Value> {
+    let res = http
+        .post(format!("{base_url}/v1/rag/search"))
+        .header("Content-Type", "application/json")
+        .header("X-Internal-Token", token)
+        .timeout(Duration::from_millis(15000))
+        .json(payload)
+        .send()
+        .await;
+    match res {
+        Ok(resp) if resp.status().is_success() => resp.json::<Value>().await.ok(),
+        _ => None,
+    }
+}
