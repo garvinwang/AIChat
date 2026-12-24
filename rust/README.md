@@ -23,6 +23,9 @@ cargo test --manifest-path rust/Cargo.toml
 
 # Cross-language crypto interop gate (Node <-> Python <-> Rust)
 bash rust/scripts/crypto_interop_gate.sh
+
+# Parity check for prepareChatSession vs the Node WidgetController (needs cloned DBs)
+python3 rust/scripts/parity_prepare_session_check.py
 ```
 
 ## Endpoints (P0)

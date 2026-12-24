@@ -1,14 +1,23 @@
 mod ai_health;
+mod chat_page_config;
 mod config;
 mod crypto;
 mod crypto_gate;
 mod db;
 mod error;
 mod health;
+mod leads;
+mod marketing_defaults;
 mod migrate;
+mod parity;
+mod prompts;
 mod redis_client;
+mod site_origin;
 mod state;
 mod storage;
+mod unconverted;
+mod util;
+mod widget;
 
 use axum::http::{HeaderName, Request};
 use axum::{routing::get, Json, Router};
@@ -33,6 +42,8 @@ enum Mode {
     Migrate,
     /// Cross-language crypto interop gate helper (Node <-> Python <-> Rust)
     CryptoGate,
+    /// Verification helper: run prepareChatSession from stdin JSON
+    SessionParity,
 }
 
 #[derive(Debug, Parser)]
@@ -161,5 +172,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             crypto_gate::run()?;
             Ok(())
         }
+        Mode::SessionParity => parity::run_session_parity().await,
     }
 }

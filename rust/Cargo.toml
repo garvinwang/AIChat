@@ -31,4 +31,6 @@ scrypt = "0.11"
 hex = "0.4"
 chrono = { version = "0.4", features = ["serde"] }
 futures-util = "0.3"
+fancy-regex = "0.14"
+url = "2"
 thiserror = "2"

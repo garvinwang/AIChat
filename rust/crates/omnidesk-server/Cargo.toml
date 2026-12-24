@@ -32,4 +32,6 @@ scrypt.workspace = true
 hex.workspace = true
 chrono.workspace = true
 futures-util.workspace = true
+fancy-regex.workspace = true
+url.workspace = true
 thiserror.workspace = true
