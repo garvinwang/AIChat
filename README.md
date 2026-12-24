@@ -336,6 +336,7 @@ omnidesk web rollback WIDGET-20261214-001 --json
 12. [`12-外网穿透测试环境搭建指南.md`](./docs/12-外网穿透测试环境搭建指南.md) — 外网穿透测试环境搭建指南
 13. [`13-系统运行使用手册.md`](./docs/13-系统运行使用手册.md) — 系统日常运行、后台功能与运维操作手册
 14. [`14-Rust单一后端新架构设计文档.md`](./docs/14-Rust单一后端新架构设计文档.md) — **当前终态架构**：单一 Rust 后端（serve/worker/supervisor）、AI 运行时、实时 WS、持久化队列、热发布蓝绿、Redis/PG/存储与部署运维详解
+15. [`15-本地开发与运行指南.md`](./docs/15-本地开发与运行指南.md) — 本地环境准备、Docker 依赖、Rust serve/worker/supervisor、Console Vite、CLI 配对与本地热发布、测试脚本与故障排查
 
 ---
 
