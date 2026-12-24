@@ -143,6 +143,7 @@ struct LeadReturned {
     id: Uuid,
     submit_count: i32,
     conversation_id: Option<Uuid>,
+    clean_status: String,
 }
 
 fn iso_opt(dt: Option<DateTime<Utc>>) -> Value {
@@ -300,7 +301,7 @@ pub async fn upsert_lead(
                  clean_status = CASE WHEN $14 THEN clean_status ELSE 'pending' END,
                  updated_at = NOW()
              WHERE id = $15
-             RETURNING id, submit_count, conversation_id",
+             RETURNING id, submit_count, conversation_id, clean_status",
         )
         .bind(&phone)
         .bind(&wechat)
@@ -324,6 +325,7 @@ pub async fn upsert_lead(
                 id: row.try_get("id")?,
                 submit_count: row.try_get("submit_count")?,
                 conversation_id: row.try_get("conversation_id")?,
+                clean_status: row.try_get("clean_status")?,
             },
             true,
         )
@@ -342,7 +344,7 @@ pub async fn upsert_lead(
                $8, $9, $10, $11, $12, $13, $14, $15,
                $16::jsonb, $17::jsonb, $18, 'new', 1, $19
              )
-             RETURNING id, submit_count, conversation_id",
+             RETURNING id, submit_count, conversation_id, clean_status",
         )
         .bind(tenant_id)
         .bind(params.site_id)
@@ -370,6 +372,7 @@ pub async fn upsert_lead(
                 id: row.try_get("id")?,
                 submit_count: row.try_get("submit_count")?,
                 conversation_id: row.try_get("conversation_id")?,
+                clean_status: row.try_get("clean_status")?,
             },
             false,
         )
@@ -460,6 +463,19 @@ pub async fn upsert_lead(
         json!({ "channel": db_channel, "submitCount": lead.submit_count }),
     )
     .await;
+
+    crate::realtime::emit_lead_captured(json!({
+        "leadId": lead_id.to_string(),
+        "siteId": params.site_id.to_string(),
+        "siteName": params.site_name,
+        "conversationId": params.conversation_id.map(|c| c.to_string()),
+        "phone": if phone.is_empty() { String::new() } else { mask_phone(&phone) },
+        "wechat": wechat,
+        "name": name,
+        "captureChannel": db_channel,
+        "submitCount": lead.submit_count,
+        "cleanStatus": lead.clean_status,
+    }));
 
     if !params.skip_clean {
         let actor = params

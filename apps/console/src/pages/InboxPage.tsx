@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { io } from 'socket.io-client';
 import {
   Sparkles,
   Send,
@@ -27,9 +26,9 @@ import {
   ConversationLeadFilter,
   ConversationsListResponse,
   FaqGenerateTopicOutput,
-  getStoredToken,
   LeadsListResponse,
 } from '../lib/api';
+import { createRealtimeClient } from '../lib/realtime';
 import { useSiteContext } from '../context/SiteContext';
 
 const STATUS_META: Record<string, { label: string; cls: string }> = {
@@ -201,12 +200,7 @@ export function InboxPage() {
   };
 
   useEffect(() => {
-    const token = getStoredToken();
-    const socket = io({
-      path: '/socket.io',
-      transports: ['websocket', 'polling'],
-      auth: token ? { token } : undefined,
-    });
+    const socket = createRealtimeClient();
     socket.on('conversation:updated', () => {
       queryClient.invalidateQueries({ queryKey: ['conversations'] });
       queryClient.invalidateQueries({ queryKey: ['conversation-detail'] });

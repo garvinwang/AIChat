@@ -217,3 +217,22 @@ scrypt password hashes.
     comparisons across all admin controllers (CRUD, async jobs, AI pipelines, uploads, releases,
     source export, ZIP skill package, widget misc, demo init/clear).
   - `python3 rust/scripts/test_cli_admin.py` — 115 unchanged `omnidesk` CLI commands against Rust.
+
+## P3 realtime WebSocket + Redis Pub/Sub (task 4.3)
+
+- Added native WebSocket endpoint `GET /ws` (`realtime.rs`): JWT auth via `Authorization: Bearer`,
+  `?token=`/`?access_token=`, or `omnidesk_session` cookie (plus dev bypass), heartbeat ping/pong,
+  and `conversation:join` room subscription.
+- JSON frames mirror Socket.IO event names: `{ "event": "...", "payload": {...} }` for
+  `conversation:updated`, `message:new` (only to connections that joined the conversation),
+  `lead:captured`, and `job:updated`.
+- Every Rust instance publishes envelopes to Redis channel `omnidesk:realtime` and subscribes to fan
+  out to local WS clients; `lead:captured` is emitted both on initial upsert and after AI cleaning
+  (same payload flags as Nest `LeadsService`).
+- Console `InboxPage` / `LeadsPage` now use `apps/console/src/lib/realtime.ts` (native WebSocket,
+  auto-reconnect, heartbeat) instead of `socket.io-client`; dependency removed.
+- Nginx adds `location = /ws` → `${RUST_UPSTREAM}` (console hosts only, Upgrade headers, 86400s
+  read timeout); legacy `/socket.io/` remains for rollback. Vite proxies `/ws`.
+- E2E: `python3 rust/scripts/test_realtime_ws.py` — dual Rust instances sharing Redis: auth
+  rejection (401), cookie/query/bearer handshake, ping/pong, cross-instance `conversation:updated`,
+  joined-only `message:new`, and initial+cleaned `lead:captured` fan-out.

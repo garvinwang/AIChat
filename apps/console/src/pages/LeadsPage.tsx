@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { io } from 'socket.io-client';
 import {
   AlertTriangle,
   Building2,
@@ -30,12 +29,12 @@ import { Layout } from '../components/Layout';
 import {
   apiFetch,
   downloadWithAuth,
-  getStoredToken,
   LeadCleanPreview,
   LeadDetailResponse,
   LeadItem,
   LeadsListResponse,
 } from '../lib/api';
+import { createRealtimeClient } from '../lib/realtime';
 import { useSiteContext } from '../context/SiteContext';
 
 const CLEAN_STATUS_META: Record<string, { label: string; cls: string }> = {
@@ -280,12 +279,7 @@ export function LeadsPage() {
   }, [selectedSiteId, sites, createSiteId]);
 
   useEffect(() => {
-    const token = getStoredToken();
-    const socket = io({
-      path: '/socket.io',
-      transports: ['websocket', 'polling'],
-      auth: token ? { token } : undefined,
-    });
+    const socket = createRealtimeClient();
     socket.on(
       'lead:captured',
       (payload: { siteName?: string; phone?: string; wechat?: string; cleaned?: boolean }) => {

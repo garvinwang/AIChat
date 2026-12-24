@@ -127,6 +127,7 @@ def main():
             ("GET", "/faq/list"),
             ("GET", "/faq/site/sk_live_docs_7e1d/p/nextjs-spa-route-context-tracking"),
             ("GET", "/sitemap-faq.xml"),
+            ("GET", "/ws"),
         ]
         for method, path in public_cases:
             st, up, _ = upstream_of(path, "localhost", method)
@@ -160,7 +161,9 @@ def main():
         assert st == 404, st
         st, _, data = req("GET", "/api/v1/sites", {"Host": "help.docs.test"})
         assert st == 404, st
-        print("  custom domain @faq_portal -> rust; admin /api blocked 404")
+        st, _, data = req("GET", "/ws", {"Host": "help.docs.test"})
+        assert st == 404, st
+        print("  custom domain @faq_portal -> rust; admin /api and /ws blocked 404")
 
         # ---- Rollback: RUST_UPSTREAM := API_UPSTREAM, AI_UPSTREAM := legacy ai-engine ----
         print("=== Part A rollback: RUST_UPSTREAM=API_UPSTREAM, AI_UPSTREAM=legacy AI ===")

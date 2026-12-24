@@ -140,6 +140,7 @@ fn build_router(state: Arc<AppState>) -> Router {
         .merge(admin_misc::router())
         .route("/healthz", get(healthz))
         .route("/health", get(ai_runtime::ai_engine_health))
+        .route("/ws", get(realtime::ws_handler))
         .route("/api/health", get(health::api_health))
         .route("/api/v1/auth/login", post(auth_api::login))
         .route("/api/v1/auth/logout", post(auth_api::logout))
@@ -271,6 +272,8 @@ async fn run_serve(cfg: Config) -> Result<(), Box<dyn std::error::Error>> {
         ai,
     });
 
+    // Start realtime hub (native WS + Redis Pub/Sub fan-out).
+    realtime::start(&cfg.redis_url);
     // Mirror ReleasesController.onModuleInit(): seed default release directories.
     admin_releases::initialize_default_release_dirs(&state).await;
     let app = build_router(state);
