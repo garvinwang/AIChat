@@ -1,0 +1,3409 @@
+{
+  "cli": [
+    {
+      "args": [
+        "health"
+      ],
+      "schema": {
+        "keys": {
+          "dependencies": {
+            "keys": {
+              "aiEngine": "string",
+              "aiEngineMode": "string",
+              "postgres": "string",
+              "redis": "string",
+              "storage": "string"
+            },
+            "type": "object"
+          },
+          "service": "string",
+          "status": "string",
+          "timestamp": "string"
+        },
+        "type": "object"
+      }
+    },
+    {
+      "args": [
+        "dashboard",
+        "--range",
+        "7d"
+      ],
+      "schema": {
+        "keys": {
+          "activeSiteId": "null",
+          "activeSiteName": "null",
+          "activityHeatmap": {
+            "keys": {
+              "maxValue": "number",
+              "rows": {
+                "items": {
+                  "keys": {
+                    "cells": {
+                      "items": {
+                        "keys": {
+                          "conversations": "number",
+                          "messages": "number",
+                          "slot": "string",
+                          "total": "number"
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "dayLabel": "string"
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "slotLabels": {
+                "items": "string",
+                "type": "array"
+              }
+            },
+            "type": "object"
+          },
+          "aiCenter": {
+            "keys": {
+              "configuredRoutes": "number",
+              "connectors": {
+                "keys": {
+                  "enabled": "number",
+                  "total": "number"
+                },
+                "type": "object"
+              },
+              "procedures": {
+                "keys": {
+                  "enabled": "number",
+                  "total": "number"
+                },
+                "type": "object"
+              },
+              "providers": {
+                "keys": {
+                  "enabled": "number",
+                  "error": "number",
+                  "healthy": "number",
+                  "total": "number",
+                  "untested": "number"
+                },
+                "type": "object"
+              },
+              "sceneRoutes": {
+                "items": {
+                  "keys": {
+                    "avgLatencyMs": "number",
+                    "calls": "number",
+                    "configured": "boolean",
+                    "errorCalls": "number",
+                    "fallbackCalls": "number",
+                    "group": "string",
+                    "label": "string",
+                    "model": "null",
+                    "providerName": "null",
+                    "scene": "string",
+                    "tokens": "number"
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "totalRoutes": "number",
+              "usageSummary": {
+                "keys": {
+                  "avgLatencyMs": "null",
+                  "errorCalls": "number",
+                  "fallbackCalls": "number",
+                  "successRatePct": "null",
+                  "totalCalls": "number",
+                  "totalTokens": "number"
+                },
+                "type": "object"
+              }
+            },
+            "type": "object"
+          },
+          "conversationBreakdown": {
+            "keys": {
+              "aiActive": "number",
+              "avgConfidencePct": "number",
+              "avgMessagesPerConv": "number",
+              "humanActive": "number",
+              "leadCapturedConvs": "number",
+              "pendingHandoff": "number",
+              "resolvedAi": "number",
+              "resolvedHuman": "number",
+              "sentiment": {
+                "keys": {
+                  "negative": "number",
+                  "neutral": "number",
+                  "positive": "number"
+                },
+                "type": "object"
+              },
+              "todayTotal": "number",
+              "total": "number",
+              "totalMessages": "number"
+            },
+            "type": "object"
+          },
+          "healthScore": {
+            "keys": {
+              "description": "string",
+              "grade": "string",
+              "headline": "string",
+              "rings": {
+                "items": {
+                  "keys": {
+                    "color": "string",
+                    "detail": "string",
+                    "key": "string",
+                    "label": "string",
+                    "score": "number"
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "score": "number",
+              "subScores": {
+                "keys": {
+                  "knowledge": "number",
+                  "quality": "number",
+                  "resolution": "number",
+                  "responsiveness": "number"
+                },
+                "type": "object"
+              },
+              "weakestPillarLabel": "string"
+            },
+            "type": "object"
+          },
+          "knowledgeReadiness": {
+            "keys": {
+              "embeddedChunks": "number",
+              "embeddingPct": "number",
+              "faqStatus": {
+                "keys": {
+                  "archived": "number",
+                  "draft": "number",
+                  "helpfulNo": "number",
+                  "helpfulRatePct": "number",
+                  "helpfulYes": "number",
+                  "pendingReview": "number",
+                  "published": "number",
+                  "totalViews": "number"
+                },
+                "type": "object"
+              },
+              "kbSyncedPct": "number",
+              "keywordCoveragePct": "number",
+              "keywordCovered": "number",
+              "keywordTotal": "number",
+              "sourcesByType": {
+                "items": {
+                  "keys": {
+                    "chunks": "number",
+                    "count": "number",
+                    "label": "string",
+                    "type": "string"
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "syncedKbSources": "number",
+              "totalChunks": "number",
+              "totalKbSources": "number",
+              "waffleMetricType": "string",
+              "waffleReadinessPct": "number"
+            },
+            "type": "object"
+          },
+          "leadFunnel": {
+            "keys": {
+              "avgLeadScore": "null",
+              "captureChannels": {
+                "items": null,
+                "type": "array"
+              },
+              "cleanStats": {
+                "keys": {
+                  "cleaned": "number",
+                  "invalid": "number",
+                  "needsReview": "number",
+                  "pending": "number"
+                },
+                "type": "object"
+              },
+              "cleanedAvgLeadScore": "null",
+              "closedWon": "number",
+              "contactedOrBeyond": "number",
+              "engagedVisitors": "number",
+              "intentLevels": {
+                "keys": {
+                  "A": "number",
+                  "B": "number",
+                  "C": "number"
+                },
+                "type": "object"
+              },
+              "invalidCount": "number",
+              "leadsCaptured": "number",
+              "qualifiedOrWon": "number",
+              "totalConversations": "number",
+              "totalLeadsRaw": "number",
+              "totalVisitors": "number"
+            },
+            "type": "object"
+          },
+          "metrics": {
+            "keys": {
+              "aiResolutionRate": {
+                "keys": {
+                  "delta": "string",
+                  "note": "string",
+                  "tone": "string",
+                  "value": "string"
+                },
+                "type": "object"
+              },
+              "avgFirstResponse": {
+                "keys": {
+                  "delta": "string",
+                  "note": "string",
+                  "tone": "string",
+                  "value": "string"
+                },
+                "type": "object"
+              },
+              "handoffRate": {
+                "keys": {
+                  "delta": "string",
+                  "note": "string",
+                  "tone": "string",
+                  "value": "string"
+                },
+                "type": "object"
+              },
+              "todaySessions": {
+                "keys": {
+                  "delta": "string",
+                  "note": "string",
+                  "tone": "string",
+                  "value": "string"
+                },
+                "type": "object"
+              }
+            },
+            "type": "object"
+          },
+          "moduleFlags": {
+            "keys": {
+              "faqDefaultThemeKey": "string",
+              "faqGlobalHubEnabled": "boolean",
+              "faqHideMenuWhenDisabled": "boolean",
+              "faqModuleEnabled": "boolean",
+              "faqPublicPortalEnabled": "boolean"
+            },
+            "type": "object"
+          },
+          "qaRadar": {
+            "keys": {
+              "benchmark": "number",
+              "dimensions": {
+                "items": {
+                  "keys": {
+                    "key": "string",
+                    "label": "string",
+                    "value": "number"
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "evaluatedConversations": "number",
+              "gapCount": "number",
+              "totalEvaluations": "number"
+            },
+            "type": "object"
+          },
+          "rankings": {
+            "keys": {
+              "intents": {
+                "items": {
+                  "keys": {
+                    "count": "number",
+                    "intent": "string",
+                    "sharePct": "number"
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "keywords": {
+                "items": {
+                  "keys": {
+                    "category": "string",
+                    "covered": "boolean",
+                    "coveredFaqCount": "number",
+                    "hitCount": "number",
+                    "id": "string",
+                    "keyword": "string",
+                    "priority": "string"
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "knowledgeGaps": {
+                "items": {
+                  "keys": {
+                    "occurrences": "number",
+                    "suggestedQuestion": "null",
+                    "topic": "string"
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              }
+            },
+            "type": "object"
+          },
+          "sites": {
+            "items": {
+              "keys": {
+                "aiRate": "number",
+                "avgConfidencePct": "number",
+                "chatMode": "string",
+                "convConversionRatePct": "null",
+                "convertedConvCount": "number",
+                "domain": "string",
+                "faqCount": "number",
+                "hasConversations": "boolean",
+                "healthScore": "number",
+                "id": "string",
+                "isDemo": "boolean",
+                "knowledgeCount": "number",
+                "leadsCount": "number",
+                "liveConversations": "number",
+                "name": "string",
+                "pendingCount": "number",
+                "qaAccuracy": "null",
+                "shortName": "string",
+                "siteKey": "string",
+                "status": "string",
+                "themeColor": "string",
+                "todayCount": "number",
+                "unconvertedCount": "number"
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "summaryCounts": {
+            "keys": {
+              "activeProcedures": "number",
+              "aiProviders": "number",
+              "cliDevices": "number",
+              "faqDrafts": "number",
+              "knowledgeGaps": "number",
+              "newLeads": "number",
+              "pendingFaqReviews": "number",
+              "pendingHandoff": "number",
+              "publishedFaqs": "number",
+              "tokens7d": "number",
+              "totalFaqs": "number",
+              "totalKeywords": "number",
+              "totalKnowledgeChunks": "number",
+              "totalKnowledgeSources": "number",
+              "totalLeads": "number",
+              "totalPrompts": "number",
+              "totalSites": "number",
+              "totalUsers": "number",
+              "unconvertedChats": "number"
+            },
+            "type": "object"
+          },
+          "systemPulse": {
+            "keys": {
+              "activeReleases": {
+                "items": null,
+                "type": "array"
+              },
+              "adminUsersActive": "number",
+              "adminUsersTotal": "number",
+              "cliDevicesActive": "number",
+              "recentAudits": {
+                "items": null,
+                "type": "array"
+              },
+              "recentJobs": {
+                "items": null,
+                "type": "array"
+              }
+            },
+            "type": "object"
+          },
+          "trends": {
+            "keys": {
+              "aiSolved": {
+                "items": "number",
+                "type": "array"
+              },
+              "humanHandoff": {
+                "items": "number",
+                "type": "array"
+              },
+              "labels": {
+                "items": "string",
+                "type": "array"
+              },
+              "leadsCaptured": {
+                "items": "number",
+                "type": "array"
+              },
+              "range": "string",
+              "unconvertedChats": {
+                "items": "number",
+                "type": "array"
+              },
+              "unconvertedChatsAll": {
+                "items": "number",
+                "type": "array"
+              },
+              "unconvertedChatsMarketing": {
+                "items": "number",
+                "type": "array"
+              }
+            },
+            "type": "object"
+          },
+          "unconvertedAnalytics": {
+            "keys": {
+              "activeSiteChatMode": "null",
+              "all": {
+                "keys": {
+                  "activeInProgressCount": "number",
+                  "avgTurnsUnconverted": "null",
+                  "cardDropRatePct": "null",
+                  "cardIgnoredTotal": "number",
+                  "cardShownCompletedTotal": "number",
+                  "conversionRatePct": "null",
+                  "convertedCount": "number",
+                  "engagedCompletedTotal": "number",
+                  "entryComparison": {
+                    "items": {
+                      "keys": {
+                        "convertedCount": "number",
+                        "engagedTotal": "number",
+                        "group": "string",
+                        "label": "string",
+                        "unconvertedCount": "number",
+                        "unconvertedRatePct": "null"
+                      },
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "prevUnconvertedRatePct": "null",
+                  "rateDeltaPct": "null",
+                  "reasons": {
+                    "items": {
+                      "keys": {
+                        "actionLabel": "string",
+                        "actionTarget": "string",
+                        "color": "string",
+                        "count": "number",
+                        "key": "string",
+                        "label": "string",
+                        "prescription": "string",
+                        "sharePct": "number",
+                        "shortLabel": "string"
+                      },
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "recentSamples": {
+                    "items": null,
+                    "type": "array"
+                  },
+                  "shallowBounceCount": "number",
+                  "shallowBounceRatePct": "number",
+                  "totalConversations": "number",
+                  "turnDepth": {
+                    "keys": {
+                      "turn1HighIntent": "number",
+                      "turn2": "number",
+                      "turn3To4": "number",
+                      "turn5Plus": "number"
+                    },
+                    "type": "object"
+                  },
+                  "unconvertedCount": "number",
+                  "unconvertedRatePct": "null"
+                },
+                "type": "object"
+              },
+              "defaultScope": "string",
+              "idleThresholdMinutes": "number",
+              "marketing": {
+                "keys": {
+                  "activeInProgressCount": "number",
+                  "avgTurnsUnconverted": "null",
+                  "cardDropRatePct": "null",
+                  "cardIgnoredTotal": "number",
+                  "cardShownCompletedTotal": "number",
+                  "conversionRatePct": "null",
+                  "convertedCount": "number",
+                  "engagedCompletedTotal": "number",
+                  "entryComparison": {
+                    "items": {
+                      "keys": {
+                        "convertedCount": "number",
+                        "engagedTotal": "number",
+                        "group": "string",
+                        "label": "string",
+                        "unconvertedCount": "number",
+                        "unconvertedRatePct": "null"
+                      },
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "prevUnconvertedRatePct": "null",
+                  "rateDeltaPct": "null",
+                  "reasons": {
+                    "items": {
+                      "keys": {
+                        "actionLabel": "string",
+                        "actionTarget": "string",
+                        "color": "string",
+                        "count": "number",
+                        "key": "string",
+                        "label": "string",
+                        "prescription": "string",
+                        "sharePct": "number",
+                        "shortLabel": "string"
+                      },
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "recentSamples": {
+                    "items": null,
+                    "type": "array"
+                  },
+                  "shallowBounceCount": "number",
+                  "shallowBounceRatePct": "number",
+                  "totalConversations": "number",
+                  "turnDepth": {
+                    "keys": {
+                      "turn1HighIntent": "number",
+                      "turn2": "number",
+                      "turn3To4": "number",
+                      "turn5Plus": "number"
+                    },
+                    "type": "object"
+                  },
+                  "unconvertedCount": "number",
+                  "unconvertedRatePct": "null"
+                },
+                "type": "object"
+              },
+              "marketingSitesCount": "number",
+              "range": "string",
+              "serviceSitesCount": "number"
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "args": [
+        "sites",
+        "list"
+      ],
+      "schema": {
+        "keys": {
+          "items": {
+            "items": {
+              "keys": {
+                "allowedDomains": {
+                  "items": "string",
+                  "type": "array"
+                },
+                "assetCounts": {
+                  "keys": {
+                    "aiRate": "number",
+                    "connectors": "number",
+                    "connectorsExclusive": "number",
+                    "conversations": "number",
+                    "conversationsToday": "number",
+                    "faqs": "number",
+                    "faqsExclusive": "number",
+                    "faqsPublished": "number",
+                    "keywords": "number",
+                    "keywordsExclusive": "number",
+                    "knowledge": "number",
+                    "knowledgeExclusive": "number",
+                    "leads": "number",
+                    "leadsNew": "number",
+                    "pendingHandoff": "number",
+                    "procedures": "number",
+                    "proceduresExclusive": "number",
+                    "visitors": "number"
+                  },
+                  "type": "object"
+                },
+                "brandTitle": "string",
+                "chatDomains": {
+                  "items": null,
+                  "type": "array"
+                },
+                "chatMode": "string",
+                "chatPageConfig": {
+                  "keys": {
+                    "allowPlatformPathAccess": "boolean",
+                    "companyIntro": "string",
+                    "customUrl": "string",
+                    "domainMode": "string",
+                    "enabled": "boolean",
+                    "forcePrimaryDomain": "boolean",
+                    "headerColor": "string",
+                    "headerTitle": "string",
+                    "hotlinePhone": "string",
+                    "inlinePhoneButtonText": "string",
+                    "inlinePhonePlaceholder": "string",
+                    "launchMode": "string",
+                    "layoutMode": "string",
+                    "logoUrl": "string",
+                    "mobileLaunchMode": "string",
+                    "noticeText": "string",
+                    "openTarget": "string",
+                    "openingMessage": "string",
+                    "pageTitle": "string",
+                    "poweredByText": "string",
+                    "quickPrompts": {
+                      "items": null,
+                      "type": "array"
+                    },
+                    "showInlinePhoneBar": "boolean",
+                    "showNoticeBanner": "boolean",
+                    "showPopoutButtonInWidget": "boolean",
+                    "showPoweredBy": "boolean",
+                    "showQuickPromptsBar": "boolean",
+                    "showSidebar": "boolean",
+                    "showSidebarFaqs": "boolean",
+                    "showSidebarHotline": "boolean",
+                    "showStatusTip": "boolean",
+                    "sidebarSlides": {
+                      "items": null,
+                      "type": "array"
+                    },
+                    "soundEnabledDefault": "boolean",
+                    "statusTipText": "string",
+                    "wechatQrCaption": "string",
+                    "wechatQrUrl": "string"
+                  },
+                  "type": "object"
+                },
+                "domain": "string",
+                "effectivePromptName": "string",
+                "effectivePromptSource": "string",
+                "faqConfig": {
+                  "keys": {
+                    "allowDefaultPathAccess": "boolean",
+                    "customCss": "string",
+                    "disabledAction": "string",
+                    "embedWidget": "boolean",
+                    "faqEnabled": "boolean",
+                    "faviconUrl": "string",
+                    "footerText": "string",
+                    "forcePrimaryDomain": "boolean",
+                    "headerLinks": {
+                      "items": null,
+                      "type": "array"
+                    },
+                    "homeUrl": "string",
+                    "includeGlobalFaqs": "boolean",
+                    "logoUrl": "string",
+                    "pageSize": "number",
+                    "portalEnabled": "boolean",
+                    "portalSubtitle": "string",
+                    "portalTitle": "string",
+                    "preservePathOnRedirect": "boolean",
+                    "redirectStatus": "number",
+                    "redirectUrl": "string",
+                    "seoDescription": "string",
+                    "seoRobotsIndex": "boolean",
+                    "themeKey": "string"
+                  },
+                  "type": "object"
+                },
+                "faqDomains": {
+                  "items": null,
+                  "type": "array"
+                },
+                "hmacEnabled": "boolean",
+                "hmacSecret": "string",
+                "hostStyle": "string",
+                "id": "string",
+                "installation": {
+                  "keys": {
+                    "bootCount": "number",
+                    "lastOrigin": "string",
+                    "lastPageUrl": "string",
+                    "lastSeenAt": "string",
+                    "sdkVersion": "string",
+                    "status": "string"
+                  },
+                  "type": "object"
+                },
+                "isDemo": "boolean",
+                "kbScope": "string",
+                "marketingConfig": {
+                  "keys": {
+                    "customSystemPrompt": "string",
+                    "highIntentKeywords": {
+                      "items": "string",
+                      "type": "array"
+                    },
+                    "leadFormConfig": {
+                      "keys": {
+                        "askName": "boolean",
+                        "askWechat": "boolean",
+                        "customFields": {
+                          "items": null,
+                          "type": "array"
+                        },
+                        "enabled": "boolean",
+                        "phoneLabel": "string",
+                        "phonePlaceholder": "string",
+                        "privacyNote": "string",
+                        "submitText": "string",
+                        "subtitle": "string",
+                        "title": "string"
+                      },
+                      "type": "object"
+                    },
+                    "leadTriggerTiming": "string",
+                    "persistVisitorHistory": "boolean",
+                    "personaAvatar": "string",
+                    "personaName": "string",
+                    "personaTitle": "string",
+                    "personaTone": "string",
+                    "quickActions": {
+                      "items": {
+                        "keys": {
+                          "actionType": "string",
+                          "enabled": "boolean",
+                          "icon": "string",
+                          "id": "string",
+                          "label": "string",
+                          "payload": "string",
+                          "phoneNumber": "string",
+                          "serviceHours": "string"
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "showCitations": "boolean",
+                    "slaText": "string",
+                    "valueHook": "string"
+                  },
+                  "type": "object"
+                },
+                "name": "string",
+                "position": "string",
+                "primaryChatDomain": "null",
+                "primaryFaqDomain": "null",
+                "proactiveRules": {
+                  "items": {
+                    "keys": {
+                      "dwellSec": "number",
+                      "enabled": "boolean",
+                      "id": "string",
+                      "message": "string",
+                      "path": "string"
+                    },
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "promptId": "null",
+                "promptName": "null",
+                "quickPrompts": {
+                  "items": "string",
+                  "type": "array"
+                },
+                "routes": {
+                  "items": {
+                    "keys": {
+                      "path": "string",
+                      "title": "string"
+                    },
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "shortName": "string",
+                "siteKey": "string",
+                "spaTracking": "boolean",
+                "standaloneChatUrl": "string",
+                "status": "string",
+                "themeColor": "string",
+                "updatedAt": "string",
+                "welcome": "string"
+              },
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "args": [
+        "conversations",
+        "list",
+        "--site",
+        "22222222-2222-4222-8222-222222222201"
+      ],
+      "schema": {
+        "keys": {
+          "items": {
+            "items": {
+              "keys": {
+                "aiTurnCount": "number",
+                "assigneeAgentId": "null",
+                "confidence": "number",
+                "convLeadState": "string",
+                "currentUrl": "string",
+                "dwellTime": "string",
+                "entryChannel": "string",
+                "highIntentHit": "boolean",
+                "hmacVerified": "boolean",
+                "id": "string",
+                "lastMessage": "string",
+                "lastVisitorMessage": "string",
+                "leadCaptured": "boolean",
+                "leadCardFirstTurn": "null",
+                "leadCardShownCount": "number",
+                "leadObjectionHit": "boolean",
+                "plan": "string",
+                "resolvedBy": "null",
+                "sentiment": "string",
+                "siteChatMode": "string",
+                "siteColor": "string",
+                "siteId": "string",
+                "siteName": "string",
+                "siteShortName": "string",
+                "status": "string",
+                "summary": "string",
+                "unconvertedReason": "null",
+                "unconvertedReasonLabel": "null",
+                "updatedAt": "string",
+                "visitCount": "number",
+                "visitorEmail": "string",
+                "visitorName": "string",
+                "visitorTurnCount": "number"
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "leadFilterCounts": {
+            "keys": {
+              "active_chat": "number",
+              "all": "number",
+              "captured": "number",
+              "shallow_bounce": "number",
+              "unconverted": "number",
+              "unconverted_card_ignored": "number",
+              "unconverted_gap_handoff": "number",
+              "unconverted_no_invite": "number",
+              "unconverted_objection": "number"
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "args": [
+        "leads",
+        "list",
+        "--site",
+        "22222222-2222-4222-8222-222222222201"
+      ],
+      "schema": {
+        "keys": {
+          "items": {
+            "items": null,
+            "type": "array"
+          },
+          "summary": {
+            "keys": {
+              "cleanedCount": "number",
+              "contactedCount": "number",
+              "highIntentCount": "number",
+              "invalidCount": "number",
+              "needsReviewCount": "number",
+              "newCount": "number",
+              "pendingCleanCount": "number",
+              "qualifiedCount": "number",
+              "total": "number",
+              "wonCount": "number"
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "args": [
+        "knowledge",
+        "list"
+      ],
+      "schema": {
+        "keys": {
+          "activeEmbeddingModel": "null",
+          "embeddingConfigured": "boolean",
+          "hasStaleEmbeddings": "boolean",
+          "items": {
+            "items": {
+              "keys": {
+                "audience": "string",
+                "charCount": "number",
+                "chunkConfig": {
+                  "keys": {
+                    "delimiter": "string",
+                    "maxLen": "number",
+                    "minLen": "number",
+                    "overlap": "number",
+                    "semanticThreshold": "number",
+                    "strategy": "string"
+                  },
+                  "type": "object"
+                },
+                "chunkCount": "number",
+                "chunkMode": "string",
+                "createdAt": "string",
+                "embeddedChunks": "number",
+                "embeddingModel": "null",
+                "id": "string",
+                "isGlobal": "boolean",
+                "lastIndexedAt": "null",
+                "siteIds": {
+                  "items": "string",
+                  "type": "array"
+                },
+                "siteNames": {
+                  "items": "string",
+                  "type": "array"
+                },
+                "sourceUrl": "string",
+                "staleEmbedding": "boolean",
+                "syncStatus": "string",
+                "title": "string",
+                "type": "string",
+                "updatedAt": "string"
+              },
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "args": [
+        "faqs",
+        "list"
+      ],
+      "schema": {
+        "keys": {
+          "items": {
+            "items": {
+              "keys": {
+                "answerMd": "string",
+                "audience": "string",
+                "category": "string",
+                "confidence": "number",
+                "helpfulNo": "number",
+                "helpfulRate": "number",
+                "helpfulYes": "number",
+                "id": "string",
+                "keywords": {
+                  "items": "string",
+                  "type": "array"
+                },
+                "knowledgeSourceId": "null",
+                "pageViews": "number",
+                "pendingRevisionCount": "number",
+                "publicUrl": "string",
+                "publishedAt": "string",
+                "question": "string",
+                "questionHitCount": "number",
+                "siteFullName": "string",
+                "siteId": "string",
+                "siteKey": "string",
+                "siteName": "string",
+                "sitePortalEnabled": "boolean",
+                "slug": "string",
+                "sourceConversationCount": "number",
+                "sourceKbCount": "number",
+                "status": "string",
+                "storageHtmlUrl": "null",
+                "storageMdUrl": "null",
+                "summary": "string",
+                "updatedAt": "string",
+                "version": "number"
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "summary": {
+            "keys": {
+              "pendingReview": "number",
+              "publicPages": "number",
+              "published": "number",
+              "total": "number",
+              "totalQuestionHits": "number",
+              "totalViews": "number"
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "args": [
+        "faq",
+        "list"
+      ],
+      "schema": {
+        "keys": {
+          "items": {
+            "items": null,
+            "type": "array"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "args": [
+        "ai",
+        "providers",
+        "list"
+      ],
+      "schema": {
+        "keys": {
+          "items": {
+            "items": null,
+            "type": "array"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "args": [
+        "ai",
+        "routes",
+        "get"
+      ],
+      "schema": {
+        "keys": {
+          "items": {
+            "items": {
+              "keys": {
+                "dailyTokenLimit": "null",
+                "enabled": "boolean",
+                "fallbackModel": "null",
+                "fallbackProviderId": "null",
+                "fallbackProviderName": "null",
+                "id": "string",
+                "isOverride": "boolean",
+                "maxTokens": "number",
+                "primaryModel": "null",
+                "primaryProviderId": "null",
+                "primaryProviderName": "null",
+                "scene": "string",
+                "siteId": "null",
+                "temperature": "number",
+                "timeoutMs": "number",
+                "updatedAt": "string"
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "scopeSiteId": "null"
+        },
+        "type": "object"
+      }
+    },
+    {
+      "args": [
+        "ai",
+        "policy",
+        "get"
+      ],
+      "schema": {
+        "keys": {
+          "plan": "string",
+          "policy": {
+            "keys": {
+              "confidenceThreshold": "number",
+              "reasonerModel": "string",
+              "refundCapCny": "number",
+              "routerModel": "string",
+              "supervisorEnabled": "boolean"
+            },
+            "type": "object"
+          },
+          "tenantId": "string",
+          "tenantName": "string"
+        },
+        "type": "object"
+      }
+    },
+    {
+      "args": [
+        "procedures",
+        "list"
+      ],
+      "schema": {
+        "keys": {
+          "items": {
+            "items": {
+              "keys": {
+                "enabled": "boolean",
+                "guardrailSummary": "string",
+                "hitCount": "number",
+                "id": "string",
+                "isGlobal": "boolean",
+                "name": "string",
+                "requireAuth": "boolean",
+                "siteIds": {
+                  "items": "string",
+                  "type": "array"
+                },
+                "siteNames": {
+                  "items": "string",
+                  "type": "array"
+                },
+                "stepsMd": "string",
+                "toolNames": {
+                  "items": "string",
+                  "type": "array"
+                },
+                "triggerDesc": "string",
+                "updatedAt": "string"
+              },
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "args": [
+        "connectors",
+        "list"
+      ],
+      "schema": {
+        "keys": {
+          "items": {
+            "items": {
+              "keys": {
+                "authConfig": "string",
+                "callsToday": "number",
+                "description": "string",
+                "enabled": "boolean",
+                "endpoint": "string",
+                "health": "string",
+                "id": "string",
+                "isGlobal": "boolean",
+                "lastError": "null",
+                "lastHttpStatus": "null",
+                "latencyMs": "number",
+                "name": "string",
+                "protocolLabel": "string",
+                "siteIds": {
+                  "items": null,
+                  "type": "array"
+                },
+                "siteNames": {
+                  "items": "string",
+                  "type": "array"
+                },
+                "timeoutMs": "number",
+                "type": "string",
+                "updatedAt": "string"
+              },
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "args": [
+        "qa",
+        "list",
+        "--site",
+        "22222222-2222-4222-8222-222222222201"
+      ],
+      "schema": {
+        "keys": {
+          "intents": {
+            "items": null,
+            "type": "array"
+          },
+          "items": {
+            "items": null,
+            "type": "array"
+          },
+          "summary": {
+            "keys": {
+              "avgAccuracy": "number",
+              "avgCompliance": "number",
+              "avgTone": "number",
+              "gapCount": "number",
+              "resolutionRatePct": "number",
+              "totalEvaluations": "number"
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "args": [
+        "jobs",
+        "list"
+      ],
+      "schema": {
+        "keys": {
+          "items": {
+            "items": null,
+            "type": "array"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "args": [
+        "audit",
+        "list",
+        "--limit",
+        "5"
+      ],
+      "schema": {
+        "keys": {
+          "items": {
+            "items": null,
+            "type": "array"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "args": [
+        "web",
+        "current"
+      ],
+      "schema": {
+        "keys": {
+          "active": {
+            "keys": {
+              "faq-portal": {
+                "keys": {},
+                "type": "object"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "args": [
+        "web",
+        "releases"
+      ],
+      "schema": {
+        "keys": {
+          "activeByTarget": {
+            "keys": {
+              "console": "null",
+              "faq-portal": "null",
+              "system": "null",
+              "widget": "null"
+            },
+            "type": "object"
+          },
+          "activeReleaseNo": "null",
+          "items": {
+            "items": null,
+            "type": "array"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "args": [
+        "system",
+        "status"
+      ],
+      "schema": {
+        "keys": {
+          "activeSystemRelease": "null",
+          "activeWebReleases": {
+            "keys": {
+              "faq-portal": {
+                "keys": {},
+                "type": "object"
+              }
+            },
+            "type": "object"
+          },
+          "gitCommit": "string",
+          "nodeEnv": "string",
+          "nodeVersion": "string",
+          "pid": "number",
+          "repoRootAvailable": "boolean",
+          "restartStrategy": "string",
+          "service": "string",
+          "status": "string",
+          "uptimeSec": "number"
+        },
+        "type": "object"
+      }
+    },
+    {
+      "args": [
+        "system",
+        "releases"
+      ],
+      "schema": {
+        "keys": {
+          "activeByTarget": {
+            "keys": {
+              "console": "null",
+              "faq-portal": "null",
+              "system": "null",
+              "widget": "null"
+            },
+            "type": "object"
+          },
+          "activeReleaseNo": "null",
+          "items": {
+            "items": null,
+            "type": "array"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "args": [
+        "faq-portal",
+        "themes"
+      ],
+      "schema": {
+        "keys": {
+          "items": {
+            "items": {
+              "keys": {
+                "activeReleaseNo": "string",
+                "boundSites": {
+                  "items": {
+                    "keys": {
+                      "id": "string",
+                      "name": "string",
+                      "siteKey": "string"
+                    },
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "description": "string",
+                "lastDeployedAt": "null",
+                "lastNote": "string",
+                "name": "string",
+                "releaseCount": "number",
+                "themeKey": "string",
+                "version": "string"
+              },
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "args": [
+        "auth",
+        "status"
+      ],
+      "schema": {
+        "keys": {
+          "actor": {
+            "keys": {
+              "actorType": "string",
+              "id": "string",
+              "name": "string",
+              "role": "string",
+              "scopes": {
+                "items": "string",
+                "type": "array"
+              },
+              "username": "string"
+            },
+            "type": "object"
+          },
+          "authenticated": "boolean",
+          "cliVersion": "string",
+          "profile": "string",
+          "serverSkillVersion": "string",
+          "serverUrl": "string",
+          "updateHint": "null"
+        },
+        "type": "object"
+      }
+    },
+    {
+      "args": [
+        "auth",
+        "devices"
+      ],
+      "schema": {
+        "keys": {
+          "items": {
+            "items": null,
+            "type": "array"
+          }
+        },
+        "type": "object"
+      }
+    }
+  ],
+  "http": [
+    {
+      "id": "public-health",
+      "method": "GET",
+      "path": "/api/health",
+      "schema": {
+        "keys": {
+          "dependencies": {
+            "keys": {
+              "aiEngine": "string",
+              "aiEngineMode": "string",
+              "postgres": "string",
+              "redis": "string",
+              "storage": "string"
+            },
+            "type": "object"
+          },
+          "service": "string",
+          "status": "string",
+          "timestamp": "string"
+        },
+        "type": "object"
+      },
+      "status": 200
+    },
+    {
+      "id": "public-widget-bootstrap",
+      "method": "GET",
+      "path": "/api/v1/widget/bootstrap?siteKey=sk_live_corp_9f2a&probe=1",
+      "schema": {
+        "keys": {
+          "brandTitle": "string",
+          "chatMode": "string",
+          "chatPage": {
+            "keys": {
+              "enabled": "boolean",
+              "launchMode": "string",
+              "mobileLaunchMode": "string",
+              "openTarget": "string",
+              "showPopoutButtonInWidget": "boolean",
+              "targetUrl": "string"
+            },
+            "type": "object"
+          },
+          "hmacEnabled": "boolean",
+          "marketingConfig": {
+            "keys": {
+              "customSystemPrompt": "string",
+              "highIntentKeywords": {
+                "items": "string",
+                "type": "array"
+              },
+              "leadFormConfig": {
+                "keys": {
+                  "askName": "boolean",
+                  "askWechat": "boolean",
+                  "customFields": {
+                    "items": null,
+                    "type": "array"
+                  },
+                  "enabled": "boolean",
+                  "phoneLabel": "string",
+                  "phonePlaceholder": "string",
+                  "privacyNote": "string",
+                  "submitText": "string",
+                  "subtitle": "string",
+                  "title": "string"
+                },
+                "type": "object"
+              },
+              "leadTriggerTiming": "string",
+              "persistVisitorHistory": "boolean",
+              "personaAvatar": "string",
+              "personaName": "string",
+              "personaTitle": "string",
+              "personaTone": "string",
+              "quickActions": {
+                "items": {
+                  "keys": {
+                    "actionType": "string",
+                    "enabled": "boolean",
+                    "icon": "string",
+                    "id": "string",
+                    "label": "string",
+                    "payload": "string",
+                    "phoneNumber": "string",
+                    "serviceHours": "string"
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "showCitations": "boolean",
+              "slaText": "string",
+              "valueHook": "string"
+            },
+            "type": "object"
+          },
+          "name": "string",
+          "position": "string",
+          "proactiveRules": {
+            "items": {
+              "keys": {
+                "dwellSec": "number",
+                "enabled": "boolean",
+                "id": "string",
+                "message": "string",
+                "path": "string"
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "quickPrompts": {
+            "items": "string",
+            "type": "array"
+          },
+          "routes": {
+            "items": {
+              "keys": {
+                "path": "string",
+                "title": "string"
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "siteId": "string",
+          "siteKey": "string",
+          "spaTracking": "boolean",
+          "status": "string",
+          "themeColor": "string",
+          "welcome": "string"
+        },
+        "type": "object"
+      },
+      "status": 200
+    },
+    {
+      "id": "public-widget-ping",
+      "method": "POST",
+      "path": "/api/v1/widget/ping",
+      "schema": {
+        "keys": {
+          "ok": "boolean",
+          "status": "string"
+        },
+        "type": "object"
+      },
+      "status": 201
+    },
+    {
+      "id": "public-faq-json",
+      "method": "GET",
+      "path": "/api/v1/public/faqs?siteKey=sk_live_docs_7e1d",
+      "schema": {
+        "keys": {
+          "items": {
+            "items": {
+              "keys": {
+                "category": "string",
+                "id": "string",
+                "keywords": {
+                  "items": "string",
+                  "type": "array"
+                },
+                "pageViews": "number",
+                "question": "string",
+                "slug": "string",
+                "summary": "string",
+                "updatedAt": "string",
+                "url": "string",
+                "version": "number"
+              },
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "status": 200
+    },
+    {
+      "id": "public-allow-tls-bound",
+      "method": "GET",
+      "path": "/api/v1/public/custom-domain/allow-tls?domain=help.docs.test",
+      "schema": {
+        "keys": {
+          "allowed": "boolean",
+          "domain": "string"
+        },
+        "type": "object"
+      },
+      "status": 200
+    },
+    {
+      "id": "public-allow-tls-unknown",
+      "method": "GET",
+      "path": "/api/v1/public/faq-domain/allow-tls?domain=nope.invalid",
+      "schema": {
+        "keys": {
+          "allowed": "boolean"
+        },
+        "type": "object"
+      },
+      "status": 404
+    },
+    {
+      "contentType": "text/html",
+      "id": "public-faq-home-html",
+      "method": "GET",
+      "path": "/faq",
+      "status": 200
+    },
+    {
+      "contentType": "text/html",
+      "id": "public-faq-list-html",
+      "method": "GET",
+      "path": "/faq/list",
+      "status": 200
+    },
+    {
+      "contentType": "text/html",
+      "id": "public-faq-detail-html",
+      "method": "GET",
+      "path": "/faq/p/nextjs-spa-route-context-tracking",
+      "status": 200
+    },
+    {
+      "contentType": "application/xml; charset=utf-8",
+      "id": "public-faq-sitemap",
+      "method": "GET",
+      "path": "/sitemap-faq.xml",
+      "status": 200
+    },
+    {
+      "contentType": "text/html",
+      "id": "public-faq-custom-domain",
+      "method": "GET",
+      "path": "/_portal",
+      "status": 200
+    },
+    {
+      "contentType": "text/html",
+      "id": "public-chat-page",
+      "method": "GET",
+      "path": "/chat/sk_live_corp_9f2a",
+      "status": 200
+    },
+    {
+      "id": "admin-me",
+      "method": "GET",
+      "path": "/api/v1/auth/me",
+      "schema": {
+        "keys": {
+          "actor": {
+            "keys": {
+              "actorType": "string",
+              "id": "string",
+              "name": "string",
+              "role": "string",
+              "scopes": {
+                "items": "string",
+                "type": "array"
+              },
+              "username": "string"
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "status": 200
+    },
+    {
+      "id": "admin-sites",
+      "method": "GET",
+      "path": "/api/v1/sites",
+      "schema": {
+        "keys": {
+          "items": {
+            "items": {
+              "keys": {
+                "allowedDomains": {
+                  "items": "string",
+                  "type": "array"
+                },
+                "assetCounts": {
+                  "keys": {
+                    "aiRate": "number",
+                    "connectors": "number",
+                    "connectorsExclusive": "number",
+                    "conversations": "number",
+                    "conversationsToday": "number",
+                    "faqs": "number",
+                    "faqsExclusive": "number",
+                    "faqsPublished": "number",
+                    "keywords": "number",
+                    "keywordsExclusive": "number",
+                    "knowledge": "number",
+                    "knowledgeExclusive": "number",
+                    "leads": "number",
+                    "leadsNew": "number",
+                    "pendingHandoff": "number",
+                    "procedures": "number",
+                    "proceduresExclusive": "number",
+                    "visitors": "number"
+                  },
+                  "type": "object"
+                },
+                "brandTitle": "string",
+                "chatDomains": {
+                  "items": null,
+                  "type": "array"
+                },
+                "chatMode": "string",
+                "chatPageConfig": {
+                  "keys": {
+                    "allowPlatformPathAccess": "boolean",
+                    "companyIntro": "string",
+                    "customUrl": "string",
+                    "domainMode": "string",
+                    "enabled": "boolean",
+                    "forcePrimaryDomain": "boolean",
+                    "headerColor": "string",
+                    "headerTitle": "string",
+                    "hotlinePhone": "string",
+                    "inlinePhoneButtonText": "string",
+                    "inlinePhonePlaceholder": "string",
+                    "launchMode": "string",
+                    "layoutMode": "string",
+                    "logoUrl": "string",
+                    "mobileLaunchMode": "string",
+                    "noticeText": "string",
+                    "openTarget": "string",
+                    "openingMessage": "string",
+                    "pageTitle": "string",
+                    "poweredByText": "string",
+                    "quickPrompts": {
+                      "items": null,
+                      "type": "array"
+                    },
+                    "showInlinePhoneBar": "boolean",
+                    "showNoticeBanner": "boolean",
+                    "showPopoutButtonInWidget": "boolean",
+                    "showPoweredBy": "boolean",
+                    "showQuickPromptsBar": "boolean",
+                    "showSidebar": "boolean",
+                    "showSidebarFaqs": "boolean",
+                    "showSidebarHotline": "boolean",
+                    "showStatusTip": "boolean",
+                    "sidebarSlides": {
+                      "items": null,
+                      "type": "array"
+                    },
+                    "soundEnabledDefault": "boolean",
+                    "statusTipText": "string",
+                    "wechatQrCaption": "string",
+                    "wechatQrUrl": "string"
+                  },
+                  "type": "object"
+                },
+                "domain": "string",
+                "effectivePromptName": "string",
+                "effectivePromptSource": "string",
+                "faqConfig": {
+                  "keys": {
+                    "allowDefaultPathAccess": "boolean",
+                    "customCss": "string",
+                    "disabledAction": "string",
+                    "embedWidget": "boolean",
+                    "faqEnabled": "boolean",
+                    "faviconUrl": "string",
+                    "footerText": "string",
+                    "forcePrimaryDomain": "boolean",
+                    "headerLinks": {
+                      "items": null,
+                      "type": "array"
+                    },
+                    "homeUrl": "string",
+                    "includeGlobalFaqs": "boolean",
+                    "logoUrl": "string",
+                    "pageSize": "number",
+                    "portalEnabled": "boolean",
+                    "portalSubtitle": "string",
+                    "portalTitle": "string",
+                    "preservePathOnRedirect": "boolean",
+                    "redirectStatus": "number",
+                    "redirectUrl": "string",
+                    "seoDescription": "string",
+                    "seoRobotsIndex": "boolean",
+                    "themeKey": "string"
+                  },
+                  "type": "object"
+                },
+                "faqDomains": {
+                  "items": null,
+                  "type": "array"
+                },
+                "hmacEnabled": "boolean",
+                "hmacSecret": "string",
+                "hostStyle": "string",
+                "id": "string",
+                "installation": {
+                  "keys": {
+                    "bootCount": "number",
+                    "lastOrigin": "string",
+                    "lastPageUrl": "string",
+                    "lastSeenAt": "string",
+                    "sdkVersion": "string",
+                    "status": "string"
+                  },
+                  "type": "object"
+                },
+                "isDemo": "boolean",
+                "kbScope": "string",
+                "marketingConfig": {
+                  "keys": {
+                    "customSystemPrompt": "string",
+                    "highIntentKeywords": {
+                      "items": "string",
+                      "type": "array"
+                    },
+                    "leadFormConfig": {
+                      "keys": {
+                        "askName": "boolean",
+                        "askWechat": "boolean",
+                        "customFields": {
+                          "items": null,
+                          "type": "array"
+                        },
+                        "enabled": "boolean",
+                        "phoneLabel": "string",
+                        "phonePlaceholder": "string",
+                        "privacyNote": "string",
+                        "submitText": "string",
+                        "subtitle": "string",
+                        "title": "string"
+                      },
+                      "type": "object"
+                    },
+                    "leadTriggerTiming": "string",
+                    "persistVisitorHistory": "boolean",
+                    "personaAvatar": "string",
+                    "personaName": "string",
+                    "personaTitle": "string",
+                    "personaTone": "string",
+                    "quickActions": {
+                      "items": {
+                        "keys": {
+                          "actionType": "string",
+                          "enabled": "boolean",
+                          "icon": "string",
+                          "id": "string",
+                          "label": "string",
+                          "payload": "string",
+                          "phoneNumber": "string",
+                          "serviceHours": "string"
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "showCitations": "boolean",
+                    "slaText": "string",
+                    "valueHook": "string"
+                  },
+                  "type": "object"
+                },
+                "name": "string",
+                "position": "string",
+                "primaryChatDomain": "null",
+                "primaryFaqDomain": "null",
+                "proactiveRules": {
+                  "items": {
+                    "keys": {
+                      "dwellSec": "number",
+                      "enabled": "boolean",
+                      "id": "string",
+                      "message": "string",
+                      "path": "string"
+                    },
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "promptId": "null",
+                "promptName": "null",
+                "quickPrompts": {
+                  "items": "string",
+                  "type": "array"
+                },
+                "routes": {
+                  "items": {
+                    "keys": {
+                      "path": "string",
+                      "title": "string"
+                    },
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "shortName": "string",
+                "siteKey": "string",
+                "spaTracking": "boolean",
+                "standaloneChatUrl": "string",
+                "status": "string",
+                "themeColor": "string",
+                "updatedAt": "string",
+                "welcome": "string"
+              },
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "status": 200
+    },
+    {
+      "id": "admin-site-diagnostics",
+      "method": "GET",
+      "path": "/api/v1/sites/22222222-2222-4222-8222-222222222201/diagnostics",
+      "schema": {
+        "keys": {
+          "checkedAt": "string",
+          "checks": {
+            "items": {
+              "keys": {
+                "detail": "string",
+                "key": "string",
+                "label": "string",
+                "status": "string"
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "conversationsTotal": "number",
+          "hasVerifiedFaqDomain": "boolean",
+          "hmacEnabled": "boolean",
+          "installation": {
+            "keys": {
+              "bootCount": "number",
+              "lastOrigin": "string",
+              "lastPageUrl": "string",
+              "lastSeenAt": "string",
+              "sdkVersion": "string",
+              "status": "string"
+            },
+            "type": "object"
+          },
+          "readinessPct": "number",
+          "siteId": "string",
+          "siteKey": "string",
+          "status": "string",
+          "widgetReleaseNo": "string"
+        },
+        "type": "object"
+      },
+      "status": 200
+    },
+    {
+      "id": "admin-overview",
+      "method": "GET",
+      "path": "/api/v1/dashboard/overview?range=7d",
+      "schema": {
+        "keys": {
+          "activeSiteId": "null",
+          "activeSiteName": "null",
+          "activityHeatmap": {
+            "keys": {
+              "maxValue": "number",
+              "rows": {
+                "items": {
+                  "keys": {
+                    "cells": {
+                      "items": {
+                        "keys": {
+                          "conversations": "number",
+                          "messages": "number",
+                          "slot": "string",
+                          "total": "number"
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "dayLabel": "string"
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "slotLabels": {
+                "items": "string",
+                "type": "array"
+              }
+            },
+            "type": "object"
+          },
+          "aiCenter": {
+            "keys": {
+              "configuredRoutes": "number",
+              "connectors": {
+                "keys": {
+                  "enabled": "number",
+                  "total": "number"
+                },
+                "type": "object"
+              },
+              "procedures": {
+                "keys": {
+                  "enabled": "number",
+                  "total": "number"
+                },
+                "type": "object"
+              },
+              "providers": {
+                "keys": {
+                  "enabled": "number",
+                  "error": "number",
+                  "healthy": "number",
+                  "total": "number",
+                  "untested": "number"
+                },
+                "type": "object"
+              },
+              "sceneRoutes": {
+                "items": {
+                  "keys": {
+                    "avgLatencyMs": "number",
+                    "calls": "number",
+                    "configured": "boolean",
+                    "errorCalls": "number",
+                    "fallbackCalls": "number",
+                    "group": "string",
+                    "label": "string",
+                    "model": "null",
+                    "providerName": "null",
+                    "scene": "string",
+                    "tokens": "number"
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "totalRoutes": "number",
+              "usageSummary": {
+                "keys": {
+                  "avgLatencyMs": "null",
+                  "errorCalls": "number",
+                  "fallbackCalls": "number",
+                  "successRatePct": "null",
+                  "totalCalls": "number",
+                  "totalTokens": "number"
+                },
+                "type": "object"
+              }
+            },
+            "type": "object"
+          },
+          "conversationBreakdown": {
+            "keys": {
+              "aiActive": "number",
+              "avgConfidencePct": "number",
+              "avgMessagesPerConv": "number",
+              "humanActive": "number",
+              "leadCapturedConvs": "number",
+              "pendingHandoff": "number",
+              "resolvedAi": "number",
+              "resolvedHuman": "number",
+              "sentiment": {
+                "keys": {
+                  "negative": "number",
+                  "neutral": "number",
+                  "positive": "number"
+                },
+                "type": "object"
+              },
+              "todayTotal": "number",
+              "total": "number",
+              "totalMessages": "number"
+            },
+            "type": "object"
+          },
+          "healthScore": {
+            "keys": {
+              "description": "string",
+              "grade": "string",
+              "headline": "string",
+              "rings": {
+                "items": {
+                  "keys": {
+                    "color": "string",
+                    "detail": "string",
+                    "key": "string",
+                    "label": "string",
+                    "score": "number"
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "score": "number",
+              "subScores": {
+                "keys": {
+                  "knowledge": "number",
+                  "quality": "number",
+                  "resolution": "number",
+                  "responsiveness": "number"
+                },
+                "type": "object"
+              },
+              "weakestPillarLabel": "string"
+            },
+            "type": "object"
+          },
+          "knowledgeReadiness": {
+            "keys": {
+              "embeddedChunks": "number",
+              "embeddingPct": "number",
+              "faqStatus": {
+                "keys": {
+                  "archived": "number",
+                  "draft": "number",
+                  "helpfulNo": "number",
+                  "helpfulRatePct": "number",
+                  "helpfulYes": "number",
+                  "pendingReview": "number",
+                  "published": "number",
+                  "totalViews": "number"
+                },
+                "type": "object"
+              },
+              "kbSyncedPct": "number",
+              "keywordCoveragePct": "number",
+              "keywordCovered": "number",
+              "keywordTotal": "number",
+              "sourcesByType": {
+                "items": {
+                  "keys": {
+                    "chunks": "number",
+                    "count": "number",
+                    "label": "string",
+                    "type": "string"
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "syncedKbSources": "number",
+              "totalChunks": "number",
+              "totalKbSources": "number",
+              "waffleMetricType": "string",
+              "waffleReadinessPct": "number"
+            },
+            "type": "object"
+          },
+          "leadFunnel": {
+            "keys": {
+              "avgLeadScore": "null",
+              "captureChannels": {
+                "items": null,
+                "type": "array"
+              },
+              "cleanStats": {
+                "keys": {
+                  "cleaned": "number",
+                  "invalid": "number",
+                  "needsReview": "number",
+                  "pending": "number"
+                },
+                "type": "object"
+              },
+              "cleanedAvgLeadScore": "null",
+              "closedWon": "number",
+              "contactedOrBeyond": "number",
+              "engagedVisitors": "number",
+              "intentLevels": {
+                "keys": {
+                  "A": "number",
+                  "B": "number",
+                  "C": "number"
+                },
+                "type": "object"
+              },
+              "invalidCount": "number",
+              "leadsCaptured": "number",
+              "qualifiedOrWon": "number",
+              "totalConversations": "number",
+              "totalLeadsRaw": "number",
+              "totalVisitors": "number"
+            },
+            "type": "object"
+          },
+          "metrics": {
+            "keys": {
+              "aiResolutionRate": {
+                "keys": {
+                  "delta": "string",
+                  "note": "string",
+                  "tone": "string",
+                  "value": "string"
+                },
+                "type": "object"
+              },
+              "avgFirstResponse": {
+                "keys": {
+                  "delta": "string",
+                  "note": "string",
+                  "tone": "string",
+                  "value": "string"
+                },
+                "type": "object"
+              },
+              "handoffRate": {
+                "keys": {
+                  "delta": "string",
+                  "note": "string",
+                  "tone": "string",
+                  "value": "string"
+                },
+                "type": "object"
+              },
+              "todaySessions": {
+                "keys": {
+                  "delta": "string",
+                  "note": "string",
+                  "tone": "string",
+                  "value": "string"
+                },
+                "type": "object"
+              }
+            },
+            "type": "object"
+          },
+          "moduleFlags": {
+            "keys": {
+              "faqDefaultThemeKey": "string",
+              "faqGlobalHubEnabled": "boolean",
+              "faqHideMenuWhenDisabled": "boolean",
+              "faqModuleEnabled": "boolean",
+              "faqPublicPortalEnabled": "boolean"
+            },
+            "type": "object"
+          },
+          "qaRadar": {
+            "keys": {
+              "benchmark": "number",
+              "dimensions": {
+                "items": {
+                  "keys": {
+                    "key": "string",
+                    "label": "string",
+                    "value": "number"
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "evaluatedConversations": "number",
+              "gapCount": "number",
+              "totalEvaluations": "number"
+            },
+            "type": "object"
+          },
+          "rankings": {
+            "keys": {
+              "intents": {
+                "items": {
+                  "keys": {
+                    "count": "number",
+                    "intent": "string",
+                    "sharePct": "number"
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "keywords": {
+                "items": {
+                  "keys": {
+                    "category": "string",
+                    "covered": "boolean",
+                    "coveredFaqCount": "number",
+                    "hitCount": "number",
+                    "id": "string",
+                    "keyword": "string",
+                    "priority": "string"
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "knowledgeGaps": {
+                "items": {
+                  "keys": {
+                    "occurrences": "number",
+                    "suggestedQuestion": "null",
+                    "topic": "string"
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              }
+            },
+            "type": "object"
+          },
+          "sites": {
+            "items": {
+              "keys": {
+                "aiRate": "number",
+                "avgConfidencePct": "number",
+                "chatMode": "string",
+                "convConversionRatePct": "null",
+                "convertedConvCount": "number",
+                "domain": "string",
+                "faqCount": "number",
+                "hasConversations": "boolean",
+                "healthScore": "number",
+                "id": "string",
+                "isDemo": "boolean",
+                "knowledgeCount": "number",
+                "leadsCount": "number",
+                "liveConversations": "number",
+                "name": "string",
+                "pendingCount": "number",
+                "qaAccuracy": "null",
+                "shortName": "string",
+                "siteKey": "string",
+                "status": "string",
+                "themeColor": "string",
+                "todayCount": "number",
+                "unconvertedCount": "number"
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "summaryCounts": {
+            "keys": {
+              "activeProcedures": "number",
+              "aiProviders": "number",
+              "cliDevices": "number",
+              "faqDrafts": "number",
+              "knowledgeGaps": "number",
+              "newLeads": "number",
+              "pendingFaqReviews": "number",
+              "pendingHandoff": "number",
+              "publishedFaqs": "number",
+              "tokens7d": "number",
+              "totalFaqs": "number",
+              "totalKeywords": "number",
+              "totalKnowledgeChunks": "number",
+              "totalKnowledgeSources": "number",
+              "totalLeads": "number",
+              "totalPrompts": "number",
+              "totalSites": "number",
+              "totalUsers": "number",
+              "unconvertedChats": "number"
+            },
+            "type": "object"
+          },
+          "systemPulse": {
+            "keys": {
+              "activeReleases": {
+                "items": null,
+                "type": "array"
+              },
+              "adminUsersActive": "number",
+              "adminUsersTotal": "number",
+              "cliDevicesActive": "number",
+              "recentAudits": {
+                "items": null,
+                "type": "array"
+              },
+              "recentJobs": {
+                "items": null,
+                "type": "array"
+              }
+            },
+            "type": "object"
+          },
+          "trends": {
+            "keys": {
+              "aiSolved": {
+                "items": "number",
+                "type": "array"
+              },
+              "humanHandoff": {
+                "items": "number",
+                "type": "array"
+              },
+              "labels": {
+                "items": "string",
+                "type": "array"
+              },
+              "leadsCaptured": {
+                "items": "number",
+                "type": "array"
+              },
+              "range": "string",
+              "unconvertedChats": {
+                "items": "number",
+                "type": "array"
+              },
+              "unconvertedChatsAll": {
+                "items": "number",
+                "type": "array"
+              },
+              "unconvertedChatsMarketing": {
+                "items": "number",
+                "type": "array"
+              }
+            },
+            "type": "object"
+          },
+          "unconvertedAnalytics": {
+            "keys": {
+              "activeSiteChatMode": "null",
+              "all": {
+                "keys": {
+                  "activeInProgressCount": "number",
+                  "avgTurnsUnconverted": "null",
+                  "cardDropRatePct": "null",
+                  "cardIgnoredTotal": "number",
+                  "cardShownCompletedTotal": "number",
+                  "conversionRatePct": "null",
+                  "convertedCount": "number",
+                  "engagedCompletedTotal": "number",
+                  "entryComparison": {
+                    "items": {
+                      "keys": {
+                        "convertedCount": "number",
+                        "engagedTotal": "number",
+                        "group": "string",
+                        "label": "string",
+                        "unconvertedCount": "number",
+                        "unconvertedRatePct": "null"
+                      },
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "prevUnconvertedRatePct": "null",
+                  "rateDeltaPct": "null",
+                  "reasons": {
+                    "items": {
+                      "keys": {
+                        "actionLabel": "string",
+                        "actionTarget": "string",
+                        "color": "string",
+                        "count": "number",
+                        "key": "string",
+                        "label": "string",
+                        "prescription": "string",
+                        "sharePct": "number",
+                        "shortLabel": "string"
+                      },
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "recentSamples": {
+                    "items": null,
+                    "type": "array"
+                  },
+                  "shallowBounceCount": "number",
+                  "shallowBounceRatePct": "number",
+                  "totalConversations": "number",
+                  "turnDepth": {
+                    "keys": {
+                      "turn1HighIntent": "number",
+                      "turn2": "number",
+                      "turn3To4": "number",
+                      "turn5Plus": "number"
+                    },
+                    "type": "object"
+                  },
+                  "unconvertedCount": "number",
+                  "unconvertedRatePct": "null"
+                },
+                "type": "object"
+              },
+              "defaultScope": "string",
+              "idleThresholdMinutes": "number",
+              "marketing": {
+                "keys": {
+                  "activeInProgressCount": "number",
+                  "avgTurnsUnconverted": "null",
+                  "cardDropRatePct": "null",
+                  "cardIgnoredTotal": "number",
+                  "cardShownCompletedTotal": "number",
+                  "conversionRatePct": "null",
+                  "convertedCount": "number",
+                  "engagedCompletedTotal": "number",
+                  "entryComparison": {
+                    "items": {
+                      "keys": {
+                        "convertedCount": "number",
+                        "engagedTotal": "number",
+                        "group": "string",
+                        "label": "string",
+                        "unconvertedCount": "number",
+                        "unconvertedRatePct": "null"
+                      },
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "prevUnconvertedRatePct": "null",
+                  "rateDeltaPct": "null",
+                  "reasons": {
+                    "items": {
+                      "keys": {
+                        "actionLabel": "string",
+                        "actionTarget": "string",
+                        "color": "string",
+                        "count": "number",
+                        "key": "string",
+                        "label": "string",
+                        "prescription": "string",
+                        "sharePct": "number",
+                        "shortLabel": "string"
+                      },
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "recentSamples": {
+                    "items": null,
+                    "type": "array"
+                  },
+                  "shallowBounceCount": "number",
+                  "shallowBounceRatePct": "number",
+                  "totalConversations": "number",
+                  "turnDepth": {
+                    "keys": {
+                      "turn1HighIntent": "number",
+                      "turn2": "number",
+                      "turn3To4": "number",
+                      "turn5Plus": "number"
+                    },
+                    "type": "object"
+                  },
+                  "unconvertedCount": "number",
+                  "unconvertedRatePct": "null"
+                },
+                "type": "object"
+              },
+              "marketingSitesCount": "number",
+              "range": "string",
+              "serviceSitesCount": "number"
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "status": 200
+    },
+    {
+      "id": "admin-conversations",
+      "method": "GET",
+      "path": "/api/v1/conversations?status=all&siteId=22222222-2222-4222-8222-222222222201",
+      "schema": {
+        "keys": {
+          "items": {
+            "items": {
+              "keys": {
+                "aiTurnCount": "number",
+                "assigneeAgentId": "null",
+                "confidence": "number",
+                "convLeadState": "string",
+                "currentUrl": "string",
+                "dwellTime": "string",
+                "entryChannel": "string",
+                "highIntentHit": "boolean",
+                "hmacVerified": "boolean",
+                "id": "string",
+                "lastMessage": "string",
+                "lastVisitorMessage": "string",
+                "leadCaptured": "boolean",
+                "leadCardFirstTurn": "null",
+                "leadCardShownCount": "number",
+                "leadObjectionHit": "boolean",
+                "plan": "string",
+                "resolvedBy": "null",
+                "sentiment": "string",
+                "siteChatMode": "string",
+                "siteColor": "string",
+                "siteId": "string",
+                "siteName": "string",
+                "siteShortName": "string",
+                "status": "string",
+                "summary": "string",
+                "unconvertedReason": "null",
+                "unconvertedReasonLabel": "null",
+                "updatedAt": "string",
+                "visitCount": "number",
+                "visitorEmail": "string",
+                "visitorName": "string",
+                "visitorTurnCount": "number"
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "leadFilterCounts": {
+            "keys": {
+              "active_chat": "number",
+              "all": "number",
+              "captured": "number",
+              "shallow_bounce": "number",
+              "unconverted": "number",
+              "unconverted_card_ignored": "number",
+              "unconverted_gap_handoff": "number",
+              "unconverted_no_invite": "number",
+              "unconverted_objection": "number"
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "status": 200
+    },
+    {
+      "id": "admin-conversation-detail",
+      "method": "GET",
+      "path": "/api/v1/conversations/44444444-4444-4444-8444-444444444404",
+      "schema": {
+        "keys": {
+          "item": {
+            "keys": {
+              "aiTurnCount": "number",
+              "assigneeAgentId": "null",
+              "confidence": "number",
+              "convLeadState": "string",
+              "currentUrl": "string",
+              "dwellTime": "string",
+              "entryChannel": "string",
+              "highIntentHit": "boolean",
+              "hmacVerified": "boolean",
+              "id": "string",
+              "lastVisitorMessage": "string",
+              "lead": "null",
+              "leadCaptured": "boolean",
+              "leadCardFirstTurn": "null",
+              "leadCardShownCount": "number",
+              "leadObjectionHit": "boolean",
+              "messages": {
+                "items": {
+                  "keys": {
+                    "citations": {
+                      "items": null,
+                      "type": "array"
+                    },
+                    "confidence": "null",
+                    "content": "string",
+                    "createdAt": "string",
+                    "id": "string",
+                    "internalNote": "boolean",
+                    "leadCardShown": "boolean",
+                    "senderType": "string",
+                    "toolCalls": {
+                      "items": null,
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "plan": "string",
+              "qaEvaluation": "null",
+              "resolvedBy": "null",
+              "sentiment": "string",
+              "siteChatMode": "string",
+              "siteColor": "string",
+              "siteId": "string",
+              "siteName": "string",
+              "siteShortName": "string",
+              "status": "string",
+              "summary": "string",
+              "unconvertedDiagnosis": "null",
+              "unconvertedReason": "null",
+              "updatedAt": "string",
+              "visitCount": "number",
+              "visitorEmail": "string",
+              "visitorHistory": {
+                "items": {
+                  "keys": {
+                    "createdAt": "string",
+                    "id": "string",
+                    "leadCaptured": "boolean",
+                    "messageCount": "number",
+                    "sentiment": "string",
+                    "status": "string",
+                    "summary": "string",
+                    "updatedAt": "string"
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "visitorName": "string",
+              "visitorTurnCount": "number",
+              "visitorUid": "null"
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "status": 200
+    },
+    {
+      "id": "admin-leads",
+      "method": "GET",
+      "path": "/api/v1/leads?siteId=22222222-2222-4222-8222-222222222201",
+      "schema": {
+        "keys": {
+          "items": {
+            "items": null,
+            "type": "array"
+          },
+          "summary": {
+            "keys": {
+              "cleanedCount": "number",
+              "contactedCount": "number",
+              "highIntentCount": "number",
+              "invalidCount": "number",
+              "needsReviewCount": "number",
+              "newCount": "number",
+              "pendingCleanCount": "number",
+              "qualifiedCount": "number",
+              "total": "number",
+              "wonCount": "number"
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "status": 200
+    },
+    {
+      "id": "admin-keywords",
+      "method": "GET",
+      "path": "/api/v1/keywords?siteId=22222222-2222-4222-8222-222222222201",
+      "schema": {
+        "keys": {
+          "categories": {
+            "items": "string",
+            "type": "array"
+          },
+          "items": {
+            "items": {
+              "keys": {
+                "category": "string",
+                "coveredFaqCount": "number",
+                "enabled": "boolean",
+                "hitCount": "number",
+                "id": "string",
+                "intentHint": "string",
+                "keyword": "string",
+                "linkedFaqs": {
+                  "items": {
+                    "keys": {
+                      "id": "string",
+                      "question": "string",
+                      "slug": "string",
+                      "status": "string"
+                    },
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "priority": "string",
+                "publishedFaqCount": "number",
+                "siteFullName": "string",
+                "siteId": "string",
+                "siteName": "string",
+                "synonyms": {
+                  "items": "string",
+                  "type": "array"
+                },
+                "updatedAt": "string"
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "summary": {
+            "keys": {
+              "coverageRate": "number",
+              "covered": "number",
+              "highPriority": "number",
+              "total": "number",
+              "uncovered": "number"
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "status": 200
+    },
+    {
+      "id": "admin-knowledge-sources",
+      "method": "GET",
+      "path": "/api/v1/knowledge/sources",
+      "schema": {
+        "keys": {
+          "activeEmbeddingModel": "null",
+          "embeddingConfigured": "boolean",
+          "hasStaleEmbeddings": "boolean",
+          "items": {
+            "items": {
+              "keys": {
+                "audience": "string",
+                "charCount": "number",
+                "chunkConfig": {
+                  "keys": {
+                    "delimiter": "string",
+                    "maxLen": "number",
+                    "minLen": "number",
+                    "overlap": "number",
+                    "semanticThreshold": "number",
+                    "strategy": "string"
+                  },
+                  "type": "object"
+                },
+                "chunkCount": "number",
+                "chunkMode": "string",
+                "createdAt": "string",
+                "embeddedChunks": "number",
+                "embeddingModel": "null",
+                "id": "string",
+                "isGlobal": "boolean",
+                "lastIndexedAt": "null",
+                "siteIds": {
+                  "items": "string",
+                  "type": "array"
+                },
+                "siteNames": {
+                  "items": "string",
+                  "type": "array"
+                },
+                "sourceUrl": "string",
+                "staleEmbedding": "boolean",
+                "syncStatus": "string",
+                "title": "string",
+                "type": "string",
+                "updatedAt": "string"
+              },
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "status": 200
+    },
+    {
+      "id": "admin-faqs",
+      "method": "GET",
+      "path": "/api/v1/faqs",
+      "schema": {
+        "keys": {
+          "items": {
+            "items": {
+              "keys": {
+                "answerMd": "string",
+                "audience": "string",
+                "category": "string",
+                "confidence": "number",
+                "helpfulNo": "number",
+                "helpfulRate": "number",
+                "helpfulYes": "number",
+                "id": "string",
+                "keywords": {
+                  "items": "string",
+                  "type": "array"
+                },
+                "knowledgeSourceId": "null",
+                "pageViews": "number",
+                "pendingRevisionCount": "number",
+                "publicUrl": "string",
+                "publishedAt": "string",
+                "question": "string",
+                "questionHitCount": "number",
+                "siteFullName": "string",
+                "siteId": "string",
+                "siteKey": "string",
+                "siteName": "string",
+                "sitePortalEnabled": "boolean",
+                "slug": "string",
+                "sourceConversationCount": "number",
+                "sourceKbCount": "number",
+                "status": "string",
+                "storageHtmlUrl": "null",
+                "storageMdUrl": "null",
+                "summary": "string",
+                "updatedAt": "string",
+                "version": "number"
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "summary": {
+            "keys": {
+              "pendingReview": "number",
+              "publicPages": "number",
+              "published": "number",
+              "total": "number",
+              "totalQuestionHits": "number",
+              "totalViews": "number"
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "status": 200
+    },
+    {
+      "id": "admin-faq-candidates",
+      "method": "GET",
+      "path": "/api/v1/faq/candidates?status=draft",
+      "schema": {
+        "keys": {
+          "items": {
+            "items": null,
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "status": 200
+    },
+    {
+      "id": "admin-ai-providers",
+      "method": "GET",
+      "path": "/api/v1/ai/providers",
+      "schema": {
+        "keys": {
+          "items": {
+            "items": null,
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "status": 200
+    },
+    {
+      "id": "admin-ai-routes",
+      "method": "GET",
+      "path": "/api/v1/ai/routes",
+      "schema": {
+        "keys": {
+          "items": {
+            "items": {
+              "keys": {
+                "dailyTokenLimit": "null",
+                "enabled": "boolean",
+                "fallbackModel": "null",
+                "fallbackProviderId": "null",
+                "fallbackProviderName": "null",
+                "id": "string",
+                "isOverride": "boolean",
+                "maxTokens": "number",
+                "primaryModel": "null",
+                "primaryProviderId": "null",
+                "primaryProviderName": "null",
+                "scene": "string",
+                "siteId": "null",
+                "temperature": "number",
+                "timeoutMs": "number",
+                "updatedAt": "string"
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "scopeSiteId": "null"
+        },
+        "type": "object"
+      },
+      "status": 200
+    },
+    {
+      "id": "admin-ai-policy",
+      "method": "GET",
+      "path": "/api/v1/ai/policy",
+      "schema": {
+        "keys": {
+          "plan": "string",
+          "policy": {
+            "keys": {
+              "confidenceThreshold": "number",
+              "reasonerModel": "string",
+              "refundCapCny": "number",
+              "routerModel": "string",
+              "supervisorEnabled": "boolean"
+            },
+            "type": "object"
+          },
+          "tenantId": "string",
+          "tenantName": "string"
+        },
+        "type": "object"
+      },
+      "status": 200
+    },
+    {
+      "id": "admin-procedures",
+      "method": "GET",
+      "path": "/api/v1/procedures",
+      "schema": {
+        "keys": {
+          "items": {
+            "items": {
+              "keys": {
+                "enabled": "boolean",
+                "guardrailSummary": "string",
+                "hitCount": "number",
+                "id": "string",
+                "isGlobal": "boolean",
+                "name": "string",
+                "requireAuth": "boolean",
+                "siteIds": {
+                  "items": "string",
+                  "type": "array"
+                },
+                "siteNames": {
+                  "items": "string",
+                  "type": "array"
+                },
+                "stepsMd": "string",
+                "toolNames": {
+                  "items": "string",
+                  "type": "array"
+                },
+                "triggerDesc": "string",
+                "updatedAt": "string"
+              },
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "status": 200
+    },
+    {
+      "id": "admin-connectors",
+      "method": "GET",
+      "path": "/api/v1/connectors",
+      "schema": {
+        "keys": {
+          "items": {
+            "items": {
+              "keys": {
+                "authConfig": "string",
+                "callsToday": "number",
+                "description": "string",
+                "enabled": "boolean",
+                "endpoint": "string",
+                "health": "string",
+                "id": "string",
+                "isGlobal": "boolean",
+                "lastError": "null",
+                "lastHttpStatus": "null",
+                "latencyMs": "number",
+                "name": "string",
+                "protocolLabel": "string",
+                "siteIds": {
+                  "items": null,
+                  "type": "array"
+                },
+                "siteNames": {
+                  "items": "string",
+                  "type": "array"
+                },
+                "timeoutMs": "number",
+                "type": "string",
+                "updatedAt": "string"
+              },
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "status": 200
+    },
+    {
+      "id": "admin-qa",
+      "method": "GET",
+      "path": "/api/v1/analytics/qa?siteId=22222222-2222-4222-8222-222222222201",
+      "schema": {
+        "keys": {
+          "intents": {
+            "items": null,
+            "type": "array"
+          },
+          "items": {
+            "items": null,
+            "type": "array"
+          },
+          "summary": {
+            "keys": {
+              "avgAccuracy": "number",
+              "avgCompliance": "number",
+              "avgTone": "number",
+              "gapCount": "number",
+              "resolutionRatePct": "number",
+              "totalEvaluations": "number"
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "status": 200
+    },
+    {
+      "id": "admin-gaps",
+      "method": "GET",
+      "path": "/api/v1/analytics/gaps?siteId=22222222-2222-4222-8222-222222222201",
+      "schema": {
+        "keys": {
+          "items": {
+            "items": null,
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "status": 200
+    },
+    {
+      "id": "admin-jobs",
+      "method": "GET",
+      "path": "/api/v1/jobs",
+      "schema": {
+        "keys": {
+          "items": {
+            "items": null,
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "status": 200
+    },
+    {
+      "id": "admin-releases-current",
+      "method": "GET",
+      "path": "/api/v1/releases/current",
+      "schema": {
+        "keys": {
+          "active": {
+            "keys": {
+              "faq-portal": {
+                "keys": {},
+                "type": "object"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "status": 200
+    },
+    {
+      "id": "admin-releases-console",
+      "method": "GET",
+      "path": "/api/v1/releases?target=console",
+      "schema": {
+        "keys": {
+          "activeByTarget": {
+            "keys": {
+              "console": "null",
+              "faq-portal": "null",
+              "system": "null",
+              "widget": "null"
+            },
+            "type": "object"
+          },
+          "activeReleaseNo": "null",
+          "items": {
+            "items": null,
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "status": 200
+    },
+    {
+      "id": "admin-faq-themes",
+      "method": "GET",
+      "path": "/api/v1/releases/faq-portal/themes",
+      "schema": {
+        "keys": {
+          "items": {
+            "items": {
+              "keys": {
+                "activeReleaseNo": "string",
+                "boundSites": {
+                  "items": {
+                    "keys": {
+                      "id": "string",
+                      "name": "string",
+                      "siteKey": "string"
+                    },
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "description": "string",
+                "lastDeployedAt": "null",
+                "lastNote": "string",
+                "name": "string",
+                "releaseCount": "number",
+                "themeKey": "string",
+                "version": "string"
+              },
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "status": 200
+    },
+    {
+      "id": "admin-system-status",
+      "method": "GET",
+      "path": "/api/v1/system/status",
+      "schema": {
+        "keys": {
+          "activeSystemRelease": "null",
+          "activeWebReleases": {
+            "keys": {
+              "faq-portal": {
+                "keys": {},
+                "type": "object"
+              }
+            },
+            "type": "object"
+          },
+          "gitCommit": "string",
+          "nodeEnv": "string",
+          "nodeVersion": "string",
+          "pid": "number",
+          "repoRootAvailable": "boolean",
+          "restartStrategy": "string",
+          "service": "string",
+          "status": "string",
+          "uptimeSec": "number"
+        },
+        "type": "object"
+      },
+      "status": 200
+    }
+  ],
+  "meta": {
+    "normalization": "recursive JSON key/type schema; volatile values omitted",
+    "source": "legacy NestJS + FastAPI parity stack snapshot (tasks 2.x–4.x)"
+  },
+  "sse": {
+    "contentTypePrefix": "text/event-stream",
+    "firstEvent": "meta",
+    "lastEvent": "done",
+    "status": 200
+  }
+}

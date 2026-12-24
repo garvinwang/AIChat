@@ -44,6 +44,6 @@
 
 ## 5. 集成验收（滚动红线）
 
-- [ ] 5.1 节点 1→N 扩容压测：验证广播/队列/限流/一次性票据跨实例无错乱、无重复消费
-- [ ] 5.2 对外 URL 与 JSON 结构回归：对比旧栈快照，验证三端公开契约与 CLI 输出零回退
-- [ ] 5.3 迁移期旧栈 `npm run typecheck`/`build` 保持通过；最终下线后核对文档（`README.md`、`skills/omnidesk-admin/SKILL.md`）不含旧栈残留
+- [x] 5.1 节点 1→N 扩容压测：验证广播/队列/限流/一次性票据跨实例无错乱、无重复消费
+- [x] 5.2 对外 URL 与 JSON 结构回归：对比旧栈快照，验证三端公开契约与 CLI 输出零回退
+- [x] 5.3 迁移期旧栈 `npm run typecheck`/`build` 保持通过；最终下线后核对文档（`README.md`、`skills/omnidesk-admin/SKILL.md`）不含旧栈残留

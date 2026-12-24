@@ -354,3 +354,31 @@ scrypt password hashes.
 - E2E: `python3 rust/scripts/test_prod_compose.py` — verifies compose config has only the five
   terminal services with zero `ai-engine` / `apps/api` / `API_UPSTREAM=api` residue, supervisor /
   worker / gateway upstream defaults, npm workspace/script cleanup and removed legacy paths.
+
+## Integration acceptance (tasks 5.1–5.3)
+
+- **5.1 horizontal scale stress** — `python3 rust/scripts/test_scale_multi_instance.py`
+  - starts 1 serve + 1 worker baseline, then scales to 3 serve instances + 2 workers sharing
+    PostgreSQL/Redis; 9 total FAQ generation jobs enqueued across 3 instances execute exactly
+    once (LLM call count + candidate count), `job:updated` fanned out to all WS instances
+  - WebSocket fan-out across 3 instances: `conversation:updated`, joined-only `message:new`,
+    `lead:captured`; cross-instance login rate limit (12 split across instances, 13th on third
+    instance → 429, Redis counter = 13)
+  - one-time handoff ticket: 12 concurrent consumes across 3 instances → exactly 1 winner;
+    `consume_handoff_ticket` switched from GET+DEL to atomic Redis `GETDEL` to close the
+    cross-instance race
+- **5.2 public URL + JSON contract snapshot** —
+  `python3 rust/scripts/test_public_contract_snapshot.py`
+  - compares 35 public/admin HTTP endpoint schemas + HTML/SSE URL contracts and 23 unchanged
+    CLI JSON output schemas against
+    `rust/scripts/fixtures/old_stack_contract_snapshot.json` (normalized schema snapshot from
+    the legacy NestJS/FastAPI parity gate): health, widget bootstrap/ping/chat stream, FAQ
+    JSON/SSR/sitemap/custom-domain, chat page SSR, auth/sites/dashboard/conversations/leads/
+    keywords/knowledge/FAQ/AI/QA/jobs/releases/system admin APIs, and CLI health/dashboard/
+    sites/conversations/leads/knowledge/faqs/faqs candidates/ai/procedures/connectors/qa/jobs/
+    audit/web/system/faq-portal/auth outputs
+- **5.3 terminal docs & build gate**
+  - `npm run typecheck` and `npm run build` pass on the cleaned frontend workspace
+  - `python3 rust/scripts/test_prod_compose.py` also asserts `README.md`,
+    `skills/omnidesk-admin/SKILL.md` and workflow reference contain no legacy NestJS/FastAPI/
+    `apps/api`/`apps/ai-engine`/`uvicorn`/Socket.IO/8100 residue

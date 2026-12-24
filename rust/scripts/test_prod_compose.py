@@ -61,7 +61,19 @@ def main():
     for unit in ("omnidesk-api.service", "omnidesk-worker.service"):
         body = open(os.path.join(ROOT, "infra/systemd", unit)).read()
         assert "omnidesk-server" in body and "node " not in body and "uvicorn" not in body, unit
-    print("TERMINAL PRODUCTION ORCHESTRATION CHECK: ALL PASS")
+
+    # task 5.3: terminal docs must not advertise the legacy Node/Python stack
+    docs = [
+        "README.md",
+        "skills/omnidesk-admin/SKILL.md",
+        "skills/omnidesk-admin/references/web-iteration-workflow.md",
+    ]
+    legacy_terms = ["NestJS", "FastAPI", "apps/api", "apps/ai-engine", "uvicorn", "Socket.IO", "端口 8100", ":8100"]
+    for rel in docs:
+        body = open(os.path.join(ROOT, rel)).read()
+        for term in legacy_terms:
+            assert term not in body, f"legacy term {term!r} still in {rel}"
+    print("TERMINAL PRODUCTION ORCHESTRATION + DOCS CHECK: ALL PASS")
 
 
 if __name__ == "__main__":

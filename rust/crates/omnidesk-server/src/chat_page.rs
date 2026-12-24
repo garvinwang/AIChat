@@ -74,9 +74,9 @@ pub async fn consume_handoff_ticket(
         return None;
     }
     let key = format!("od:chat_ticket:{token}");
-    let raw: Option<String> = redis::cmd("GET").arg(&key).query_async(redis).await.ok()?;
+    // GETDEL is atomic across instances: exactly one concurrent consumer can win.
+    let raw: Option<String> = redis::cmd("GETDEL").arg(&key).query_async(redis).await.ok()?;
     let raw = raw?;
-    let _: Result<i64, _> = redis::cmd("DEL").arg(&key).query_async(redis).await;
     let parsed: HandoffTicketPayload = serde_json::from_str(&raw).ok()?;
     if parsed.site_key != expected_site_key {
         return None;
