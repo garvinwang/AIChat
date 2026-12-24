@@ -3135,49 +3135,7 @@ async fn insert_async_job(
     Ok((id, job))
 }
 
-async fn job_set_progress(pool: &PgPool, job_id: Uuid, processed: i64, total: i64) {
-    let pct = if total > 0 {
-        let raw = ((processed as f64 / total as f64) * 100.0).round() as i64;
-        raw.clamp(5, 99) as i32
-    } else {
-        50
-    };
-    let _ = sqlx::query(
-        "UPDATE async_jobs SET processed_items = $1, total_items = $2, progress_pct = $3 WHERE id = $4",
-    )
-    .bind(processed as i32)
-    .bind(total as i32)
-    .bind(pct)
-    .bind(job_id)
-    .execute(pool)
-    .await;
-}
 
-async fn finish_async_job(pool: &PgPool, job_id: Uuid, result: Result<Value, String>) {
-    match result {
-        Ok(res) => {
-            let _ = sqlx::query(
-                "UPDATE async_jobs
-                 SET status = 'succeeded', progress_pct = 100, result_json = $1::jsonb, finished_at = NOW()
-                 WHERE id = $2",
-            )
-            .bind(res.to_string())
-            .bind(job_id)
-            .execute(pool)
-            .await;
-        }
-        Err(msg) => {
-            let msg = js_slice(&msg, 1000);
-            let _ = sqlx::query(
-                "UPDATE async_jobs SET status = 'failed', error_message = $1, finished_at = NOW() WHERE id = $2",
-            )
-            .bind(msg)
-            .bind(job_id)
-            .execute(pool)
-            .await;
-        }
-    }
-}
 
 // ---------------------------------------------------------------------------
 // FaqController handlers
@@ -3307,12 +3265,6 @@ async fn generate_from_source(
         return Err(ApiError::NotFound("Knowledge source not found".into()));
     };
     let src_title = req_string(&src, "title");
-    let src_site_ids: Vec<Uuid> = src
-        .try_get::<Option<Vec<Uuid>>, _>("site_ids")
-        .ok()
-        .flatten()
-        .unwrap_or_default();
-    let src_audience = req_string(&src, "audience");
 
     let payload = json!({
         "sourceId": input.source_id.to_string(),
@@ -3321,113 +3273,6 @@ async fn generate_from_source(
     });
     let created_by = actor_label_or(&actor, "system");
     let (job_id, job) = insert_async_job(&state.db, "faq_generate", &payload, &created_by).await?;
-
-    let bg_state = state.clone();
-    let count = input.count;
-    let source_id = input.source_id;
-    let source_title = src_title.clone();
-    let source_audience = src_audience.clone();
-    let source_site_ids = src_site_ids.clone();
-    tokio::spawn(async move {
-        let _ = sqlx::query(
-            "UPDATE async_jobs SET status = 'running', started_at = NOW(), progress_pct = 5 WHERE id = $1",
-        )
-        .bind(job_id)
-        .execute(&bg_state.db)
-        .await;
-        let result: Result<Value, String> = async {
-            let chunk_rows = sqlx::query(
-                "SELECT content FROM knowledge_chunks WHERE source_id = $1 ORDER BY created_at ASC LIMIT 16",
-            )
-            .bind(source_id)
-            .fetch_all(&bg_state.db)
-            .await
-            .map_err(|e| e.to_string())?;
-            let chunks: Vec<String> = chunk_rows
-                .iter()
-                .map(|c| c.try_get::<String, _>("content").unwrap_or_default())
-                .collect();
-            job_set_progress(&bg_state.db, job_id, 1, 3).await;
-
-            let generated = crate::ai_faq::generate_faq_from_source(
-                &bg_state.ai,
-                &bg_state.db,
-                DEFAULT_TENANT_ID,
-                &source_title,
-                &chunks,
-                count,
-            )
-            .await;
-            job_set_progress(&bg_state.db, job_id, 2, 3).await;
-
-            let items = generated
-                .get("items")
-                .and_then(|v| v.as_array())
-                .cloned()
-                .unwrap_or_default();
-            let origin_refs = json!([{
-                "sourceId": source_id.to_string(),
-                "sourceTitle": source_title,
-            }])
-            .to_string();
-            let mut created_ids: Vec<String> = Vec::new();
-            for item in items {
-                let question = item
-                    .get("question")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("")
-                    .to_string();
-                let answer = item
-                    .get("answer")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("")
-                    .to_string();
-                let similar_val = item.get("similarQuestions").cloned().unwrap_or_else(|| json!([]));
-                let similar_json = similar_val.to_string();
-                let dup_id = item
-                    .get("duplicateChunkId")
-                    .and_then(|v| v.as_str())
-                    .filter(|s| !s.is_empty())
-                    .and_then(|s| Uuid::parse_str(s).ok());
-                let dup_score: Option<String> = match item.get("duplicateScore") {
-                    Some(Value::Number(n)) => Some(n.to_string()),
-                    Some(Value::String(s)) if !s.is_empty() => Some(s.clone()),
-                    _ => None,
-                };
-                let ins = sqlx::query(
-                    "INSERT INTO faq_candidates (
-                       tenant_id, site_ids, audience, question, similar_questions_json, answer,
-                       origin_type, origin_refs_json, duplicate_chunk_id, duplicate_score, status
-                     ) VALUES (
-                       $1::uuid, $2, $3, $4, $5::jsonb, $6, 'source', $7::jsonb, $8, NULLIF($9::text, '')::numeric, 'draft'
-                     ) RETURNING id",
-                )
-                .bind(DEFAULT_TENANT_ID)
-                .bind(&source_site_ids)
-                .bind(&source_audience)
-                .bind(&question)
-                .bind(&similar_json)
-                .bind(&answer)
-                .bind(&origin_refs)
-                .bind(dup_id)
-                .bind(dup_score)
-                .fetch_one(&bg_state.db)
-                .await
-                .map_err(|e| e.to_string())?;
-                if let Some(id) = opt_uuid_row(&ins, "id") {
-                    created_ids.push(id.to_string());
-                }
-            }
-            job_set_progress(&bg_state.db, job_id, 3, 3).await;
-            Ok(json!({
-                "mode": generated.get("mode").cloned().unwrap_or(Value::Null),
-                "createdCount": created_ids.len(),
-                "candidateIds": created_ids,
-            }))
-        }
-        .await;
-        finish_async_job(&bg_state.db, job_id, result).await;
-    });
 
     let summary = format!(
         "从知识源「{}」触发 AI 生成 FAQ 任务（目标 {} 条）",
@@ -3457,191 +3302,19 @@ async fn mine_from_conversations(
     let parsed = parse_json_body(&body)?;
     let input = parse_mine_conversations(&parsed).map_err(flatten_error)?;
 
-    let payload = json!({
+    let mut payload = json!({
         "days": input.days,
         "siteId": input.site_id.map(|u| u.to_string()).unwrap_or_else(|| "all".to_string()),
         "maxItems": input.max_items,
     });
+    if let Some(ids) = &input.conversation_ids {
+        if !ids.is_empty() {
+            payload["conversationIds"] =
+                json!(ids.iter().map(|u| u.to_string()).collect::<Vec<_>>());
+        }
+    }
     let created_by = actor_label_or(&actor, "system");
     let (job_id, job) = insert_async_job(&state.db, "faq_mine", &payload, &created_by).await?;
-
-    let bg_state = state.clone();
-    let days = input.days;
-    let site_id = input.site_id;
-    let max_items = input.max_items;
-    let conversation_ids = input.conversation_ids.clone();
-    tokio::spawn(async move {
-        let _ = sqlx::query(
-            "UPDATE async_jobs SET status = 'running', started_at = NOW(), progress_pct = 5 WHERE id = $1",
-        )
-        .bind(job_id)
-        .execute(&bg_state.db)
-        .await;
-        let result: Result<Value, String> = async {
-            let mut params: Vec<SqlP> = vec![SqlP::S(DEFAULT_TENANT_ID.to_string())];
-            let mut where_parts: Vec<String> = vec!["c.tenant_id = $1::uuid".to_string()];
-            let conv_ids_nonempty = conversation_ids
-                .as_ref()
-                .map(|v| !v.is_empty())
-                .unwrap_or(false);
-            if conv_ids_nonempty {
-                params.push(SqlP::UArr(conversation_ids.clone().unwrap()));
-                where_parts.push("c.id = ANY($2::uuid[])".to_string());
-            } else {
-                params.push(SqlP::S(days.to_string()));
-                where_parts.push("c.updated_at >= NOW() - ($2::text || ' days')::interval".to_string());
-                if let Some(sid) = site_id {
-                    params.push(SqlP::U(sid));
-                    let n = params.len();
-                    where_parts.push(format!("c.site_id = ${n}"));
-                }
-            }
-            let sql = format!(
-                "SELECT c.id, c.site_id,
-                        (SELECT q.knowledge_gap_topic FROM qa_evaluations q WHERE q.conversation_id = c.id ORDER BY q.created_at DESC LIMIT 1) AS gap_topic
-                 FROM conversations c
-                 WHERE {}
-                 ORDER BY c.updated_at DESC
-                 LIMIT 15",
-                where_parts.join(" AND ")
-            );
-            let conv_rows = bind_sql_params(sqlx::query(&sql), &params)
-                .fetch_all(&bg_state.db)
-                .await
-                .map_err(|e| e.to_string())?;
-            job_set_progress(&bg_state.db, job_id, 1, 3).await;
-
-            let mut transcripts: Vec<Value> = Vec::new();
-            let mut transcript_ids: Vec<String> = Vec::new();
-            let mut conv_site_ids: Vec<String> = Vec::new();
-            for c in &conv_rows {
-                let cid = opt_uuid_row(c, "id").unwrap_or_default();
-                let cid_str = cid.to_string();
-                let gap_topic = c
-                    .try_get::<Option<String>, _>("gap_topic")
-                    .ok()
-                    .flatten()
-                    .filter(|s| !s.is_empty());
-                if let Some(ssid) = opt_uuid_row(c, "site_id") {
-                    let s = ssid.to_string();
-                    if !conv_site_ids.contains(&s) {
-                        conv_site_ids.push(s);
-                    }
-                }
-                let msg_rows = sqlx::query(
-                    "SELECT sender_type, content, internal_note FROM messages WHERE conversation_id = $1 ORDER BY created_at ASC LIMIT 16",
-                )
-                .bind(cid)
-                .fetch_all(&bg_state.db)
-                .await
-                .map_err(|e| e.to_string())?;
-                let messages: Vec<Value> = msg_rows
-                    .iter()
-                    .map(|m| {
-                        json!({
-                            "senderType": req_string(m, "sender_type"),
-                            "content": req_string(m, "content"),
-                            "internalNote": m.try_get::<Option<bool>, _>("internal_note").ok().flatten().unwrap_or(false),
-                        })
-                    })
-                    .collect();
-                transcripts.push(json!({
-                    "conversationId": cid_str,
-                    "knowledgeGapTopic": match gap_topic { Some(s) => Value::String(s), None => Value::Null },
-                    "messages": messages,
-                }));
-                transcript_ids.push(cid_str);
-            }
-
-            let mined = crate::ai_faq::mine_faq_from_conversations(
-                &bg_state.ai,
-                &bg_state.db,
-                DEFAULT_TENANT_ID,
-                &transcripts,
-                max_items,
-            )
-            .await;
-            job_set_progress(&bg_state.db, job_id, 2, 3).await;
-
-            let default_site_ids: Vec<Uuid> = if let Some(sid) = site_id {
-                vec![sid]
-            } else if conv_site_ids.len() == 1 {
-                Uuid::parse_str(&conv_site_ids[0])
-                    .ok()
-                    .into_iter()
-                    .collect()
-            } else {
-                Vec::new()
-            };
-            let origin_type = if conv_ids_nonempty {
-                "gap"
-            } else {
-                "conversation_mining"
-            };
-            let origin_refs_json = json!(transcript_ids).to_string();
-            let items = mined
-                .get("items")
-                .and_then(|v| v.as_array())
-                .cloned()
-                .unwrap_or_default();
-            let mut created_ids: Vec<String> = Vec::new();
-            for item in items {
-                let question = item
-                    .get("question")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("")
-                    .to_string();
-                let answer = item
-                    .get("answer")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("")
-                    .to_string();
-                let similar_val = item.get("similarQuestions").cloned().unwrap_or_else(|| json!([]));
-                let similar_json = similar_val.to_string();
-                let dup_id = item
-                    .get("duplicateChunkId")
-                    .and_then(|v| v.as_str())
-                    .filter(|s| !s.is_empty())
-                    .and_then(|s| Uuid::parse_str(s).ok());
-                let dup_score: Option<String> = match item.get("duplicateScore") {
-                    Some(Value::Number(n)) => Some(n.to_string()),
-                    Some(Value::String(s)) if !s.is_empty() => Some(s.clone()),
-                    _ => None,
-                };
-                let ins = sqlx::query(
-                    "INSERT INTO faq_candidates (
-                       tenant_id, site_ids, audience, question, similar_questions_json, answer,
-                       origin_type, origin_refs_json, duplicate_chunk_id, duplicate_score, status
-                     ) VALUES (
-                       $1::uuid, $2, 'public', $3, $4::jsonb, $5, $6, $7::jsonb, $8, NULLIF($9::text, '')::numeric, 'draft'
-                     ) RETURNING id",
-                )
-                .bind(DEFAULT_TENANT_ID)
-                .bind(&default_site_ids)
-                .bind(&question)
-                .bind(&similar_json)
-                .bind(&answer)
-                .bind(origin_type)
-                .bind(&origin_refs_json)
-                .bind(dup_id)
-                .bind(dup_score)
-                .fetch_one(&bg_state.db)
-                .await
-                .map_err(|e| e.to_string())?;
-                if let Some(id) = opt_uuid_row(&ins, "id") {
-                    created_ids.push(id.to_string());
-                }
-            }
-            job_set_progress(&bg_state.db, job_id, 3, 3).await;
-            Ok(json!({
-                "mode": mined.get("mode").cloned().unwrap_or(Value::Null),
-                "createdCount": created_ids.len(),
-                "candidateIds": created_ids,
-            }))
-        }
-        .await;
-        finish_async_job(&bg_state.db, job_id, result).await;
-    });
 
     let summary = format!(
         "触发历史会话/知识缺口挖掘 FAQ 任务（目标 {} 条）",
@@ -3659,6 +3332,350 @@ async fn mine_from_conversations(
     )
     .await;
     Ok(Json(json!({ "job": job })))
+}
+
+/// Worker executor for `faq_generate` jobs.
+pub(crate) async fn execute_faq_generate_job(
+    state: &Arc<AppState>,
+    job_id: Uuid,
+    payload: &Value,
+) -> Result<Value, String> {
+    let source_id_str = payload
+        .get("sourceId")
+        .and_then(|v| v.as_str())
+        .ok_or_else(|| "Missing sourceId in job payload".to_string())?;
+    let source_id = Uuid::parse_str(source_id_str).map_err(|e| e.to_string())?;
+    let count = payload
+        .get("count")
+        .and_then(|v| {
+            v.as_i64()
+                .or_else(|| v.as_f64().map(|f| f.trunc() as i64))
+        })
+        .unwrap_or(6);
+    let src_row = sqlx::query(
+        "SELECT id, title, site_ids, audience FROM knowledge_sources WHERE id = $1 AND tenant_id = $2::uuid",
+    )
+    .bind(source_id)
+    .bind(DEFAULT_TENANT_ID)
+    .fetch_optional(&state.db)
+    .await
+    .map_err(|e| e.to_string())?;
+    let Some(src) = src_row else {
+        return Err("Knowledge source not found".to_string());
+    };
+    let src_title = payload
+        .get("sourceTitle")
+        .and_then(|v| v.as_str())
+        .filter(|s| !s.is_empty())
+        .map(|s| s.to_string())
+        .unwrap_or_else(|| req_string(&src, "title"));
+    let src_site_ids: Vec<Uuid> = src
+        .try_get::<Option<Vec<Uuid>>, _>("site_ids")
+        .ok()
+        .flatten()
+        .unwrap_or_default();
+    let src_audience = req_string(&src, "audience");
+
+    let chunk_rows = sqlx::query(
+        "SELECT content FROM knowledge_chunks WHERE source_id = $1 ORDER BY created_at ASC LIMIT 16",
+    )
+    .bind(source_id)
+    .fetch_all(&state.db)
+    .await
+    .map_err(|e| e.to_string())?;
+    let chunks: Vec<String> = chunk_rows
+        .iter()
+        .map(|c| c.try_get::<String, _>("content").unwrap_or_default())
+        .collect();
+    crate::jobs_queue::set_job_progress(&state.db, job_id, "faq_generate", 1, 3)
+        .await
+        .map_err(|e| e.to_string())?;
+
+    let generated = crate::ai_faq::generate_faq_from_source(
+        &state.ai,
+        &state.db,
+        DEFAULT_TENANT_ID,
+        &src_title,
+        &chunks,
+        count,
+    )
+    .await;
+    crate::jobs_queue::set_job_progress(&state.db, job_id, "faq_generate", 2, 3)
+        .await
+        .map_err(|e| e.to_string())?;
+
+    let items = generated
+        .get("items")
+        .and_then(|v| v.as_array())
+        .cloned()
+        .unwrap_or_default();
+    let origin_refs = json!([{
+        "sourceId": source_id.to_string(),
+        "sourceTitle": src_title,
+    }])
+    .to_string();
+    let mut created_ids: Vec<String> = Vec::new();
+    for item in items {
+        let question = item
+            .get("question")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
+        let answer = item
+            .get("answer")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
+        let similar_val = item
+            .get("similarQuestions")
+            .cloned()
+            .unwrap_or_else(|| json!([]));
+        let similar_json = similar_val.to_string();
+        let dup_id = item
+            .get("duplicateChunkId")
+            .and_then(|v| v.as_str())
+            .filter(|s| !s.is_empty())
+            .and_then(|s| Uuid::parse_str(s).ok());
+        let dup_score: Option<String> = match item.get("duplicateScore") {
+            Some(Value::Number(n)) => Some(n.to_string()),
+            Some(Value::String(s)) if !s.is_empty() => Some(s.clone()),
+            _ => None,
+        };
+        let ins = sqlx::query(
+            "INSERT INTO faq_candidates (
+               tenant_id, site_ids, audience, question, similar_questions_json, answer,
+               origin_type, origin_refs_json, duplicate_chunk_id, duplicate_score, status
+             ) VALUES (
+               $1::uuid, $2, $3, $4, $5::jsonb, $6, 'source', $7::jsonb, $8, NULLIF($9::text, '')::numeric, 'draft'
+             ) RETURNING id",
+        )
+        .bind(DEFAULT_TENANT_ID)
+        .bind(&src_site_ids)
+        .bind(&src_audience)
+        .bind(&question)
+        .bind(&similar_json)
+        .bind(&answer)
+        .bind(&origin_refs)
+        .bind(dup_id)
+        .bind(dup_score)
+        .fetch_one(&state.db)
+        .await
+        .map_err(|e| e.to_string())?;
+        if let Some(id) = opt_uuid_row(&ins, "id") {
+            created_ids.push(id.to_string());
+        }
+    }
+    crate::jobs_queue::set_job_progress(&state.db, job_id, "faq_generate", 3, 3)
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(json!({
+        "mode": generated.get("mode").cloned().unwrap_or(Value::Null),
+        "createdCount": created_ids.len(),
+        "candidateIds": created_ids,
+    }))
+}
+
+/// Worker executor for `faq_mine` jobs.
+pub(crate) async fn execute_faq_mine_job(
+    state: &Arc<AppState>,
+    job_id: Uuid,
+    payload: &Value,
+) -> Result<Value, String> {
+    let days = payload
+        .get("days")
+        .and_then(|v| {
+            v.as_i64()
+                .or_else(|| v.as_f64().map(|f| f.trunc() as i64))
+        })
+        .unwrap_or(14);
+    let site_id: Option<Uuid> = payload
+        .get("siteId")
+        .and_then(|v| v.as_str())
+        .filter(|s| *s != "all" && !s.is_empty())
+        .and_then(|s| Uuid::parse_str(s).ok());
+    let max_items = payload
+        .get("maxItems")
+        .and_then(|v| {
+            v.as_i64()
+                .or_else(|| v.as_f64().map(|f| f.trunc() as i64))
+        })
+        .unwrap_or(8);
+    let conversation_ids: Option<Vec<Uuid>> = payload
+        .get("conversationIds")
+        .and_then(|v| v.as_array())
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|x| x.as_str().and_then(|s| Uuid::parse_str(s).ok()))
+                .collect::<Vec<_>>()
+        })
+        .filter(|v| !v.is_empty());
+
+    let mut params: Vec<SqlP> = vec![SqlP::S(DEFAULT_TENANT_ID.to_string())];
+    let mut where_parts: Vec<String> = vec!["c.tenant_id = $1::uuid".to_string()];
+    let conv_ids_nonempty = conversation_ids.is_some();
+    if conv_ids_nonempty {
+        params.push(SqlP::UArr(conversation_ids.clone().unwrap()));
+        where_parts.push("c.id = ANY($2::uuid[])".to_string());
+    } else {
+        params.push(SqlP::S(days.to_string()));
+        where_parts.push("c.updated_at >= NOW() - ($2::text || ' days')::interval".to_string());
+        if let Some(sid) = site_id {
+            params.push(SqlP::U(sid));
+            let n = params.len();
+            where_parts.push(format!("c.site_id = ${n}"));
+        }
+    }
+    let sql = format!(
+        "SELECT c.id, c.site_id,
+                (SELECT q.knowledge_gap_topic FROM qa_evaluations q WHERE q.conversation_id = c.id ORDER BY q.created_at DESC LIMIT 1) AS gap_topic
+         FROM conversations c
+         WHERE {}
+         ORDER BY c.updated_at DESC
+         LIMIT 15",
+        where_parts.join(" AND ")
+    );
+    let conv_rows = bind_sql_params(sqlx::query(&sql), &params)
+        .fetch_all(&state.db)
+        .await
+        .map_err(|e| e.to_string())?;
+    crate::jobs_queue::set_job_progress(&state.db, job_id, "faq_mine", 1, 3)
+        .await
+        .map_err(|e| e.to_string())?;
+
+    let mut transcripts: Vec<Value> = Vec::new();
+    let mut transcript_ids: Vec<String> = Vec::new();
+    let mut conv_site_ids: Vec<String> = Vec::new();
+    for c in &conv_rows {
+        let cid = opt_uuid_row(c, "id").unwrap_or_default();
+        let cid_str = cid.to_string();
+        let gap_topic = c
+            .try_get::<Option<String>, _>("gap_topic")
+            .ok()
+            .flatten()
+            .filter(|s| !s.is_empty());
+        if let Some(ssid) = opt_uuid_row(c, "site_id") {
+            let s = ssid.to_string();
+            if !conv_site_ids.contains(&s) {
+                conv_site_ids.push(s);
+            }
+        }
+        let msg_rows = sqlx::query(
+            "SELECT sender_type, content, internal_note FROM messages WHERE conversation_id = $1 ORDER BY created_at ASC LIMIT 16",
+        )
+        .bind(cid)
+        .fetch_all(&state.db)
+        .await
+        .map_err(|e| e.to_string())?;
+        let messages: Vec<Value> = msg_rows
+            .iter()
+            .map(|m| {
+                json!({
+                    "senderType": req_string(m, "sender_type"),
+                    "content": req_string(m, "content"),
+                    "internalNote": m.try_get::<Option<bool>, _>("internal_note").ok().flatten().unwrap_or(false),
+                })
+            })
+            .collect();
+        transcripts.push(json!({
+            "conversationId": cid_str,
+            "knowledgeGapTopic": match gap_topic { Some(s) => Value::String(s), None => Value::Null },
+            "messages": messages,
+        }));
+        transcript_ids.push(cid_str);
+    }
+
+    let mined = crate::ai_faq::mine_faq_from_conversations(
+        &state.ai,
+        &state.db,
+        DEFAULT_TENANT_ID,
+        &transcripts,
+        max_items,
+    )
+    .await;
+    crate::jobs_queue::set_job_progress(&state.db, job_id, "faq_mine", 2, 3)
+        .await
+        .map_err(|e| e.to_string())?;
+
+    let default_site_ids: Vec<Uuid> = if let Some(sid) = site_id {
+        vec![sid]
+    } else if conv_site_ids.len() == 1 {
+        Uuid::parse_str(&conv_site_ids[0])
+            .ok()
+            .into_iter()
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let origin_type = if conv_ids_nonempty {
+        "gap"
+    } else {
+        "conversation_mining"
+    };
+    let origin_refs_json = json!(transcript_ids).to_string();
+    let items = mined
+        .get("items")
+        .and_then(|v| v.as_array())
+        .cloned()
+        .unwrap_or_default();
+    let mut created_ids: Vec<String> = Vec::new();
+    for item in items {
+        let question = item
+            .get("question")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
+        let answer = item
+            .get("answer")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
+        let similar_val = item
+            .get("similarQuestions")
+            .cloned()
+            .unwrap_or_else(|| json!([]));
+        let similar_json = similar_val.to_string();
+        let dup_id = item
+            .get("duplicateChunkId")
+            .and_then(|v| v.as_str())
+            .filter(|s| !s.is_empty())
+            .and_then(|s| Uuid::parse_str(s).ok());
+        let dup_score: Option<String> = match item.get("duplicateScore") {
+            Some(Value::Number(n)) => Some(n.to_string()),
+            Some(Value::String(s)) if !s.is_empty() => Some(s.clone()),
+            _ => None,
+        };
+        let ins = sqlx::query(
+            "INSERT INTO faq_candidates (
+               tenant_id, site_ids, audience, question, similar_questions_json, answer,
+               origin_type, origin_refs_json, duplicate_chunk_id, duplicate_score, status
+             ) VALUES (
+               $1::uuid, $2, 'public', $3, $4::jsonb, $5, $6, $7::jsonb, $8, NULLIF($9::text, '')::numeric, 'draft'
+             ) RETURNING id",
+        )
+        .bind(DEFAULT_TENANT_ID)
+        .bind(&default_site_ids)
+        .bind(&question)
+        .bind(&similar_json)
+        .bind(&answer)
+        .bind(origin_type)
+        .bind(&origin_refs_json)
+        .bind(dup_id)
+        .bind(dup_score)
+        .fetch_one(&state.db)
+        .await
+        .map_err(|e| e.to_string())?;
+        if let Some(id) = opt_uuid_row(&ins, "id") {
+            created_ids.push(id.to_string());
+        }
+    }
+    crate::jobs_queue::set_job_progress(&state.db, job_id, "faq_mine", 3, 3)
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(json!({
+        "mode": mined.get("mode").cloned().unwrap_or(Value::Null),
+        "createdCount": created_ids.len(),
+        "candidateIds": created_ids,
+    }))
 }
 
 async fn update_candidate(

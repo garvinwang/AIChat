@@ -4150,161 +4150,6 @@ async fn reindex_all(
         .map_err(|e| ApiError::Internal(e.to_string()))?;
     let job_view = map_job_row(&job_row);
 
-    let state_for_task = state.clone();
-    let source_task = source_id.clone();
-    let site_task = site_id.clone();
-    tokio::spawn(async move {
-        let pool = state_for_task.db.clone();
-        let task: Result<Value, String> = async {
-            sqlx::query(
-                "UPDATE async_jobs SET status = 'running', started_at = NOW(), progress_pct = 5 WHERE id = $1::uuid",
-            )
-            .bind(job_id)
-            .execute(&pool)
-            .await
-            .map_err(|e| e.to_string())?;
-
-            let mut sql = "SELECT id, title, site_ids, audience FROM knowledge_sources WHERE tenant_id = $1::uuid".to_string();
-            let filter_uuid: Option<Uuid> = if let Some(sid) = &source_task {
-                let u = Uuid::parse_str(sid).map_err(|e| e.to_string())?;
-                sql.push_str(" AND id = $2::uuid");
-                Some(u)
-            } else if let Some(sid) = &site_task {
-                let u = Uuid::parse_str(sid).map_err(|e| e.to_string())?;
-                sql.push_str(" AND ($2::uuid = ANY(site_ids) OR cardinality(site_ids) = 0)");
-                Some(u)
-            } else {
-                None
-            };
-            let mut q = sqlx::query(&sql).bind(DEFAULT_TENANT_ID);
-            if let Some(u) = filter_uuid {
-                q = q.bind(u);
-            }
-            let sources = q.fetch_all(&pool).await.map_err(|e| e.to_string())?;
-            let total = sources.len() as i64;
-            let mut processed: i64 = 0;
-            let mut total_embedded: i64 = 0;
-            let mut last_model: Option<String> = None;
-
-            for s in &sources {
-                let sid: Uuid = s.try_get("id").map_err(|e| e.to_string())?;
-                let title: String = s.try_get("title").unwrap_or_default();
-                let site_ids_u: Vec<Uuid> = s.try_get("site_ids").unwrap_or_default();
-                let site_ids: Vec<String> =
-                    site_ids_u.iter().map(|u| u.to_string()).collect();
-                let audience: String = s
-                    .try_get::<Option<String>, _>("audience")
-                    .ok()
-                    .flatten()
-                    .unwrap_or_else(|| "public".to_string());
-                let chunk_rows = sqlx::query(
-                    "SELECT content, metadata_json
-                     FROM knowledge_chunks
-                     WHERE source_id = $1::uuid
-                     ORDER BY
-                       CASE
-                         WHEN (metadata_json->>'chunkIndex') ~ '^[0-9]+$'
-                         THEN (metadata_json->>'chunkIndex')::int
-                         ELSE 999999
-                       END ASC,
-                       created_at ASC",
-                )
-                .bind(sid)
-                .fetch_all(&pool)
-                .await
-                .map_err(|e| e.to_string())?;
-                let mut drafts: Vec<ChunkDraft> = chunk_rows
-                    .iter()
-                    .map(|c| {
-                        let meta = get_opt_json(c, "metadata_json").unwrap_or_else(|| json!({}));
-                        ChunkDraft {
-                            content: get_opt_string(c, "content").unwrap_or_default(),
-                            section_title: meta
-                                .as_object()
-                                .and_then(|o| o.get("sectionTitle"))
-                                .and_then(|v| v.as_str())
-                                .unwrap_or("")
-                                .to_string(),
-                            semantic_score: meta
-                                .as_object()
-                                .and_then(|o| o.get("semanticScore"))
-                                .and_then(|v| v.as_f64()),
-                        }
-                    })
-                    .collect();
-                if !drafts.is_empty() {
-                    let st = embed_and_store_chunks(
-                        &state_for_task,
-                        &sid.to_string(),
-                        &title,
-                        &site_ids,
-                        &audience,
-                        &mut drafts,
-                        true,
-                        Some(ExtraSourceFields {
-                            raw_content: None,
-                            chunk_mode: None,
-                            chunk_config: None,
-                            reuse_vectors: false,
-                        }),
-                    )
-                    .await
-                    .map_err(|e| e.to_string())?;
-                    total_embedded += st.embedded_count as i64;
-                    if let Some(m) = st.embedding_model.filter(|m| !m.is_empty()) {
-                        last_model = Some(m);
-                    }
-                }
-                processed += 1;
-                let pct = if total > 0 {
-                    let raw = ((processed as f64 / total as f64) * 100.0).round() as i64;
-                    raw.clamp(5, 99)
-                } else {
-                    50
-                };
-                sqlx::query(
-                    "UPDATE async_jobs SET processed_items = $1, total_items = $2, progress_pct = $3 WHERE id = $4::uuid",
-                )
-                .bind(processed as i32)
-                .bind(total as i32)
-                .bind(pct as i32)
-                .bind(job_id)
-                .execute(&pool)
-                .await
-                .map_err(|e| e.to_string())?;
-            }
-            Ok(json!({
-                "sourcesProcessed": processed,
-                "chunksEmbedded": total_embedded,
-                "embeddingModel": last_model,
-            }))
-        }
-        .await;
-
-        match task {
-            Ok(result) => {
-                let _ = sqlx::query(
-                    "UPDATE async_jobs
-                     SET status = 'succeeded', progress_pct = 100, result_json = $1::jsonb, finished_at = NOW()
-                     WHERE id = $2::uuid",
-                )
-                .bind(result.to_string())
-                .bind(job_id)
-                .execute(&pool)
-                .await;
-            }
-            Err(msg) => {
-                let _ = sqlx::query(
-                    "UPDATE async_jobs SET status = 'failed', error_message = $1, finished_at = NOW() WHERE id = $2::uuid",
-                )
-                .bind(js_slice(&msg, 1000))
-                .bind(job_id)
-                .execute(&pool)
-                .await;
-            }
-        }
-    });
-
     let summary = format!(
         "触发知识库向量重建任务（范围：{}）",
         source_id.as_deref().unwrap_or("全库")
@@ -4320,6 +4165,127 @@ async fn reindex_all(
     )
     .await;
     Ok(Json(json!({ "job": job_view })))
+}
+
+
+/// Worker executor for `kb_reindex` jobs.
+pub(crate) async fn execute_kb_reindex_job(
+    state: &Arc<AppState>,
+    job_id: Uuid,
+    payload: &Value,
+) -> Result<Value, String> {
+    let source_task = payload
+        .get("sourceId")
+        .and_then(|v| v.as_str())
+        .filter(|s| *s != "all" && !s.is_empty())
+        .map(|s| s.to_string());
+    let site_task = payload
+        .get("siteId")
+        .and_then(|v| v.as_str())
+        .filter(|s| *s != "all" && is_uuid(s))
+        .map(|s| s.to_string());
+    let pool = state.db.clone();
+
+    let mut sql = "SELECT id, title, site_ids, audience FROM knowledge_sources WHERE tenant_id = $1::uuid".to_string();
+    let filter_uuid: Option<Uuid> = if let Some(sid) = &source_task {
+        let u = Uuid::parse_str(sid).map_err(|e| e.to_string())?;
+        sql.push_str(" AND id = $2::uuid");
+        Some(u)
+    } else if let Some(sid) = &site_task {
+        let u = Uuid::parse_str(sid).map_err(|e| e.to_string())?;
+        sql.push_str(" AND ($2::uuid = ANY(site_ids) OR cardinality(site_ids) = 0)");
+        Some(u)
+    } else {
+        None
+    };
+    let mut q = sqlx::query(&sql).bind(DEFAULT_TENANT_ID);
+    if let Some(u) = filter_uuid {
+        q = q.bind(u);
+    }
+    let sources = q.fetch_all(&pool).await.map_err(|e| e.to_string())?;
+    let total = sources.len() as i64;
+    let mut processed: i64 = 0;
+    let mut total_embedded: i64 = 0;
+    let mut last_model: Option<String> = None;
+
+    for s in &sources {
+        let sid: Uuid = s.try_get("id").map_err(|e| e.to_string())?;
+        let title: String = s.try_get("title").unwrap_or_default();
+        let site_ids_u: Vec<Uuid> = s.try_get("site_ids").unwrap_or_default();
+        let site_ids: Vec<String> = site_ids_u.iter().map(|u| u.to_string()).collect();
+        let audience: String = s
+            .try_get::<Option<String>, _>("audience")
+            .ok()
+            .flatten()
+            .unwrap_or_else(|| "public".to_string());
+        let chunk_rows = sqlx::query(
+            "SELECT content, metadata_json
+             FROM knowledge_chunks
+             WHERE source_id = $1::uuid
+             ORDER BY
+               CASE
+                 WHEN (metadata_json->>'chunkIndex') ~ '^[0-9]+$'
+                 THEN (metadata_json->>'chunkIndex')::int
+                 ELSE 999999
+               END ASC,
+               created_at ASC",
+        )
+        .bind(sid)
+        .fetch_all(&pool)
+        .await
+        .map_err(|e| e.to_string())?;
+        let mut drafts: Vec<ChunkDraft> = chunk_rows
+            .iter()
+            .map(|c| {
+                let meta = get_opt_json(c, "metadata_json").unwrap_or_else(|| json!({}));
+                ChunkDraft {
+                    content: get_opt_string(c, "content").unwrap_or_default(),
+                    section_title: meta
+                        .as_object()
+                        .and_then(|o| o.get("sectionTitle"))
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .to_string(),
+                    semantic_score: meta
+                        .as_object()
+                        .and_then(|o| o.get("semanticScore"))
+                        .and_then(|v| v.as_f64()),
+                }
+            })
+            .collect();
+        if !drafts.is_empty() {
+            let st = embed_and_store_chunks(
+                state.as_ref(),
+                &sid.to_string(),
+                &title,
+                &site_ids,
+                &audience,
+                &mut drafts,
+                true,
+                Some(ExtraSourceFields {
+                    raw_content: None,
+                    chunk_mode: None,
+                    chunk_config: None,
+                    reuse_vectors: false,
+                }),
+            )
+            .await
+            .map_err(|e| e.to_string())?;
+            total_embedded += st.embedded_count as i64;
+            if let Some(m) = st.embedding_model.filter(|m| !m.is_empty()) {
+                last_model = Some(m);
+            }
+        }
+        processed += 1;
+        crate::jobs_queue::set_job_progress(&pool, job_id, "kb_reindex", processed, total)
+            .await
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(json!({
+        "sourcesProcessed": processed,
+        "chunksEmbedded": total_embedded,
+        "embeddingModel": last_model,
+    }))
 }
 
 async fn batch_delete_sources(

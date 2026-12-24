@@ -41,6 +41,7 @@ AI_PORT = 18100
 
 ISO_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$")
 ISO_ANY_RE = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z")
+JS_DATE_RE = re.compile(r"^[A-Z][a-z]{2} [A-Z][a-z]{2} \d{2} \d{4} \d{2}:\d{2}:\d{2} GMT[+-]\d{4} \(.*\)$")
 OMD_RE = re.compile(r"OMD-[A-Z2-9]{6}")
 
 
@@ -224,7 +225,7 @@ class Ctx:
 
     def redact(self, v, client):
         if isinstance(v, str):
-            if ISO_RE.match(v):
+            if ISO_RE.match(v) or JS_DATE_RE.match(v):
                 return "<ts>"
             # replace exact dynamic values (longest first)
             for actual, ph in sorted(client.placeholders.items(), key=lambda x: -len(x[0])):
@@ -1413,8 +1414,10 @@ def main():
     renv["API_HOST"] = "127.0.0.1"
     nlog = open("/tmp/admin-node.log", "w")
     rlog = open("/tmp/admin-rust.log", "w")
+    wlog = open("/tmp/admin-worker.log", "w")
     node = subprocess.Popen(["node", "apps/api/dist/main.js"], cwd=ROOT, env=nenv, stdout=nlog, stderr=subprocess.STDOUT)
     rust = subprocess.Popen([RUST_BIN, "--mode", "serve"], cwd=ROOT, env=renv, stdout=rlog, stderr=subprocess.STDOUT)
+    worker = None
     try:
         for port in (NODE_PORT, RUST_PORT):
             for _ in range(120):
@@ -1425,6 +1428,12 @@ def main():
                     time.sleep(0.25)
             else:
                 raise RuntimeError(f"server {port} not ready")
+        wenv = dict(renv)
+        wenv["ASYNC_JOB_POLL_MS"] = "100"
+        wenv["ASYNC_JOB_SWEEP_SEC"] = "1"
+        wenv["JOB_QUEUE_CONSUMER_ENABLED"] = "true"
+        worker = subprocess.Popen([RUST_BIN, "--mode", "worker"], cwd=ROOT, env=wenv, stdout=wlog, stderr=subprocess.STDOUT)
+        time.sleep(0.4)
         ctx = Ctx()
         for c in (ctx.node, ctx.rust):
             st = c.req("POST", "/api/v1/auth/login", body={"username": "admin", "password": ADMIN_PW})
@@ -1450,16 +1459,19 @@ def main():
             mock.server_close()
         print(f"ADMIN E2E PARITY: ALL PASS ({ctx.n_actions} comparisons)")
     finally:
-        for p in (node, rust):
-            p.terminate()
-        for p in (node, rust):
-            try:
-                p.wait(timeout=5)
-            except Exception:
-                p.kill()
+        for p in (node, rust, worker):
+            if p:
+                p.terminate()
+        for p in (node, rust, worker):
+            if p:
+                try:
+                    p.wait(timeout=5)
+                except Exception:
+                    p.kill()
         subprocess.run(["docker", "rm", "-f", "omnidesk-ai-admin-test"], capture_output=True)
         nlog.close()
         rlog.close()
+        wlog.close()
 
 
 if __name__ == "__main__":

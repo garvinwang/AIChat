@@ -1070,14 +1070,10 @@ pub async fn analytics_run_batch(
     let site_prop = obj.and_then(|o| o.get("siteId"));
 
     let limit_f = clamp_f64(js_number_or(limit_prop, 20.0), 1.0, 50.0);
-    let limit_i = limit_f.trunc() as i64;
     let site_id: Option<String> = match site_prop {
         Some(Value::String(s)) if !s.is_empty() && s != "all" && is_uuid(s) => Some(s.to_string()),
         _ => None,
     };
-    let site_uuid: Option<Uuid> = site_id
-        .as_deref()
-        .and_then(|s| Uuid::parse_str(s).ok());
 
     let payload = json!({
         "limit": js_num_value(limit_f),
@@ -1103,108 +1099,6 @@ pub async fn analytics_run_batch(
     .await
     .map_err(db_err)?;
     let job = map_job_row(&job_row)?;
-    let job_id: Uuid = job_row.try_get("id").map_err(db_err)?;
-
-    let state_bg = state.clone();
-    let site_uuid_bg = site_uuid;
-    tokio::spawn(async move {
-        let run_res: Result<Value, ApiError> = async {
-            sqlx::query(
-                "UPDATE async_jobs SET status = 'running', started_at = NOW(), progress_pct = 5 WHERE id = $1",
-            )
-            .bind(job_id)
-            .execute(&state_bg.db)
-            .await
-            .map_err(db_err)?;
-
-            let mut targets_sql = String::from(
-                "SELECT c.id
-                 FROM conversations c
-                 LEFT JOIN qa_evaluations q ON q.conversation_id = c.id AND q.intent_category IS NOT NULL
-                 WHERE c.tenant_id = $1::uuid",
-            );
-            if site_uuid_bg.is_some() {
-                targets_sql.push_str(" AND c.site_id = $2");
-            }
-            let limit_ph = if site_uuid_bg.is_some() { "$3" } else { "$2" };
-            targets_sql.push_str(&format!(
-                " GROUP BY c.id, c.updated_at
-                  ORDER BY COUNT(q.id) ASC, c.updated_at DESC
-                  LIMIT {limit_ph}"
-            ));
-            let mut tq = sqlx::query(&targets_sql).bind(DEFAULT_TENANT_ID);
-            if let Some(su) = site_uuid_bg {
-                tq = tq.bind(su);
-            }
-            tq = tq.bind(limit_i);
-            let target_rows = tq.fetch_all(&state_bg.db).await.map_err(db_err)?;
-            let ids: Vec<Uuid> = target_rows
-                .iter()
-                .filter_map(|r| r.try_get::<Uuid, _>("id").ok())
-                .collect();
-            let total = ids.len();
-            let mut done: i64 = 0;
-            let mut gaps_found: i64 = 0;
-            for cid in ids {
-                let out = run_conversation_analysis(&state_bg, &cid).await?;
-                if out
-                    .get("knowledgeGapTopic")
-                    .map(|v| js_truthy(Some(v)))
-                    .unwrap_or(false)
-                {
-                    gaps_found += 1;
-                }
-                done += 1;
-                let pct = if total > 0 {
-                    let raw = ((done as f64 / total as f64) * 100.0).round();
-                    raw.max(5.0).min(99.0) as i32
-                } else {
-                    50
-                };
-                sqlx::query(
-                    "UPDATE async_jobs SET processed_items = $1, total_items = $2, progress_pct = $3 WHERE id = $4",
-                )
-                .bind(done as i32)
-                .bind(total as i32)
-                .bind(pct)
-                .bind(job_id)
-                .execute(&state_bg.db)
-                .await
-                .map_err(db_err)?;
-            }
-            Ok(json!({
-                "analyzed": done,
-                "gapsFound": gaps_found,
-            }))
-        }
-        .await;
-
-        match run_res {
-            Ok(result) => {
-                let result_str = serde_json::to_string(&result).unwrap_or_else(|_| "{}".into());
-                let _ = sqlx::query(
-                    "UPDATE async_jobs
-                     SET status = 'succeeded', progress_pct = 100, result_json = $1::jsonb, finished_at = NOW()
-                     WHERE id = $2",
-                )
-                .bind(result_str)
-                .bind(job_id)
-                .execute(&state_bg.db)
-                .await;
-            }
-            Err(err) => {
-                let message = err.to_string();
-                let sliced = js_slice(&message, 1000);
-                let _ = sqlx::query(
-                    "UPDATE async_jobs SET status = 'failed', error_message = $1, finished_at = NOW() WHERE id = $2",
-                )
-                .bind(sliced)
-                .bind(job_id)
-                .execute(&state_bg.db)
-                .await;
-            }
-        }
-    });
 
     let audit_actor = AuditActor::from_actor(&actor);
     let summary = format!(
@@ -1233,6 +1127,80 @@ pub async fn analytics_run_batch(
     .await;
 
     Ok(Json(json!({ "job": job })))
+}
+
+
+/// Worker executor for `qa_batch` jobs (extracted from analytics run-batch).
+pub(crate) async fn execute_qa_batch_job(
+    state: &Arc<AppState>,
+    job_id: Uuid,
+    payload: &Value,
+) -> Result<Value, String> {
+    let limit_i = payload
+        .get("limit")
+        .and_then(|v| {
+            v.as_i64()
+                .or_else(|| v.as_f64().map(|f| f.trunc() as i64))
+        })
+        .unwrap_or(20)
+        .clamp(1, 50);
+    let site_uuid: Option<Uuid> = payload
+        .get("siteId")
+        .and_then(|v| v.as_str())
+        .filter(|s| *s != "all" && !s.is_empty())
+        .and_then(|s| Uuid::parse_str(s).ok());
+
+    let mut targets_sql = String::from(
+        "SELECT c.id
+         FROM conversations c
+         LEFT JOIN qa_evaluations q ON q.conversation_id = c.id AND q.intent_category IS NOT NULL
+         WHERE c.tenant_id = $1::uuid",
+    );
+    if site_uuid.is_some() {
+        targets_sql.push_str(" AND c.site_id = $2");
+    }
+    let limit_ph = if site_uuid.is_some() { "$3" } else { "$2" };
+    targets_sql.push_str(&format!(
+        " GROUP BY c.id, c.updated_at
+          ORDER BY COUNT(q.id) ASC, c.updated_at DESC
+          LIMIT {limit_ph}"
+    ));
+    let mut tq = sqlx::query(&targets_sql).bind(DEFAULT_TENANT_ID);
+    if let Some(su) = site_uuid {
+        tq = tq.bind(su);
+    }
+    tq = tq.bind(limit_i);
+    let target_rows = tq
+        .fetch_all(&state.db)
+        .await
+        .map_err(|e| e.to_string())?;
+    let ids: Vec<Uuid> = target_rows
+        .iter()
+        .filter_map(|r| r.try_get::<Uuid, _>("id").ok())
+        .collect();
+    let total = ids.len();
+    let mut done: i64 = 0;
+    let mut gaps_found: i64 = 0;
+    for cid in ids {
+        let out = run_conversation_analysis(state, &cid)
+            .await
+            .map_err(|e| e.to_string())?;
+        if out
+            .get("knowledgeGapTopic")
+            .map(|v| js_truthy(Some(v)))
+            .unwrap_or(false)
+        {
+            gaps_found += 1;
+        }
+        done += 1;
+        crate::jobs_queue::set_job_progress(&state.db, job_id, "qa_batch", done, total as i64)
+            .await
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(json!({
+        "analyzed": done,
+        "gapsFound": gaps_found,
+    }))
 }
 
 // ---------------------------------------------------------------------------

@@ -12,7 +12,7 @@ Run from the repo root:
 # HTTP server (runs the idempotent DB bootstrap on startup, like apps/api main.ts)
 cargo run --manifest-path rust/Cargo.toml -- --mode serve
 
-# Durable job queue worker (skeleton; used in P3)
+# Durable async_jobs worker (FOR UPDATE SKIP LOCKED + heartbeat/stale sweep)
 cargo run --manifest-path rust/Cargo.toml -- --mode worker
 
 # Run the four-step DB convergence and exit
@@ -236,3 +236,25 @@ scrypt password hashes.
 - E2E: `python3 rust/scripts/test_realtime_ws.py` — dual Rust instances sharing Redis: auth
   rejection (401), cookie/query/bearer handshake, ping/pong, cross-instance `conversation:updated`,
   joined-only `message:new`, and initial+cleaned `lead:captured` fan-out.
+
+
+## P3 durable async job queue (task 4.4)
+
+- `--mode worker` now consumes `async_jobs` from PostgreSQL (no in-memory runner in serve mode):
+  - claim with `FOR UPDATE SKIP LOCKED` (safe across multiple worker instances)
+  - progress updates (`processed_items`/`total_items`/`progress_pct`) refresh `started_at` as lease
+    heartbeat; a background heartbeat keeps long jobs alive without schema changes
+  - sweeper requeues `running` rows whose last heartbeat is older than `ASYNC_JOB_STALE_SEC`
+    (default 120s), then a worker re-claims exactly once
+  - job status transitions emit realtime `job:updated` events; success stores `result_json` /
+    `finished_at`, failures store `error_message` (1000 chars) / `finished_at`
+- Job executors extracted to worker-callable functions for all 4 types: `qa_batch`
+  (analytics run-batch), `kb_reindex` (knowledge reindex), `faq_generate`, `faq_mine`.
+  HTTP endpoints now only enqueue queued rows and return immediately.
+- Tunables: `ASYNC_JOB_STALE_SEC`, `ASYNC_JOB_HEARTBEAT_SEC`, `ASYNC_JOB_SWEEP_SEC`,
+  `ASYNC_JOB_POLL_MS`; migration gate `JOB_QUEUE_CONSUMER_ENABLED` (default true; prod compose
+  worker sets false by default while legacy api still owns `/api`).
+- `docker-compose.prod.yml` adds `rust-worker` (same Rust image, `--mode worker`).
+- E2E: `python3 rust/scripts/test_async_worker.py` — enqueue-only serve, SKIP LOCKED row lock,
+  heartbeat preventing stale takeover by a second worker, and hard-kill crash → stale requeue →
+  single retry with no duplicate candidates.

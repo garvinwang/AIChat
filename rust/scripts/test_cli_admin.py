@@ -161,8 +161,10 @@ def main():
 
     mock = start_mock()
     logf = open("/tmp/cli-admin-rust.log", "w")
+    wlogf = open("/tmp/cli-admin-worker.log", "w")
     server = subprocess.Popen([RUST_BIN, "--mode", "serve"], cwd=ROOT, env=env,
                               stdout=logf, stderr=subprocess.STDOUT)
+    worker = None
     cli_env = os.environ.copy()
     cli_env["HOME"] = home
     try:
@@ -174,6 +176,13 @@ def main():
                 time.sleep(0.25)
         else:
             raise RuntimeError("rust server not ready")
+        wenv = dict(env)
+        wenv["ASYNC_JOB_POLL_MS"] = "100"
+        wenv["ASYNC_JOB_SWEEP_SEC"] = "1"
+        wenv["JOB_QUEUE_CONSUMER_ENABLED"] = "true"
+        worker = subprocess.Popen([RUST_BIN, "--mode", "worker"], cwd=ROOT, env=wenv,
+                                  stdout=wlogf, stderr=subprocess.STDOUT)
+        time.sleep(0.4)
 
         count = 0
 
@@ -381,12 +390,17 @@ def main():
         assert os.path.exists(os.path.join(theme_out, "layout.hbs")), os.listdir(theme_out)[:10]
         print(f"CLI ADMIN REGRESSION: ALL PASS ({count} commands)")
     finally:
-        server.terminate()
-        try:
-            server.wait(timeout=5)
-        except Exception:
-            server.kill()
+        for p in (server, worker):
+            if p:
+                p.terminate()
+        for p in (server, worker):
+            if p:
+                try:
+                    p.wait(timeout=5)
+                except Exception:
+                    p.kill()
         logf.close()
+        wlogf.close()
         mock.shutdown()
         mock.server_close()
         shutil.rmtree(home, ignore_errors=True)

@@ -34,6 +34,7 @@ mod faq_portal;
 mod faq_portal_config;
 mod faq_public;
 mod health;
+mod jobs_queue;
 mod knowledge;
 mod leads;
 mod marketing_defaults;
@@ -289,9 +290,50 @@ async fn run_serve(cfg: Config) -> Result<(), Box<dyn std::error::Error>> {
 }
 
 async fn run_worker(cfg: Config) -> Result<(), Box<dyn std::error::Error>> {
-    let _ = db::create_pool(&cfg.database_url)?;
-    tracing::info!("omnidesk-server worker mode started (P0 skeleton, no jobs yet)");
-    tokio::signal::ctrl_c().await?;
+    let pool = db::create_pool(&cfg.database_url)?;
+    let redis = match redis_client::create_manager(&cfg.redis_url).await {
+        Ok(conn) => Some(conn),
+        Err(err) => {
+            tracing::warn!(%err, "redis initial connection failed in worker; realtime fan-out degraded");
+            None
+        }
+    };
+    let http = reqwest::Client::new();
+    let resolver = Arc::new(ai_gateway::RuntimeResolver::from_config(pool.clone(), &cfg));
+    let ai = Arc::new(ai_gateway::ProviderGateway::new(
+        resolver,
+        pool.clone(),
+        http.clone(),
+    ));
+    let state = Arc::new(AppState {
+        cfg: cfg.clone(),
+        db: pool,
+        redis,
+        http,
+        ai,
+    });
+    realtime::start(&cfg.redis_url);
+
+    // Migration gate: keep the new consumer idle while the legacy in-process runner
+    // is still authoritative, unless explicitly enabled.
+    let consumer_enabled = std::env::var("JOB_QUEUE_CONSUMER_ENABLED")
+        .ok()
+        .map(|v| !matches!(v.to_lowercase().as_str(), "false" | "0" | "no" | "off"))
+        .unwrap_or(true);
+    if !consumer_enabled {
+        tracing::info!("async job consumer disabled via JOB_QUEUE_CONSUMER_ENABLED; idling until shutdown");
+        tokio::signal::ctrl_c().await?;
+        return Ok(());
+    }
+
+    let loop_fut = jobs_queue::run_worker_loop(&state);
+    tokio::pin!(loop_fut);
+    tokio::select! {
+        res = &mut loop_fut => { res?; }
+        _ = tokio::signal::ctrl_c() => {
+            tracing::info!("omnidesk-server worker shutting down");
+        }
+    }
     Ok(())
 }
 
