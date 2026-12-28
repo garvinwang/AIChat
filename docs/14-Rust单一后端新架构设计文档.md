@@ -697,3 +697,14 @@ P4 验收：1→N 扩容压测、公开 URL/JSON 契约快照、文档与构建�
 - **按会话恢复**：`GET /api/v1/widget/conversations/{id}/messages` 校验站点、会话与 `syncToken` 后返回 `canContinue` 与 `serviceStatus`；`bootstrap.aiEnabled` 只表示可否新开对话；挂件与独立对话页（`smart.js` / `chat-page.js`）只在 `canContinue=true` 时恢复旧会话输入，发布 403 时禁用输入并展示留电。
 - **平台客户运营**（`saas.rs`）：平台设置（收款码上传、默认定价、文案、官网申请表单）、开通申请队列与一键开通（租户 + 订阅 + 首个试用账期 + 站点 + 内置提示词副本 + 客户管理员强制改密，`SAAS_ACTIVATION_ENABLED` 控制）、客户列表/详情、暂停/恢复、按账期调整额度、按流水对账、订单（续费快照 / 加购 / 延期）与确认到账（首次转正式结转未用试用次数、提前续费排到已付期限之后、加购只改绑定账期、手动暂停不因到账解除）、客户侧账单汇总与自助续费订单/报告付款。
 - **验证脚本**：`test_billing_gate.py`、`test_saas_flow.py`、`test_tenant_isolation.py`、`test_permission_matrix.py` 与 `check-tenant-constant.sh` 均在 CI 中运行。
+
+
+## 会话进化闭环（conversation-evolution）
+
+- **模块**：`evolution_coach.rs` 承载脱敏、字段护栏、三类留资归因与提案确定性基线 + `ProviderGateway` 模型精炼（场景先 `auto_analysis`，失败回退 `chat_reply`）；`evolution.rs` 承载 `/api/v1/evolution/*` 路由、巡检编排、提案生成 / A/B 回测 / 采纳派生与字段级回滚 / 拒绝、7 日转化窗口与 worker 定时循环；共享「本会话直接转化」SQL 判定位于 `unconverted.rs::build_direct_conv_converted_sql`。
+- **数据**：迁移 `016_conversation_evolution_flywheel.sql` 新建 `lead_conversation_insights`（同租户同会话唯一）与 `prompt_optimization_proposals`，`conversations` 增加 `evolution_analyzed_at / evolution_analyzed_turn`，`leads` 增加直接归属与访客时间窗索引，`faq_generation_jobs.trigger_type` 扩展 `auto_idle_sweep` / `auto_on_lead`（`FAQ_SCHEMA_SQL` 同步）。`buyerSourced` 查询时推导，`buyerConverted` 复用 `faq_revisions.diff_meta_json`。
+- **worker**：`run_worker` 并行启动 `evolution::watchtower_loop`（`EVOLUTION_WATCHTOWER_ENABLED` 默认开、`EVOLUTION_SWEEP_INTERVAL_SEC=300`、`EVOLUTION_SWEEP_INITIAL_DELAY_SEC=45`）；全局巡检单飞与会话互斥使用 PostgreSQL session advisory lock；每轮按租户过计费闸门并限制处理条数；单会话 / 单站点错误隔离，瞬时失败不推进游标；自动提案阈值 3 条未用教学洞察、每日站点上限 3 条、AI 失败退避 30 分钟（Redis 可用时）。
+- **权限与闸门**：读接口 `read`、写接口 `ops:write`；所有查询绑定 `tenant_of(actor)`，跨租户 `siteId` / 资源 ID 返回 404；AI 入口（sweep / extract / generate / ab-test）与后台 / resolve 触发路径调用 `billing::assert_ai_features_available` 后才调用模型；非 AI 的 summary / list / apply / reject / rollback 不受闸门影响。
+- **FAQ / 详情 / 看板联动**：`admin_faq::analyze_conversation_with_options` 支持新触发类型与买家权重，无人值守触发强制待审；FAQ 列表返回 `buyerSourced`，待审修订按 `buyerConverted` 优先并返回标记；会话与线索详情返回 `leadInsight`；线索状态变更 / 删除时清理不再满足直接转化的洞察；总览计数增加 `pendingPromptProposals / leadInsightsCount`。
+- **路由**：`main.rs` 合并 `evolution::router()`：`GET /api/v1/evolution/summary|insights|proposals`，`POST /api/v1/evolution/sweep`，`POST .../conversations/{id}/extract`，`POST .../proposals/generate`，`POST .../proposals/{id}/ab-test|apply|reject|rollback`。
+- **验证**：`cargo test`（脱敏 / 护栏 / 确定性基线单元测试）、`rust/scripts/test_evolution.py`、更新后的 `test_tenant_isolation.py` / `test_permission_matrix.py` / `test_billing_gate.py` / `test_console_pages.py` 与 `check-tenant-constant.sh`。

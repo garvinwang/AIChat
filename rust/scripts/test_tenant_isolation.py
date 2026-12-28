@@ -57,6 +57,8 @@ CONV_A = "aaaa1111-0000-4000-8000-000000000081"
 CONV_B = "bbbb2222-0000-4000-8000-000000000082"
 DOMAIN_A = "faq.a.example.test"
 DOMAIN_B = "faq.b.example.test"
+PROPOSAL_A = "aaaa1111-0000-4000-8000-000000000091"
+PROPOSAL_B = "bbbb2222-0000-4000-8000-000000000092"
 
 
 def load_env():
@@ -194,6 +196,9 @@ def seed():
         f"""INSERT INTO conversations (id, tenant_id, site_id, visitor_id, status) VALUES
             ('{CONV_A}', '{TENANT_A}', '{SITE_A}', '{VISITOR_A}', 'ai_active'),
             ('{CONV_B}', '{TENANT_B}', '{SITE_B}', '{VISITOR_B}', 'ai_active');""",
+        f"""INSERT INTO prompt_optimization_proposals (id, tenant_id, site_id, prompt_id, target_scope, target_field, patch_mode, title, suggested_value, fingerprint, status) VALUES
+            ('{PROPOSAL_A}', '{TENANT_A}', '{SITE_A}', '{PROMPT_A}', 'site_marketing', 'valueHook', 'update_value', 'A提案', '免费诊断', 'fp-a', 'pending'),
+            ('{PROPOSAL_B}', '{TENANT_B}', '{SITE_B}', '{PROMPT_B}', 'site_marketing', 'valueHook', 'update_value', 'B提案', '免费评估', 'fp-b', 'pending');""",
     ]
     psql("\n".join(stmts))
 
@@ -270,6 +275,28 @@ def run():
         st, body = http("GET", "/api/v1/users", token=toka, base=base)
         text = json.dumps(body, ensure_ascii=False)
         check("users list A excludes B", st == 200 and USER_A_OWNER in text and USER_B_OWNER not in text, f"{st}")
+
+        print("=== evolution endpoints isolation ===")
+        st, body = http("GET", f"/api/v1/evolution/proposals?siteId={SITE_A}&status=all", token=toka, base=base)
+        text = json.dumps(body, ensure_ascii=False)
+        check("evolution proposals A excludes B", st == 200 and PROPOSAL_A in text and PROPOSAL_B not in text, f"{st} {text[:200]}")
+        st, body = http("GET", f"/api/v1/evolution/proposals?siteId={SITE_B}&status=all", token=tokb, base=base)
+        text = json.dumps(body, ensure_ascii=False)
+        check("evolution proposals B excludes A", st == 200 and PROPOSAL_B in text and PROPOSAL_A not in text, f"{st} {text[:200]}")
+        st, body = http("GET", f"/api/v1/evolution/summary?siteId={SITE_A}", token=toka, base=base)
+        check("evolution summary A shows own proposal", st == 200 and body.get("proposals", {}).get("pending") == 1, f"{st} {body}")
+        st, _ = http("GET", f"/api/v1/evolution/summary?siteId={SITE_B}", token=toka, base=base)
+        check("cross-tenant evolution summary siteId rejected", st == 404, f"{st}")
+        st, _ = http("GET", f"/api/v1/evolution/proposals?siteId={SITE_B}", token=toka, base=base)
+        check("cross-tenant evolution proposals siteId rejected", st == 404, f"{st}")
+        st, _ = http("GET", f"/api/v1/evolution/insights?siteId={SITE_B}", token=toka, base=base)
+        check("cross-tenant evolution insights siteId rejected", st == 404, f"{st}")
+        st, body = http("GET", f"/api/v1/evolution/insights?siteId={SITE_A}", token=toka, base=base)
+        check("evolution insights A empty and isolated", st == 200 and body.get("items") == [], f"{st} {body}")
+        st, _ = http("POST", f"/api/v1/evolution/proposals/{PROPOSAL_A}/apply", {}, token=tokb, base=base)
+        check("cross-tenant proposal apply rejected", st == 404, f"{st}")
+        st, _ = http("POST", f"/api/v1/evolution/proposals/{PROPOSAL_A}/reject", {"reason": "x"}, token=tokb, base=base)
+        check("cross-tenant proposal reject rejected", st == 404, f"{st}")
 
         print("=== detail endpoints hide other tenant's resources ===")
         for name, method, path in [

@@ -2122,7 +2122,9 @@ async fn apply_topic_decision(
     analyzed_message_count: i32,
     input_text: &str,
     settings: &FullFaqSettings,
+    buyer_converted: bool,
 ) -> Result<Value, ApiError> {
+    let is_unattended = matches!(trigger_type, "auto_idle_sweep" | "auto_on_lead");
     let obj = topic.as_object().cloned().unwrap_or_default();
     let trigger_source = match trigger_type {
         "manual_question" => "question",
@@ -2168,8 +2170,9 @@ async fn apply_topic_decision(
         let slug = allocate_unique_slug(&state.db, tenant_id, &question, None, None).await?;
         let html = render_md_to_html(&answer_md);
 
-        let should_auto_publish =
-            settings.auto_publish_enabled && conf_num >= settings.auto_publish_confidence;
+        let should_auto_publish = !is_unattended
+            && settings.auto_publish_enabled
+            && conf_num >= settings.auto_publish_confidence;
         let status = if should_auto_publish { "published" } else { "pending_review" };
         applied_status = Some(status.to_string());
 
@@ -2224,6 +2227,7 @@ async fn apply_topic_decision(
             diff_meta.insert("confidence".into(), v.clone());
         }
         diff_meta.insert("audience".into(), json!(audience));
+        diff_meta.insert("buyerConverted".into(), json!(buyer_converted));
         let change_summary = topic_truthy_str(&obj, "changeSummary")
             .unwrap_or_else(|| "AI 自动提炼生成新 FAQ 文档与页面".into());
         let rev_status = if should_auto_publish { "applied" } else { "pending_approval" };
@@ -2314,7 +2318,8 @@ async fn apply_topic_decision(
                 existing.audience.clone()
             };
 
-            let should_auto_apply = settings.auto_publish_enabled
+            let should_auto_apply = !is_unattended
+                && settings.auto_publish_enabled
                 && !settings.require_review_for_updates
                 && conf_num >= settings.auto_publish_confidence;
             applied_status = Some(
@@ -2343,6 +2348,7 @@ async fn apply_topic_decision(
                 diff_meta.insert("confidence".into(), v.clone());
             }
             diff_meta.insert("audience".into(), json!(strictest_audience));
+            diff_meta.insert("buyerConverted".into(), json!(buyer_converted));
             let change_summary = topic_truthy_str(&obj, "changeSummary")
                 .unwrap_or_else(|| "基于新对话记录增量完善 FAQ 内容".into());
             let rev_status = if should_auto_apply { "applied" } else { "pending_approval" };
@@ -2580,6 +2586,17 @@ async fn analyze_conversation(
     trigger_type: &str,
     force: bool,
 ) -> Result<Value, ApiError> {
+    analyze_conversation_with_options(state, tenant_id, conversation_id_raw, trigger_type, force, false).await
+}
+
+pub async fn analyze_conversation_with_options(
+    state: &AppState,
+    tenant_id: &str,
+    conversation_id_raw: &str,
+    trigger_type: &str,
+    force: bool,
+    buyer_converted: bool,
+) -> Result<Value, ApiError> {
     let lock_key = format!("faq:conv:{conversation_id_raw}");
     if !acquire_conv_lock(state, &lock_key).await {
         return Ok(json!({
@@ -2616,12 +2633,24 @@ async fn analyze_conversation(
             .flatten();
         let settings = get_settings(state).await?;
         let site_cfg = normalize_site_faq_config(faq_config_json.as_ref(), &site_name, "", "default");
-        if trigger_type == "auto_on_resolve" && (!settings.module_enabled || !site_cfg.faq_enabled) {
+        let is_auto_trigger = matches!(
+            trigger_type,
+            "auto_on_resolve" | "auto_idle_sweep" | "auto_on_lead"
+        );
+        if is_auto_trigger && (!settings.module_enabled || !site_cfg.faq_enabled) {
             return Ok(json!({
                 "conversationId": conversation_id_raw,
                 "skippedByModuleSwitch": true,
                 "results": [],
                 "message": "平台或站点 FAQ 模块已关闭，已跳过自动沉淀",
+            }));
+        }
+        if is_auto_trigger && !settings.auto_trigger_on_resolve {
+            return Ok(json!({
+                "conversationId": conversation_id_raw,
+                "skippedByPolicy": true,
+                "results": [],
+                "message": "自动会话提炼开关已关闭，已跳过自动沉淀",
             }));
         }
 
@@ -2714,6 +2743,7 @@ async fn analyze_conversation(
                 msg_count,
                 &input_summary,
                 &settings,
+                buyer_converted,
             )
             .await?;
             results.push(applied);
@@ -2798,6 +2828,7 @@ async fn analyze_direct_question(state: &AppState, tenant_id: &str, input: Direc
             1,
             &question_text,
             &settings,
+            false,
         )
         .await?;
         results.push(applied);
@@ -2887,6 +2918,7 @@ async fn analyze_keyword_gap(state: &AppState, tenant_id: &str, keyword_id: Uuid
             1,
             &keyword,
             &settings,
+            false,
         )
         .await?;
         results.push(applied);
@@ -4099,6 +4131,34 @@ async fn list_faqs(
     .await
     .map_err(db_err)?;
     let site_map = load_site_map(&state.db, _actor.tenant_id.as_str(),).await?;
+    let all_conv_ids: Vec<Uuid> = faq_rows
+        .iter()
+        .flat_map(|r| {
+            r.try_get::<Option<Vec<Uuid>>, _>("source_conversation_ids")
+                .ok()
+                .flatten()
+                .unwrap_or_default()
+        })
+        .collect();
+    let mut converted_conv_ids: std::collections::HashSet<String> = std::collections::HashSet::new();
+    if !all_conv_ids.is_empty() {
+        let direct = crate::unconverted::build_direct_conv_converted_sql("c");
+        let conv_sql = format!(
+            "SELECT c.id FROM conversations c
+             WHERE c.tenant_id = $1::uuid AND c.id = ANY($2::uuid[]) AND {direct}"
+        );
+        let conv_rows = sqlx::query(&conv_sql)
+            .bind(_actor.tenant_id.as_str())
+            .bind(&all_conv_ids)
+            .fetch_all(&state.db)
+            .await
+            .map_err(db_err)?;
+        for r in &conv_rows {
+            if let Some(id) = opt_uuid_row(r, "id") {
+                converted_conv_ids.insert(id.to_string());
+            }
+        }
+    }
     let pending_rows = sqlx::query(
         "SELECT faq_id, COUNT(*)::int AS cnt FROM faq_revisions
          WHERE tenant_id = $1::uuid AND status = 'pending_approval' AND action != 'create'
@@ -4197,6 +4257,7 @@ async fn list_faqs(
             "helpfulNo": int_row(r, "helpful_no", 0),
             "helpfulRate": helpful_rate,
             "pendingRevisionCount": pending_rev_count,
+            "buyerSourced": conv_ids.iter().any(|cid| converted_conv_ids.contains(&cid.to_string())),
             "publishedAt": opt_iso_val(r, "published_at"),
             "updatedAt": opt_iso_val(r, "updated_at"),
         });
@@ -5078,14 +5139,14 @@ async fn list_pending_revisions(
          JOIN faq_documents f ON f.id = r.faq_id
          WHERE r.tenant_id = $1::uuid AND r.status = 'pending_approval'
            AND (f.site_id = $2 OR f.site_id IS NULL)
-         ORDER BY r.created_at DESC
+         ORDER BY COALESCE((r.diff_meta_json->>'buyerConverted')::boolean, FALSE) DESC, r.created_at DESC
          LIMIT 50"
     } else {
         "SELECT r.*, f.slug, f.site_id, f.status AS faq_status, f.audience, f.category, f.keywords
          FROM faq_revisions r
          JOIN faq_documents f ON f.id = r.faq_id
          WHERE r.tenant_id = $1::uuid AND r.status = 'pending_approval'
-         ORDER BY r.created_at DESC
+         ORDER BY COALESCE((r.diff_meta_json->>'buyerConverted')::boolean, FALSE) DESC, r.created_at DESC
          LIMIT 50"
     };
     let mut query = sqlx::query(sql).bind(_actor.tenant_id.as_str());
@@ -5110,6 +5171,10 @@ async fn list_pending_revisions(
         } else {
             json!({})
         };
+        let buyer_converted = diff_meta
+            .get("buyerConverted")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
         items.push(json!({
             "id": opt_uuid_row(r, "id").map(|u| u.to_string()).unwrap_or_default(),
             "faqId": opt_uuid_row(r, "faq_id").map(|u| u.to_string()).unwrap_or_default(),
@@ -5128,6 +5193,7 @@ async fn list_pending_revisions(
             "newQuestion": req_string(r, "new_question"),
             "newAnswerMd": req_string(r, "new_answer_md"),
             "diffMeta": diff_meta,
+            "buyerConverted": buyer_converted,
             "createdBy": req_string(r, "created_by"),
             "createdAt": opt_iso_val(r, "created_at"),
         }));

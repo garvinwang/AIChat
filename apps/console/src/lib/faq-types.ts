@@ -56,6 +56,7 @@ export interface FaqItem {
   helpfulNo: number;
   helpfulRate: number | null;
   pendingRevisionCount: number;
+  buyerSourced?: boolean;
   publishedAt: string | null;
   updatedAt: string;
 }
@@ -117,6 +118,7 @@ export interface PendingRevisionItem {
   prevAnswerMd: string | null;
   newQuestion: string;
   newAnswerMd: string;
+  buyerConverted?: boolean;
   createdBy: string;
   createdAt: string;
 }

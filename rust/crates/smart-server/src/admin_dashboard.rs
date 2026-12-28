@@ -760,7 +760,11 @@ pub async fn get_overview(
              (SELECT COUNT(*)::int FROM faq_documents WHERE tenant_id = $1 AND status = 'pending_review'{nullable_site_filter}) +
              (SELECT COUNT(*)::int FROM faq_revisions r JOIN faq_documents f ON f.id = r.faq_id
               WHERE r.tenant_id = $1 AND r.status = 'pending_approval' AND r.action != 'create'{f_alias_nullable_filter})
-           ) AS pending_faq_reviews"#
+           ) AS pending_faq_reviews,
+           (SELECT COUNT(*)::int FROM prompt_optimization_proposals
+            WHERE tenant_id = $1 AND status = 'pending'{nullable_site_filter}) AS pending_prompt_proposals,
+           (SELECT COUNT(*)::int FROM lead_conversation_insights
+            WHERE tenant_id = $1{conv_site_filter}) AS lead_insights_cnt"#
     );
 
     // 7. 对话主链路 AI 响应延迟
@@ -2473,6 +2477,8 @@ pub async fn get_overview(
             "totalFaqs": extra_i64("total_faqs"),
             "publishedFaqs": extra_i64("published_faqs"),
             "pendingFaqReviews": extra_i64("pending_faq_reviews"),
+            "pendingPromptProposals": extra_i64("pending_prompt_proposals"),
+            "leadInsightsCount": extra_i64("lead_insights_cnt"),
         },
         "moduleFlags": {
             "faqModuleEnabled": faq_platform.module_enabled,

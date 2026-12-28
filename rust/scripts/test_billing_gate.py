@@ -277,6 +277,16 @@ def run():
         check("already-billed conversation still allowed", st == 200, f"{st} {raw[:200]}")
         check("continuation does not bill", usage_count() == 2, f"usage={usage_count()}")
 
+        # Evolution AI entry points obey the backend AI gate while quota_exhausted.
+        st, evo_sum = http("GET", "/api/v1/evolution/summary", token=owner_tok, base=base)
+        check("evolution summary (non-AI) works while quota_exhausted", st == 200, f"{st}")
+        calls_before = len(llm_calls)
+        st, body = http("POST", "/api/v1/evolution/sweep", {"siteId": SITE, "limit": 1, "autoPropose": False}, token=owner_tok, base=base)
+        check("evolution sweep blocked 403 SUBSCRIPTION_REQUIRED", st == 403 and isinstance(body, dict) and body.get("code") == "SUBSCRIPTION_REQUIRED", f"{st} {body}")
+        st, body = http("POST", "/api/v1/evolution/proposals/generate", {"siteId": SITE}, token=owner_tok, base=base)
+        check("evolution proposal generation blocked 403 SUBSCRIPTION_REQUIRED", st == 403 and isinstance(body, dict) and body.get("code") == "SUBSCRIPTION_REQUIRED", f"{st} {body}")
+        check("blocked evolution calls made no model call", len(llm_calls) == calls_before, f"calls={len(llm_calls)}")
+
         # Suspended-period lead capture still works (visitor can leave contact info).
         st, body = http("POST", "/api/v1/widget/lead",
                         {"siteKey": "sk_bill_t", "phone": "13800009999", "name": "暂停期访客"},

@@ -23,10 +23,12 @@ import {
   Trash2,
 } from 'lucide-react';
 import { Layout } from '../components/Layout';
+import { PromptEvolutionTab } from '../components/PromptEvolutionTab';
 import {
   AgentPromptItem,
   apiFetch,
   ChatMode,
+  EvolutionSummaryResponse,
   PhoneGuideLevel,
   PromptCategory,
   PromptLeadTimingOverride,
@@ -69,7 +71,9 @@ export function PromptsPage() {
   const [catFilter, setCatFilter] = useState<'all' | PromptCategory>('all');
   const [searchText, setSearchText] = useState('');
   const [activeId, setActiveId] = useState<string>('');
-  const [tab, setTab] = useState<'editor' | 'playground' | 'revisions'>('editor');
+  const [tab, setTab] = useState<'editor' | 'playground' | 'revisions' | 'insights'>(() =>
+    searchParams.get('tab') === 'insights' ? 'insights' : 'editor',
+  );
   const [toast, setToast] = useState('');
 
   // Editor form states
@@ -195,6 +199,33 @@ export function PromptsPage() {
 
   const revisions = detailData?.revisions || [];
 
+  const { data: evoSummary } = useQuery({
+    queryKey: ['evolution-summary', selectedSiteId],
+    queryFn: () =>
+      apiFetch<EvolutionSummaryResponse>(
+        `/api/v1/evolution/summary${
+          selectedSiteId !== 'all' ? `?siteId=${encodeURIComponent(selectedSiteId)}` : ''
+        }`,
+      ),
+  });
+
+  const switchTab = (nextTab: 'editor' | 'playground' | 'revisions' | 'insights') => {
+    setTab(nextTab);
+    const hasParamTab = searchParams.has('tab');
+    if (nextTab !== 'insights' && hasParamTab) {
+      const next = new URLSearchParams(searchParams);
+      next.delete('tab');
+      setSearchParams(next, { replace: true });
+    }
+  };
+
+  useEffect(() => {
+    const paramTab = searchParams.get('tab');
+    if (paramTab === 'insights') {
+      setTab('insights');
+    }
+  }, [searchParams]);
+
   useEffect(() => {
     setTestResult(null);
   }, [activePrompt?.id]);
@@ -308,7 +339,10 @@ export function PromptsPage() {
 
   const invalidateAll = () => {
     queryClient.invalidateQueries({ queryKey: ['agent-prompts'] });
+    queryClient.invalidateQueries({ queryKey: ['agent-prompts-selector'] });
     queryClient.invalidateQueries({ queryKey: ['agent-prompt-detail'] });
+    queryClient.invalidateQueries({ queryKey: ['evolution-proposals'] });
+    queryClient.invalidateQueries({ queryKey: ['evolution-summary'] });
     queryClient.invalidateQueries({ queryKey: ['overview-counts'] });
     refreshSites();
   };
@@ -858,7 +892,7 @@ export function PromptsPage() {
                   <button
                     type="button"
                     className={`seg-tab ${tab === 'editor' ? 'on' : ''}`}
-                    onClick={() => setTab('editor')}
+                    onClick={() => switchTab('editor')}
                   >
                     <Layers size={13} style={{ verticalAlign: -2, marginRight: 4 }} />
                     结构化提示词编排
@@ -866,7 +900,7 @@ export function PromptsPage() {
                   <button
                     type="button"
                     className={`seg-tab ${tab === 'playground' ? 'on' : ''}`}
-                    onClick={() => setTab('playground')}
+                    onClick={() => switchTab('playground')}
                   >
                     <Play size={13} style={{ verticalAlign: -2, marginRight: 4 }} />
                     AI + 知识库实时试跑
@@ -874,10 +908,26 @@ export function PromptsPage() {
                   <button
                     type="button"
                     className={`seg-tab ${tab === 'revisions' ? 'on' : ''}`}
-                    onClick={() => setTab('revisions')}
+                    onClick={() => switchTab('revisions')}
                   >
                     <History size={13} style={{ verticalAlign: -2, marginRight: 4 }} />
                     版本历史 ({revisions.length})
+                  </button>
+                  <button
+                    type="button"
+                    className={`seg-tab ${tab === 'insights' ? 'on' : ''}`}
+                    onClick={() => switchTab('insights')}
+                  >
+                    <Sparkles size={13} style={{ verticalAlign: -2, marginRight: 4 }} />
+                    留资话术建议
+                    {(evoSummary?.proposals.pending ?? 0) > 0 && (
+                      <span
+                        className="badge badge-amber num"
+                        style={{ marginLeft: 5, padding: '1px 5px', fontSize: 10.5 }}
+                      >
+                        {evoSummary!.proposals.pending}
+                      </span>
+                    )}
                   </button>
                 </div>
 
@@ -1691,6 +1741,44 @@ export function PromptsPage() {
                   )}
                 </div>
               )}
+
+              {tab === 'insights' && (
+                <PromptEvolutionTab
+                  sites={sites}
+                  selectedSiteId={selectedSiteId}
+                  onNotify={showToast}
+                  onPromptMutated={() => {
+                    invalidateAll();
+                    void refetchDetail();
+                  }}
+                />
+              )}
+            </div>
+          </section>
+        ) : tab === 'insights' ? (
+          <section className="panel">
+            <div className="panel-head">
+              <h2>留资话术进化建议</h2>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => {
+                  setScopeMode('effective');
+                  switchTab('editor');
+                }}
+              >
+                返回提示词模板
+              </button>
+            </div>
+            <div className="panel-body">
+              <PromptEvolutionTab
+                sites={sites}
+                selectedSiteId={selectedSiteId}
+                onNotify={showToast}
+                onPromptMutated={() => {
+                  invalidateAll();
+                }}
+              />
             </div>
           </section>
         ) : (

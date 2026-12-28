@@ -324,7 +324,8 @@ bash infra/scripts/rollback-artifacts.sh ./data/releases
 13. [`13-系统运行使用手册.md`](./docs/13-系统运行使用手册.md) — 系统日常运行、后台功能与运维操作手册
 14. [`14-Rust单一后端新架构设计文档.md`](./docs/14-Rust单一后端新架构设计文档.md) — **当前终态架构**：单一 Rust 后端（serve/worker/supervisor）、AI 运行时、实时 WS、持久化队列、热发布蓝绿、Redis/PG/存储与部署运维详解
 15. [`15-本地开发与运行指南.md`](./docs/15-本地开发与运行指南.md) — 本地环境准备、Docker 依赖、Rust serve/worker/supervisor、Console Vite、版本化制品发布、测试脚本与故障排查
-16. [`superpowers/specs/2026-12-28-saas-multi-tenant-platform-design.md`](./docs/superpowers/specs/2026-12-28-saas-multi-tenant-platform-design.md) — **SaaS 多租户平台化设计**：租户隔离、官网申请开通、账期与流水账本、按会话计次与闸门、静态收款码续费、平台客户运营
+16. [`16-自动FAQ与留资话术自进化闭环方案.md`](./docs/16-自动FAQ与留资话术自进化闭环方案.md) — **会话自进化闭环**：自动 FAQ 巡检、留资归因洞察、字段级话术优化提案、A/B 回测、采纳派生与字段级回滚（Rust 单一后端 / 多租户 SaaS 移植版）
+17. [`superpowers/specs/2026-12-28-saas-multi-tenant-platform-design.md`](./docs/superpowers/specs/2026-12-28-saas-multi-tenant-platform-design.md) — **SaaS 多租户平台化设计**：租户隔离、官网申请开通、账期与流水账本、按会话计次与闸门、静态收款码续费、平台客户运营
 
 ---
 

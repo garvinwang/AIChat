@@ -303,7 +303,15 @@ export function Layout({ children, toolbarActions, fullHeight }: LayoutProps) {
       if (isPlatformTenant) {
         const aiTabs: SubTabItem[] = [
           ...(isOps ? [{ path: '/ai-providers', label: '模型配置', badge: counts ? counts.aiProviders ?? 0 : undefined }] : []),
-          { path: '/prompts', label: '提示词管理', badge: counts?.totalPrompts },
+          {
+            path: '/prompts',
+            label: '提示词管理',
+            badge:
+              (counts?.pendingPromptProposals ?? 0) > 0
+                ? counts!.pendingPromptProposals
+                : counts?.totalPrompts,
+            badgeWarn: (counts?.pendingPromptProposals ?? 0) > 0,
+          },
           { path: '/ai', label: '流程护栏', badge: counts?.activeProcedures },
         ];
         groups.push({
@@ -359,7 +367,15 @@ export function Layout({ children, toolbarActions, fullHeight }: LayoutProps) {
           defaultPath: '/prompts',
           matchPaths: ['/prompts', '/ai'],
           tabs: [
-            { path: '/prompts', label: '提示词管理', badge: counts?.totalPrompts },
+            {
+              path: '/prompts',
+              label: '提示词管理',
+              badge:
+                (counts?.pendingPromptProposals ?? 0) > 0
+                  ? counts!.pendingPromptProposals
+                  : counts?.totalPrompts,
+              badgeWarn: (counts?.pendingPromptProposals ?? 0) > 0,
+            },
             { path: '/ai', label: '流程护栏', badge: counts?.activeProcedures },
           ],
         });

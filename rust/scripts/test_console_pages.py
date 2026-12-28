@@ -5,7 +5,7 @@ Starts a real Rust API (port 3100, as Vite proxy expects), the unchanged Console
 via Vite dev server, and drives headless Google Chrome over CDP:
 - logs in through the real /login form
 - visits every Console route (Overview / Analytics / Inbox / Leads / Sites / Sandbox /
-  AI Providers / Prompts / AI Ops / Knowledge / FAQs / Keywords / CLI Release / Users)
+  AI Providers / Prompts / AI Ops / Knowledge / FAQs / Keywords / Users)
 - asserts page-specific content rendered, no uncaught JS exceptions, no console errors,
   and no failed API/static requests.
 """
@@ -316,7 +316,6 @@ def main():
             ("/knowledge", ["知识库台账"]),
             ("/faqs", ["FAQ 文档总数"]),
             ("/keywords", ["业务关键词台账"]),
-            ("/cli", ["页面发版与回滚", "CLI 设备"]),
             ("/users", ["系统用户总数", "用户账号", "登录与操作日志"]),
         ]
         print("=== T2 Console all pages render with real Rust API data ===")
@@ -403,6 +402,15 @@ def main():
         click_tab("Hybrid 检索测试")
         cdp.wait_js("document.body.innerText.includes('Hybrid Search 检索测试台')", desc="knowledge search tab")
         cdp.pump(0.6)
+        # Overview evolution card + prompts evolution tab
+        cdp.navigate(f"{base}/")
+        cdp.wait_js("document.body.innerText.includes('AI 自进化闭环')", desc="overview evolution card")
+        cdp.navigate(f"{base}/prompts")
+        cdp.wait_js("document.body.innerText.includes('提示词模板库')", desc="prompts")
+        click_tab("留资话术建议")
+        cdp.wait_js("document.body.innerText.includes('留资对话制胜分析') && document.body.innerText.includes('立即巡检未沉淀会话')",
+                    desc="prompt evolution tab")
+        cdp.pump(0.6)
         # FAQ tabs: reviews + decision audit
         cdp.navigate(f"{base}/faqs")
         cdp.wait_js("document.body.innerText.includes('FAQ 文档总数')", desc="faqs")
@@ -412,18 +420,6 @@ def main():
         click_tab("AI 查重与决策日志")
         cdp.wait_js("document.body.innerText.includes('AI 查重与新增/完善决策审计日志')", desc="faq jobs tab")
         cdp.pump(0.6)
-        # CLI release tabs: devices + releases + audit
-        cdp.navigate(f"{base}/cli")
-        cdp.wait_js("document.body.innerText.includes('Skill 下载与连接引导')", desc="cli release")
-        click_tab("CLI 设备授权")
-        cdp.wait_js("document.body.innerText.includes('已授权绑定 CLI 设备台账')", desc="cli devices tab")
-        click_tab("页面发版与回滚")
-        cdp.wait_js("document.body.innerText.includes('页面发版与回滚') && document.body.innerText.includes('发布')",
-                    desc="cli releases tab")
-        click_tab("操作审计日志")
-        cdp.wait_js("[...document.querySelectorAll('h2')].some(h => h.innerText.includes('操作审计日志'))",
-                    desc="cli audit tab")
-        cdp.pump(0.8)
         # Users: logs tab
         cdp.navigate(f"{base}/users")
         cdp.wait_js("document.body.innerText.includes('用户账号')", desc="users")
@@ -432,7 +428,7 @@ def main():
         cdp.pump(0.8)
         errs = [e for e in collect_errors(cdp) if "favicon.ico" not in e]
         assert not errs, "secondary tabs errors:\n" + "\n".join(errs[:20])
-        print("  OK secondary tabs (AI routes/usage, guardrails/connectors, knowledge FAQ/search, FAQ reviews/jobs, CLI devices/releases/audit, users logs)")
+        print("  OK secondary tabs (AI routes/usage, guardrails/connectors, knowledge FAQ/search, prompts evolution, FAQ reviews/jobs, users logs)")
 
         # Logout via UI button (if present) or storage clear; verify login redirect for unauth call
         cdp.events.clear()

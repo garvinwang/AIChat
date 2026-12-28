@@ -46,6 +46,44 @@ pub fn detect_high_intent_in_text(text: &str, custom_keywords: Option<&[String]>
     })
 }
 
+/// Strict "this conversation itself converted" predicate (ported from
+/// `buildDirectConvConvertedSql` in origin/main's unconverted-analytics.ts).
+///
+/// A conversation counts as directly converted when a valid lead either points at
+/// the conversation itself or belongs to the same visitor/site within ±2h and has
+/// no explicit conversation, or when the conversation was marked lead_captured
+/// without any lead row pointing back at it.
+pub fn build_direct_conv_converted_sql(c: &str) -> String {
+    format!(
+        r#"((
+    EXISTS (
+      SELECT 1 FROM leads l_dir
+      WHERE l_dir.tenant_id = {c}.tenant_id
+        AND l_dir.status != 'invalid'
+        AND (
+          l_dir.conversation_id = {c}.id
+          OR (
+            l_dir.conversation_id IS NULL
+            AND l_dir.visitor_id IS NOT NULL
+            AND l_dir.visitor_id = {c}.visitor_id
+            AND l_dir.site_id = {c}.site_id
+            AND l_dir.created_at >= {c}.created_at - INTERVAL '2 hours'
+            AND l_dir.created_at <= {c}.updated_at + INTERVAL '2 hours'
+          )
+        )
+    )
+    OR (
+      {c}.lead_captured = TRUE
+      AND NOT EXISTS (
+        SELECT 1 FROM leads l_any
+        WHERE l_any.tenant_id = {c}.tenant_id
+          AND l_any.conversation_id = {c}.id
+      )
+    )
+  ))"#
+    )
+}
+
 pub fn sanitize_last_visitor_preview(text: &str) -> String {
     static RE: OnceLock<Regex> = OnceLock::new();
     let re = RE.get_or_init(|| {

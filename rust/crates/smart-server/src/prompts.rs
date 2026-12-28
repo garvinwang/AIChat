@@ -215,3 +215,59 @@ pub async fn resolve_effective_prompt_for_site(
 
     Ok(None)
 }
+
+
+/// Transaction-scoped variant of `resolve_effective_prompt_for_site` used by
+/// proposal apply when the target prompt must be locked FOR UPDATE in the same tx.
+pub async fn resolve_effective_prompt_for_site_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    tenant_id: &str,
+    site_id: Uuid,
+    explicit_prompt_id: Option<Uuid>,
+) -> Result<Option<AgentPromptProfile>, sqlx::Error> {
+    if let Some(pid) = explicit_prompt_id {
+        let sql = format!(
+            "{PROMPT_COLUMNS} WHERE id = $1 AND tenant_id = $2::uuid AND enabled = TRUE LIMIT 1"
+        );
+        if let Some(row) = sqlx::query(&sql)
+            .bind(pid)
+            .bind(tenant_id)
+            .fetch_optional(&mut **tx)
+            .await?
+        {
+            return Ok(Some(to_profile(&row)?));
+        }
+    }
+    let sql = format!(
+        "{PROMPT_COLUMNS} WHERE tenant_id = $1::uuid AND enabled = TRUE AND $2::uuid = ANY(site_ids) ORDER BY is_default DESC, updated_at DESC LIMIT 1"
+    );
+    if let Some(row) = sqlx::query(&sql)
+        .bind(tenant_id)
+        .bind(site_id)
+        .fetch_optional(&mut **tx)
+        .await?
+    {
+        return Ok(Some(to_profile(&row)?));
+    }
+    let sql = format!(
+        "{PROMPT_COLUMNS} WHERE tenant_id = $1::uuid AND enabled = TRUE AND is_default = TRUE ORDER BY updated_at DESC LIMIT 1"
+    );
+    if let Some(row) = sqlx::query(&sql)
+        .bind(tenant_id)
+        .fetch_optional(&mut **tx)
+        .await?
+    {
+        return Ok(Some(to_profile(&row)?));
+    }
+    let sql = format!(
+        "{PROMPT_COLUMNS} WHERE tenant_id = $1::uuid AND enabled = TRUE AND cardinality(site_ids) = 0 ORDER BY created_at ASC LIMIT 1"
+    );
+    if let Some(row) = sqlx::query(&sql)
+        .bind(tenant_id)
+        .fetch_optional(&mut **tx)
+        .await?
+    {
+        return Ok(Some(to_profile(&row)?));
+    }
+    Ok(None)
+}

@@ -42,6 +42,7 @@ const MIGRATIONS: &[(&str, &str, &str)] = &[
     migration!("013", "013_unconverted_chat_diagnostics.sql"),
     migration!("014", "014_knowledge_editor_and_chunking.sql"),
     migration!("015", "015_saas_multi_tenant.sql"),
+    migration!("016", "016_conversation_evolution_flywheel.sql"),
 ];
 
 /// FAQ DDL, ported from apps/api/src/db/faq-migrations.ts ensureFaqSchema().
@@ -129,7 +130,7 @@ CREATE INDEX IF NOT EXISTS idx_faq_revisions_tenant_status ON faq_revisions(tena
 CREATE TABLE IF NOT EXISTS faq_generation_jobs (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
-  trigger_type TEXT NOT NULL CHECK (trigger_type IN ('auto_on_resolve', 'manual_conversation', 'batch_scan', 'manual_question', 'keyword_gap')),
+  trigger_type TEXT NOT NULL CHECK (trigger_type IN ('auto_on_resolve', 'auto_idle_sweep', 'auto_on_lead', 'manual_conversation', 'batch_scan', 'manual_question', 'keyword_gap')),
   conversation_id UUID REFERENCES conversations(id) ON DELETE SET NULL,
   site_id UUID REFERENCES sites(id) ON DELETE SET NULL,
   analyzed_message_count INTEGER NOT NULL DEFAULT 0,

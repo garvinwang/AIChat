@@ -195,6 +195,15 @@ def run():
         for ident in ["super", "ops", "pagent", "owner", "cagent"]:
             st, _ = http("GET", "/api/v1/sites", token=tok[ident], base=base)
             check(f"{ident} GET /api/v1/sites -> 200", st == 200, f"{st}")
+        for ident in ["super", "ops", "pagent", "owner", "cagent"]:
+            st, _ = http("GET", "/api/v1/evolution/summary", token=tok[ident], base=base)
+            check(f"{ident} GET /api/v1/evolution/summary -> 200", st == 200, f"{st}")
+        st, _ = http("GET", "/api/v1/evolution/summary", token=None, base=base)
+        check("anonymous GET /api/v1/evolution/summary -> 401", st == 401, f"{st}")
+        st, _ = http("POST", "/api/v1/evolution/sweep", {}, token=None, base=base)
+        check("anonymous POST /api/v1/evolution/sweep -> 401", st == 401, f"{st}")
+        st, _ = http("POST", "/api/v1/evolution/proposals/00000000-0000-4000-8000-000000000001/apply", {}, token=tok["owner"], base=base)
+        check("owner evolution apply unknown id -> 404", st == 404, f"{st}")
         st, _ = http("POST", "/api/v1/sites", {"name": "x", "domain": "x.example.test"}, token=tok["cagent"], base=base)
         check("cagent POST site -> 403 (owner only)", st == 403, f"{st}")
         st, _ = http("POST", "/api/v1/sites", {"name": "x", "domain": "x.example.test"}, token=tok["owner"], base=base)
@@ -208,12 +217,19 @@ def run():
         check("must-change account blocked on business API", st == 403 and code == "PASSWORD_CHANGE_REQUIRED", f"{st} {body}")
         st, _ = http("GET", "/api/v1/platform/customers", token=tok["must"], base=base)
         check("must-change account blocked on platform API", st == 403, f"{st}")
+        st, body = http("GET", "/api/v1/evolution/summary", token=tok["must"], base=base)
+        code = body.get("code") if isinstance(body, dict) else None
+        check("must-change account blocked on evolution read", st == 403 and code == "PASSWORD_CHANGE_REQUIRED", f"{st} {body}")
+        st, _ = http("POST", "/api/v1/evolution/sweep", {}, token=tok["must"], base=base)
+        check("must-change account blocked on evolution write", st == 403, f"{st}")
 
         print("=== retired CLI device token ===")
         st, _ = http("GET", "/api/v1/sites", token=device, base=base)
         check("device token on business API -> 401", st == 401, f"{st}")
         st, _ = http("GET", "/api/v1/auth/me", token=device, base=base)
         check("device token on /auth/me -> 401", st == 401, f"{st}")
+        st, _ = http("GET", "/api/v1/evolution/summary", token=device, base=base)
+        check("device token on evolution API -> 401", st == 401, f"{st}")
 
         print("=== retired routes ===")
         for path in ["/api/v1/cli/pair/start", "/api/v1/cli/devices", "/api/v1/releases", "/api/v1/system/status"]:

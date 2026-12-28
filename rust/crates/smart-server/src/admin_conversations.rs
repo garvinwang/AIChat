@@ -1609,9 +1609,18 @@ async fn get_conversation(
         Some(lr) => map_lead_detail_row(&lr),
     };
 
+    let lead_insight = crate::evolution::get_insight_for_conversation(
+        &state.db,
+        _actor.tenant_id.as_str(),
+        &id,
+    )
+    .await
+    .unwrap_or(None)
+    .unwrap_or(Value::Null);
     let mut item = item_base;
     if let Value::Object(ref mut obj) = item {
         obj.insert("lead".into(), lead_value);
+        obj.insert("leadInsight".into(), lead_insight);
         obj.insert("visitorHistory".into(), Value::Array(visitor_history));
         obj.insert("qaEvaluation".into(), qa_evaluation);
         obj.insert("messages".into(), Value::Array(messages));
@@ -2178,7 +2187,7 @@ async fn resolve_conversation(
     tokio::spawn(async move {
         let (qa_res, _) = tokio::join!(
             run_conversation_analysis(&state_clone, &tenant_clone, &id_clone),
-            crate::admin_faq::auto_analyze_conversation_on_resolve(&state_clone, &tenant_clone, &id_clone)
+            crate::evolution::auto_process_conversation_on_resolve(&state_clone, &tenant_clone, &id_clone)
         );
         if let Err(err) = qa_res {
             eprintln!("[smart-qa] Auto analysis failed: {err}");
@@ -2843,8 +2852,20 @@ async fn get_lead_detail(
         })
         .collect();
 
+    let lead_insight = match item.get("conversationId").and_then(|v| v.as_str()) {
+        Some(cid) if !cid.is_empty() => crate::evolution::get_insight_for_conversation(
+            &state.db,
+            _actor.tenant_id.as_str(),
+            cid,
+        )
+        .await
+        .unwrap_or(None)
+        .unwrap_or(Value::Null),
+        _ => Value::Null,
+    };
     Ok(Json(json!({
         "item": item,
+        "leadInsight": lead_insight,
         "customFieldDefs": custom_field_defs,
         "activities": activities,
     })))
@@ -3585,6 +3606,16 @@ async fn update_lead(
                 .execute(&state.db)
                 .await
                 .map_err(internal_err)?;
+                crate::evolution::cleanup_invalid_insights_for_lead(
+                    &state.db,
+                    actor.tenant_id.as_str(),
+                    Some(lead_uuid),
+                    cur_conversation_id,
+                    cur_visitor_id,
+                    Some(cur_site_id),
+                )
+                .await
+                .map_err(internal_err)?;
             }
             crate::leads::log_activity(
                 &state.db,
@@ -3767,6 +3798,16 @@ async fn delete_lead(
         .bind(del_visitor_id)
         .bind(del_site_id)
         .execute(&state.db)
+        .await
+        .map_err(internal_err)?;
+        crate::evolution::cleanup_invalid_insights_for_lead(
+            &state.db,
+            actor.tenant_id.as_str(),
+            None,
+            del_conversation_id,
+            del_visitor_id,
+            del_site_id,
+        )
         .await
         .map_err(internal_err)?;
     }

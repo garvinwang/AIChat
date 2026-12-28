@@ -28,6 +28,8 @@ mod crypto_gate;
 mod db;
 mod documents;
 mod error;
+mod evolution;
+mod evolution_coach;
 mod faq_engine;
 mod faq_markdown;
 mod faq_portal;
@@ -221,6 +223,7 @@ fn build_router(state: Arc<AppState>) -> Router {
         .merge(admin_misc::router())
         .merge(billing::router())
         .merge(saas::router())
+        .merge(evolution::router())
         .route("/healthz", get(healthz))
         .route("/health", get(ai_runtime::ai_engine_health))
         .route("/ws", get(realtime::ws_handler))
@@ -432,6 +435,11 @@ async fn run_worker(cfg: Config) -> Result<(), Box<dyn std::error::Error>> {
         tokio::signal::ctrl_c().await?;
         return Ok(());
     }
+
+    let evo_state = state.clone();
+    tokio::spawn(async move {
+        evolution::watchtower_loop(evo_state).await;
+    });
 
     let loop_fut = jobs_queue::run_worker_loop(&state);
     tokio::pin!(loop_fut);
