@@ -2,6 +2,7 @@
 //! prepareChatSession from apps/api/src/modules/widget.controller.ts.
 
 use crate::ai_gateway::ProviderGateway;
+use chrono::{DateTime, Utc};
 use crate::chat_page_config::{
     is_valid_entry_channel, normalize_entry_channel, platform_public_base_url, url_host_lower,
 };
@@ -178,6 +179,8 @@ pub struct ChatSession {
     pub site_id: String,
     pub tenant_id: String,
     pub service_status: String,
+    pub period_id: Option<String>,
+    pub is_sandbox: bool,
     pub site_key: String,
     pub site_name: String,
     pub chat_mode: String,
@@ -479,6 +482,7 @@ pub async fn prepare_chat_session(
     let loaded = load_site_by_key(pool, &d.site_key).await?;
     assert_origin_allowed(req_info, &loaded)?;
     let site = &loaded.site;
+    let site_tenant_id = site.tenant_id.to_string();
     let chat_mode = loaded.chat_mode.clone();
     let marketing_config = loaded.marketing_config.clone();
 
@@ -542,10 +546,12 @@ pub async fn prepare_chat_session(
     let mut conv_status = "ai_active".to_string();
     let mut lead_captured = false;
     let mut visit_count: i32 = 1;
+    let mut existing_billed = false;
+    let mut existing_ai_turns: i32 = 0;
 
     if let Some(cid) = conversation_id {
         let existing = sqlx::query(
-            "SELECT c.id, c.status, c.visitor_id, c.lead_captured, v.visit_count
+            "SELECT c.id, c.status, c.visitor_id, c.lead_captured, c.billed_at, c.ai_turn_count, v.visit_count
              FROM conversations c
              JOIN visitors v ON v.id = c.visitor_id
              WHERE c.id = $1 AND c.site_id = $2",
@@ -557,6 +563,12 @@ pub async fn prepare_chat_session(
         .map_err(|e| ApiError::Internal(e.to_string()))?;
         if let Some(row) = existing {
             conv_status = row.try_get::<String, _>("status").unwrap_or_default();
+            existing_billed = row
+                .try_get::<Option<DateTime<Utc>>, _>("billed_at")
+                .ok()
+                .flatten()
+                .is_some();
+            existing_ai_turns = row.try_get::<Option<i32>, _>("ai_turn_count").ok().flatten().unwrap_or(0);
             visitor_id = row.try_get::<Uuid, _>("visitor_id").ok();
             lead_captured = row.try_get::<bool, _>("lead_captured").unwrap_or(false);
             visit_count = row
@@ -579,6 +591,22 @@ pub async fn prepare_chat_session(
         }
     }
 
+    // SaaS billing gate: evaluated with database NOW() at every admission.
+    let existing_conv = if conversation_id.is_some() {
+        Some(crate::billing::ExistingConversation {
+            billed: existing_billed,
+            ai_turn_count: existing_ai_turns,
+        })
+    } else {
+        None
+    };
+    let admitted_period = crate::billing::assert_chat_available(
+        pool,
+        site_tenant_id.as_str(),
+        existing_conv,
+    )
+    .await?;
+
     if conversation_id.is_none() {
         let first_domain = site
             .allowed_domains
@@ -597,7 +625,7 @@ pub async fn prepare_chat_session(
                  WHERE tenant_id = $1::uuid AND site_id = $2 AND visitor_uid = $3
                  LIMIT 1",
             )
-            .bind(site.tenant_id)
+            .bind(&site_tenant_id)
             .bind(site.id)
             .bind(vuid)
             .fetch_optional(pool)
@@ -638,7 +666,7 @@ pub async fn prepare_chat_session(
                  ) VALUES ($1::uuid, $2, $3, $4, 1, $5, $6, $7, $8::jsonb, $9)
                  RETURNING id",
             )
-            .bind(site.tenant_id)
+            .bind(&site_tenant_id)
             .bind(site.id)
             .bind(effective_external_user_id.clone())
             .bind(visitor_uid)
@@ -661,7 +689,7 @@ pub async fn prepare_chat_session(
                    AND status != 'invalid' AND updated_at >= NOW() - INTERVAL '2 hours'
                  LIMIT 1",
             )
-            .bind(site.tenant_id)
+            .bind(&site_tenant_id)
             .bind(site.id)
             .bind(vid)
             .fetch_optional(pool)
@@ -679,7 +707,7 @@ pub async fn prepare_chat_session(
              VALUES ($1::uuid, $2, $3, 'ai_active', '平和', $4, $5, $6)
              RETURNING id",
         )
-        .bind(site.tenant_id)
+        .bind(&site_tenant_id)
         .bind(site.id)
         .bind(visitor_id.ok_or_else(|| ApiError::Internal("visitor missing".into()))?)
         .bind(summary)
@@ -743,7 +771,7 @@ pub async fn prepare_chat_session(
             match upsert_lead(
                 pool,
                 &params,
-                site.tenant_id.to_string().as_str(),
+                site_tenant_id.as_str(),
                 gateway.clone(),
             )
             .await
@@ -761,7 +789,7 @@ pub async fn prepare_chat_session(
     // Load policy, history, procedures, turn count, effective prompt.
     let tenant_policy: Option<Value> =
         sqlx::query_scalar("SELECT model_policy_json FROM tenants WHERE id = $1::uuid")
-            .bind(site.tenant_id)
+            .bind(&site_tenant_id)
             .fetch_optional(pool)
             .await
             .map_err(|e| ApiError::Internal(e.to_string()))?;
@@ -807,7 +835,7 @@ pub async fn prepare_chat_session(
            AND ($2::uuid = ANY(site_ids) OR cardinality(site_ids) = 0)
          ORDER BY created_at ASC",
     )
-    .bind(site.tenant_id)
+    .bind(&site_tenant_id)
     .bind(site.id)
     .fetch_all(pool)
     .await
@@ -843,7 +871,7 @@ pub async fn prepare_chat_session(
             .map_err(|e| ApiError::Internal(e.to_string()))?;
 
     let prompt_profile =
-        resolve_effective_prompt_for_site(pool, site.tenant_id.to_string().as_str(), site.id, site.prompt_id)
+        resolve_effective_prompt_for_site(pool, site_tenant_id.as_str(), site.id, site.prompt_id)
             .await
             .map_err(|e| ApiError::Internal(e.to_string()))?;
 
@@ -856,6 +884,8 @@ pub async fn prepare_chat_session(
         site_id: site.id.to_string(),
         tenant_id: site.tenant_id.to_string(),
         service_status: site.service_status.clone(),
+        period_id: admitted_period.map(|u| u.to_string()),
+        is_sandbox: false,
         // NOTE: keep field order aligned with SessionInput / Node session object.
         site_key: site.site_key.clone(),
         site_name: site.name.clone(),

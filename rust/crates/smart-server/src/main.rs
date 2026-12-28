@@ -18,6 +18,7 @@ mod ai_runtime;
 mod audit;
 mod auth;
 mod auth_api;
+mod billing;
 mod chat_page;
 mod chat_page_config;
 mod chat_page_render;
@@ -217,6 +218,7 @@ fn build_router(state: Arc<AppState>) -> Router {
         .merge(admin_conversations::router())
         .merge(release_assets::router())
         .merge(admin_misc::router())
+        .merge(billing::router())
         .route("/healthz", get(healthz))
         .route("/health", get(ai_runtime::ai_engine_health))
         .route("/ws", get(realtime::ws_handler))

@@ -374,7 +374,42 @@ pub async fn me(
 ) -> Result<Json<Value>, ApiError> {
     let ip = client_ip(&headers, &peer);
     let actor = require_auth(&state, &headers, &[], &ip).await?;
-    Ok(Json(json!({ "actor": actor_json(&actor) })))
+    let mut out = actor_json(&actor);
+    out["mustChangePassword"] = json!(actor.must_change_password);
+    let tenant_row = sqlx::query("SELECT name, kind FROM tenants WHERE id = $1::uuid")
+        .bind(&actor.tenant_id)
+        .fetch_optional(&state.db)
+        .await
+        .map_err(|e| ApiError::Internal(e.to_string()))?;
+    let (tenant_name, tenant_kind) = match tenant_row {
+        Some(r) => (
+            r.try_get::<Option<String>, _>("name").ok().flatten().unwrap_or_default(),
+            r.try_get::<Option<String>, _>("kind").ok().flatten().unwrap_or_else(|| "customer".into()),
+        ),
+        None => (String::new(), "customer".to_string()),
+    };
+    out["tenant"] = json!({
+        "id": actor.tenant_id,
+        "kind": tenant_kind,
+        "name": tenant_name,
+    });
+    if tenant_kind == "customer" {
+        let billing = crate::billing::evaluate_service_status(&state.db, &actor.tenant_id).await;
+        let warning: String = if billing != "ok" {
+            "critical".to_string()
+        } else if let Ok(summary) = crate::billing::billing_summary(&state.db, &actor.tenant_id).await {
+            summary
+                .get("warningLevel")
+                .and_then(|v| v.as_str())
+                .unwrap_or("none")
+                .to_string()
+        } else {
+            "none".to_string()
+        };
+        out["billingStatus"] = json!(billing);
+        out["billingWarning"] = json!(warning);
+    }
+    Ok(Json(json!({ "actor": out })))
 }
 
 /// PATCH /api/v1/auth/password

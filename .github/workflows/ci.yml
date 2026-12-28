@@ -170,3 +170,6 @@ jobs:
 
       - name: Permission matrix suite
         run: python3 rust/scripts/test_permission_matrix.py
+
+      - name: Billing ledger, status evaluation and chat gate suite
+        run: python3 rust/scripts/test_billing_gate.py

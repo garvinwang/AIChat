@@ -665,11 +665,42 @@ pub async fn bootstrap(
     } else {
         "embedded".to_string()
     };
+    let platform_settings = crate::billing::platform_settings(&state.db).await;
+    let service_status = crate::billing::evaluate_service_status(&state.db, &site.tenant_id).await;
+    let ai_enabled = service_status == "ok";
+    let notice_text = if !ai_enabled {
+        if service_status == "suspended" {
+            crate::billing::setting_str(
+                &platform_settings,
+                "suspendedNoticeTextPlatform",
+                "在线客服暂时停服，请通过官方热线联系我们。",
+            )
+            .to_string()
+        } else {
+            crate::billing::setting_str(
+                &platform_settings,
+                "suspendedNoticeText",
+                "智能客服暂时停服，您可以留下联系方式，我们会尽快与您联系。",
+            )
+            .to_string()
+        }
+    } else {
+        String::new()
+    };
+    let lead_capture_enabled = crate::billing::setting_bool(
+        &platform_settings,
+        "leadCaptureWhenSuspended",
+        true,
+    );
     Ok(Json(json!({
         "siteId": site.id.to_string(),
         "siteKey": site.site_key,
         "name": site.name,
         "status": status,
+        "serviceStatus": service_status,
+        "aiEnabled": ai_enabled,
+        "noticeText": notice_text,
+        "leadCaptureEnabled": lead_capture_enabled,
         "themeColor": theme_color,
         "position": position,
         "brandTitle": brand_title,
@@ -707,6 +738,7 @@ pub async fn ping(
     if status == "paused" {
         return Ok(Json(json!({ "ok": true, "status": "paused" })));
     }
+    let service_status = crate::billing::evaluate_service_status(&state.db, &site.tenant_id).await;
     let ip = crate::auth::client_ip(&headers, &peer);
     let Some(mut redis) = state.redis.clone() else {
         return Err(ApiError::Internal("Redis connection unavailable".into()));
@@ -735,7 +767,7 @@ pub async fn ping(
         input.sdk_version,
         false,
     );
-    Ok(Json(json!({ "ok": true, "status": status })))
+    Ok(Json(json!({ "serviceStatus": service_status, "ok": true, "status": status })))
 }
 
 /// POST /api/v1/widget/chat
@@ -838,13 +870,21 @@ pub async fn chat(
     let req = crate::ai_chat::ChatRequest::from_value(&payload)
         .map_err(|e| ApiError::Internal(e))?;
     let ai_result = crate::ai_chat::respond_chat(&state.ai, &state.db, &req).await;
+    let engine_mode = ai_result
+        .get("engineMode")
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
+    let billable = engine_mode.starts_with("llm(");
     let persisted = persist_ai_result(
         &state.db,
         &session.tenant_id,
+        session.period_id.as_deref(),
         &session.conversation_id,
         &ai_result,
         session.lead_captured,
         session.turn_count,
+        billable,
+        session.is_sandbox,
     )
     .await
     .map_err(|e| ApiError::Internal(e.to_string()))?;

@@ -105,10 +105,13 @@ pub struct PersistResult {
 pub async fn persist_ai_result(
     pool: &PgPool,
     tenant_id: &str,
+    period_id: Option<&str>,
     conversation_id: &str,
     ai_result: &Value,
     already_lead_captured: bool,
     turn_count: i32,
+    billable: bool,
+    is_sandbox: bool,
 ) -> Result<PersistResult, sqlx::Error> {
     let final_lead_captured = already_lead_captured || js_truthy(ai_result.get("detectedLead"));
     let effective_show_lead_card =
@@ -201,6 +204,8 @@ pub async fn persist_ai_result(
             "leadCaptured": final_lead_captured,
         }),
     );
+
+    crate::billing::record_usage(pool, tenant_id, period_id, conversation_id, billable, is_sandbox).await;
 
     Ok(PersistResult {
         message_id: message_id.to_string(),
@@ -399,6 +404,13 @@ async fn stream_producer(
         crate::ai_chat::stream_chat(&gateway, &pool, &req, &mut emit).await;
     }
 
+    let billable = done_payload
+        .as_ref()
+        .map(|v| {
+            let m = v.get("engineMode").and_then(|x| x.as_str()).unwrap_or("");
+            m.starts_with("llm(")
+        })
+        .unwrap_or(false);
     let final_ai = match done_payload {
         Some(v) => v,
         None => {
@@ -436,10 +448,13 @@ async fn stream_producer(
     match persist_ai_result(
         &pool,
         session.tenant_id.as_str(),
+        session.period_id.as_deref(),
         &session.conversation_id,
         &final_ai,
         session.lead_captured,
         session.turn_count,
+        billable,
+        session.is_sandbox,
     )
     .await
     {
