@@ -85,6 +85,10 @@ export interface ActorInfo {
   name: string;
   role: string;
   scopes: string[];
+  mustChangePassword?: boolean;
+  tenant?: { id: string; kind: string; name: string };
+  billingStatus?: string;
+  billingWarning?: string;
 }
 
 export interface HealthStatus {

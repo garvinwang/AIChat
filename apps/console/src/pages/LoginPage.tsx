@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Bot, Lock } from 'lucide-react';
 import { apiFetch, setStoredToken } from '../lib/api';
@@ -15,6 +15,16 @@ export function LoginPage() {
   const [password, setPassword] = useState(isLocalDev ? 'admin' : '');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [profile, setProfile] = useState<{ serviceName?: string; servicePhone?: string }>({});
+
+  useEffect(() => {
+    fetch('/api/v1/public/platform-profile')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d) setProfile(d);
+      })
+      .catch(() => {});
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -55,7 +65,7 @@ export function LoginPage() {
             <Bot size={20} />
           </div>
           <div>
-            <h1 style={{ margin: 0, fontSize: 18 }}>客服系统</h1>
+            <h1 style={{ margin: 0, fontSize: 18 }}>{profile.serviceName || '客服系统'}</h1>
             <div style={{ fontSize: 12, color: 'var(--color-faint)' }}>AIChat</div>
           </div>
         </div>
@@ -110,7 +120,10 @@ export function LoginPage() {
             本地开发默认账号：<code>admin</code> / <code>admin</code>（生产环境请通过 <code>.env</code> 配置强口令）
           </div>
         )}
-      </form>
+              <div style={{ fontSize: 12, color: 'var(--color-faint)', textAlign: 'center', lineHeight: 1.6 }}>
+          忘记密码请联系平台客服{profile.servicePhone ? `：${profile.servicePhone}` : ''}
+        </div>
+</form>
     </div>
   );
 }

@@ -683,3 +683,17 @@ P4 验收：1→N 扩容压测、公开 URL/JSON 契约快照、文档与构建�
 ---
 
 > 本文档随 `rust-backend-migration` 终态代码维护；涉及新增路由、Redis 键、环境变量、发布流程或部署拓扑变更时，请同步更新本文件、`rust/README.md` 与 `docker-compose.prod.yml`。
+
+---
+
+## SaaS 扩展：租户、账期与服务状态（saas-multi-tenant-platform）
+
+- **账本与投影**：`billing_periods`（试用 / 正式账期，同租户不重叠，试用期每租户唯一）决定权益，`billing_usage`（`conversation_id` 主键、不可变、不引用可级联删除的站点/会话）决定已用；`subscriptions` 的用量/状态字段与 `sites.service_status` 只是投影，由 `billing::recompute_service_status` 同步。
+- **统一判定规则**（`billing::evaluate_service_status`，使用数据库 `NOW()`）：平台租户站点免计费；租户非 active → `suspended`；无覆盖当前时刻的账期 → `expired`；有限额度且本期流水数 ≥ 额度 → `quota_exhausted`；客户缺少订阅行视为数据异常（拒绝模型请求并告警）；否则 `ok`。每次会话准入都重新评估，不依赖请求开始时的站点投影。
+- **会话准入**（`billing::assert_chat_available`，在 `prepare_chat_session` 中调用）：平台暂停 → 新旧会话一律 403 `TENANT_SUSPENDED`；`quota_exhausted` / `expired` → 新建或未记账会话 403 `QUOTA_EXHAUSTED` / `SUBSCRIPTION_EXPIRED`，已记账旧会话放行且不再记账但受 `ai_turn_count ≥ maxAiTurnsWhenSuspended`（默认 50）限制；新会话且配置了每日上限 → `DAILY_LIMIT_REACHED`。
+- **按会话记账**（`billing::record_usage`）：仅在模型成功回复（`engineMode` 以 `llm(` 开头）后写入一条流水，`INSERT ... ON CONFLICT (conversation_id) DO NOTHING` 幂等，归入准入时记录的账期；平台、沙盒、降级、非模型回复不计；删站不删流水。
+- **沙盒边界**：`/api/v1/sandbox/chat[/stream]` 需登录且站点属登录者租户，服务端写 `is_sandbox = true`；公开对话入口拒绝接续沙盒会话，预览入口拒绝普通会话，且沙盒不享受旧会话续聊豁免。
+- **后台 AI 闸门**（`billing::assert_ai_features_available`）：在知识向量化/重建、FAQ 生成/挖掘/发布、线索清洗、副驾、质检、提示词联调等入口与 worker 执行前调用；手动暂停始终拒绝，计费到期/耗尽在 `blockBackendAiWhenSuspended` 开启时拒绝（403 `SUBSCRIPTION_REQUIRED`），不阻止普通留电落库。
+- **按会话恢复**：`GET /api/v1/widget/conversations/{id}/messages` 校验站点、会话与 `syncToken` 后返回 `canContinue` 与 `serviceStatus`；`bootstrap.aiEnabled` 只表示可否新开对话；挂件与独立对话页（`smart.js` / `chat-page.js`）只在 `canContinue=true` 时恢复旧会话输入，发布 403 时禁用输入并展示留电。
+- **平台客户运营**（`saas.rs`）：平台设置（收款码上传、默认定价、文案、官网申请表单）、开通申请队列与一键开通（租户 + 订阅 + 首个试用账期 + 站点 + 内置提示词副本 + 客户管理员强制改密，`SAAS_ACTIVATION_ENABLED` 控制）、客户列表/详情、暂停/恢复、按账期调整额度、按流水对账、订单（续费快照 / 加购 / 延期）与确认到账（首次转正式结转未用试用次数、提前续费排到已付期限之后、加购只改绑定账期、手动暂停不因到账解除）、客户侧账单汇总与自助续费订单/报告付款。
+- **验证脚本**：`test_billing_gate.py`、`test_saas_flow.py`、`test_tenant_isolation.py`、`test_permission_matrix.py` 与 `check-tenant-constant.sh` 均在 CI 中运行。

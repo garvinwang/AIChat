@@ -68,6 +68,20 @@ export function SiteProvider({ children }: { children: React.ReactNode }) {
 
   const sites = data?.items || [];
 
+  // SaaS: when the tenant has exactly one site, default to that site (unless a valid site is chosen).
+  useEffect(() => {
+    if (!isSuccess || sites.length !== 1) return;
+    const onlyId = sites[0].id;
+    if (selectedSiteId === 'all' || !sites.some((s) => s.id === selectedSiteId)) {
+      setSelectedSiteIdState(onlyId);
+      try {
+        localStorage.setItem(STORAGE_KEY, onlyId);
+      } catch {
+        // ignore
+      }
+    }
+  }, [isSuccess, sites, selectedSiteId]);
+
   const setSelectedSiteId = useCallback(
     (nextId: string) => {
       const normalized = nextId && nextId.trim() ? nextId.trim() : 'all';
