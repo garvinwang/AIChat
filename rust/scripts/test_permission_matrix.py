@@ -206,8 +206,8 @@ def run():
         st, body = http("GET", "/api/v1/sites", token=tok["must"], base=base)
         code = body.get("code") if isinstance(body, dict) else None
         check("must-change account blocked on business API", st == 403 and code == "PASSWORD_CHANGE_REQUIRED", f"{st} {body}")
-        st, _ = http("POST", "/api/v1/platform/customers", {}, token=tok["must"], base=base)
-        check("must-change account blocked on platform API", st in (403, 404), f"{st}")
+        st, _ = http("GET", "/api/v1/platform/customers", token=tok["must"], base=base)
+        check("must-change account blocked on platform API", st == 403, f"{st}")
 
         print("=== retired CLI device token ===")
         st, _ = http("GET", "/api/v1/sites", token=device, base=base)

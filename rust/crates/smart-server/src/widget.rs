@@ -476,6 +476,7 @@ pub async fn prepare_chat_session(
     input: &ChatInput,
     req_info: &RequestInfo,
     gateway: &std::sync::Arc<ProviderGateway>,
+    is_sandbox: bool,
 ) -> Result<ChatSession, ApiError> {
     let d = &input.raw;
     let ip = req_info.client_ip();
@@ -551,7 +552,7 @@ pub async fn prepare_chat_session(
 
     if let Some(cid) = conversation_id {
         let existing = sqlx::query(
-            "SELECT c.id, c.status, c.visitor_id, c.lead_captured, c.billed_at, c.ai_turn_count, v.visit_count
+            "SELECT c.id, c.status, c.visitor_id, c.lead_captured, c.billed_at, c.ai_turn_count, c.is_sandbox, v.visit_count
              FROM conversations c
              JOIN visitors v ON v.id = c.visitor_id
              WHERE c.id = $1 AND c.site_id = $2",
@@ -562,6 +563,18 @@ pub async fn prepare_chat_session(
         .await
         .map_err(|e| ApiError::Internal(e.to_string()))?;
         if let Some(row) = existing {
+            let existing_is_sandbox = row
+                .try_get::<Option<bool>, _>("is_sandbox")
+                .ok()
+                .flatten()
+                .unwrap_or(false);
+            if existing_is_sandbox != is_sandbox {
+                return Err(ApiError::Coded {
+                    status: axum::http::StatusCode::FORBIDDEN,
+                    code: "CONVERSATION_MODE_MISMATCH".into(),
+                    message: "该会话不可在当前入口继续".into(),
+                });
+            }
             conv_status = row.try_get::<String, _>("status").unwrap_or_default();
             existing_billed = row
                 .try_get::<Option<DateTime<Utc>>, _>("billed_at")
@@ -703,8 +716,8 @@ pub async fn prepare_chat_session(
         let entry_channel = normalize_entry_channel(d.entry_channel.as_deref());
         let summary = format!("访客在 {} 发起第 {} 次对话", site.name, visit_count);
         let cid: Uuid = sqlx::query_scalar(
-            "INSERT INTO conversations (tenant_id, site_id, visitor_id, status, sentiment, summary, lead_captured, entry_channel)
-             VALUES ($1::uuid, $2, $3, 'ai_active', '平和', $4, $5, $6)
+            "INSERT INTO conversations (tenant_id, site_id, visitor_id, status, sentiment, summary, lead_captured, entry_channel, is_sandbox)
+             VALUES ($1::uuid, $2, $3, 'ai_active', '平和', $4, $5, $6, $7)
              RETURNING id",
         )
         .bind(&site_tenant_id)
@@ -713,6 +726,7 @@ pub async fn prepare_chat_session(
         .bind(summary)
         .bind(lead_captured)
         .bind(entry_channel)
+        .bind(is_sandbox)
         .fetch_one(pool)
         .await
         .map_err(|e| ApiError::Internal(e.to_string()))?;
@@ -884,8 +898,8 @@ pub async fn prepare_chat_session(
         site_id: site.id.to_string(),
         tenant_id: site.tenant_id.to_string(),
         service_status: site.service_status.clone(),
-        period_id: admitted_period.map(|u| u.to_string()),
-        is_sandbox: false,
+        period_id: if is_sandbox { None } else { admitted_period.map(|u| u.to_string()) },
+        is_sandbox,
         // NOTE: keep field order aligned with SessionInput / Node session object.
         site_key: site.site_key.clone(),
         site_name: site.name.clone(),

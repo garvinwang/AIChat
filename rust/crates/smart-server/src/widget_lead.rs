@@ -66,6 +66,8 @@ fn is_valid_capture_channel(s: &str) -> bool {
             | "chat_text"
             | "quick_button"
             | "standalone_bar"
+            // Request action only: never stored in leads.capture_channel (mapped to inline_card).
+            | "saas_apply"
     )
 }
 
@@ -133,6 +135,12 @@ pub async fn submit_lead_handler(
         None => None,
         Some(Value::Object(m)) => Some(m.clone()),
         Some(_) => return Err(invalid_lead()),
+    };
+    let is_apply_request = capture_channel == "saas_apply";
+    let db_capture_channel = if is_apply_request {
+        "inline_card".to_string()
+    } else {
+        capture_channel.clone()
     };
 
     let req_info = RequestInfo::from_headers(&headers, Some(peer.ip().to_string()));
@@ -221,9 +229,9 @@ pub async fn submit_lead_handler(
         }
     }
 
-    let default_summary = if capture_channel == "standalone_bar" {
+    let default_summary = if db_capture_channel == "standalone_bar" {
         "通过独立对话页极速留电栏提交联系方式".to_string()
-    } else if capture_channel == "quick_button" {
+    } else if db_capture_channel == "quick_button" {
         "通过快捷预约提交联系方式".to_string()
     } else {
         "通过留电卡片提交联系方式".to_string()
@@ -247,7 +255,7 @@ pub async fn submit_lead_handler(
         city: d.city.clone(),
         budget: d.budget.clone(),
         source_url: d.source_url.clone(),
-        capture_channel: capture_channel.clone(),
+        capture_channel: db_capture_channel.clone(),
         entry_channel: Some(
             normalize_entry_channel(d.entry_channel.as_deref()).to_string(),
         ),
@@ -293,19 +301,61 @@ pub async fn submit_lead_handler(
         .and_then(|v| v.as_str())
         .and_then(|s| Uuid::parse_str(s).ok());
 
+    // SaaS application form (only the designated platform official site produces applications).
+    let mut apply_confirm_override: Option<String> = None;
+    if is_apply_request {
+        let cf = d.custom_fields.as_ref().and_then(|v| v.as_object());
+        let get_cf = |k: &str| -> String {
+            cf.and_then(|m| m.get(k))
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .trim()
+                .to_string()
+        };
+        let company = {
+            let c = get_cf("company");
+            if c.is_empty() {
+                d.company.clone().unwrap_or_default()
+            } else {
+                c
+            }
+        };
+        let site_name = get_cf("siteName");
+        let contact_name = d.name.clone().unwrap_or_default();
+        let site_tenant_s = site.tenant_id.to_string();
+        apply_confirm_override = crate::saas::handle_saas_apply(
+            &state,
+            &site.id.to_string(),
+            &site_tenant_s,
+            &lead_id_str,
+            conversation_id
+                .or(lead_conversation_id)
+                .map(|c| c.to_string())
+                .as_deref(),
+            &company,
+            &site_name,
+            &contact_name,
+            &phone,
+            d.source_url.as_deref().unwrap_or(""),
+        )
+        .await?;
+    }
+
     let masked = if !phone.is_empty() {
         mask_phone(&phone)
     } else {
         wechat.clone()
     };
     let mc = &loaded.marketing_config;
-    let confirm_text = format!(
-        "已收到您的联系方式（{}）！我已第一时间同步给资深{}，{}，为您提供 **{}**。",
-        masked,
-        mc.persona_title,
-        format_sla_phrase(&mc.sla_text),
-        mc.value_hook
-    );
+    let confirm_text = apply_confirm_override.unwrap_or_else(|| {
+        format!(
+            "已收到您的联系方式（{}）！我已第一时间同步给资深{}，{}，为您提供 **{}**。",
+            masked,
+            mc.persona_title,
+            format_sla_phrase(&mc.sla_text),
+            mc.value_hook
+        )
+    });
 
     let target_conversation_id = conversation_id.or(lead_conversation_id);
     if let Some(tcid) = target_conversation_id {

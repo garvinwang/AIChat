@@ -42,7 +42,7 @@
     return window.location.origin + '/api/v1';
   }
 
-  var SDK_VERSION = '2.2.0';
+  var SDK_VERSION = '2.3.0';
   var API_BASE = resolveApiBase();
 
   function getOrCreateVisitorUid(key) {
@@ -218,6 +218,11 @@
     proactiveTimer: null,
     lastUrl: window.location.href,
     lastPingAt: 0,
+    aiEnabled: true,
+    serviceStatus: 'ok',
+    noticeText: '',
+    leadCaptureEnabled: true,
+    continueOverride: false,
   };
 
   var host = null;
@@ -390,6 +395,8 @@
         askWechat: false,
         submitText: '立即预约回电',
         privacyNote: '严格隐私保护 · 不会向第三方泄露',
+        channel: '',
+        requirePhone: false,
       },
       quickActions: Array.isArray(m.quickActions)
         ? m.quickActions.filter(function (a) {
@@ -666,6 +673,7 @@
         sk,
         JSON.stringify({
           conversationId: state.conversationId,
+          syncToken: state.syncToken,
           leadCaptured: state.leadCaptured,
           leadSubmittedPhone: state.leadSubmittedPhone,
           messages: state.messages.slice(-20),
@@ -683,6 +691,7 @@
       var parsed = JSON.parse(raw);
       if (parsed && Array.isArray(parsed.messages)) {
         state.conversationId = parsed.conversationId || null;
+        state.syncToken = parsed.syncToken || '';
         state.leadCaptured = Boolean(parsed.leadCaptured);
         state.leadSubmittedPhone = parsed.leadSubmittedPhone || '';
         state.messages = parsed.messages;
@@ -738,6 +747,79 @@
     }
   }
 
+  function isAiUsable() {
+    return state.aiEnabled !== false || state.continueOverride === true;
+  }
+
+  function applyAiModeUi() {
+    if (!els || !els.panel) return;
+    var available = isAiUsable();
+    if (els.input) {
+      els.input.disabled = !available;
+      els.input.placeholder = available
+        ? '请输入您的问题…'
+        : 'AI 客服暂停服务，请点击下方按钮留下联系方式';
+    }
+    if (els.sendBtn) {
+      els.sendBtn.style.display = available ? '' : 'none';
+    }
+    updateSendButton();
+    var banner = els.panel.querySelector('.od-suspend-banner');
+    if (!available && state.noticeText) {
+      if (!banner) {
+        banner = document.createElement('div');
+        banner.className = 'od-suspend-banner';
+        banner.style.cssText =
+          'margin:8px 12px 0;padding:8px 10px;border-radius:10px;background:#FEF3C7;color:#92400E;font-size:12px;line-height:1.5;flex-shrink:0;';
+        if (els.body && els.body.parentNode) els.body.parentNode.insertBefore(banner, els.body);
+      }
+      banner.textContent = state.noticeText;
+      banner.style.display = 'block';
+    } else if (banner) {
+      banner.style.display = 'none';
+    }
+    var leadBar = els.panel.querySelector('.od-suspend-lead-btn');
+    if (!available && state.leadCaptureEnabled !== false) {
+      if (!leadBar) {
+        leadBar = document.createElement('button');
+        leadBar.type = 'button';
+        leadBar.className = 'od-suspend-lead-btn od-btn-primary';
+        leadBar.textContent = '留下联系方式';
+        leadBar.style.cssText = 'margin:8px 12px 12px;width:calc(100% - 24px);flex-shrink:0;';
+        leadBar.addEventListener('click', function () {
+          openInlineLeadCard('inline_card');
+        });
+        els.panel.appendChild(leadBar);
+      }
+      leadBar.style.display = 'block';
+    } else if (leadBar) {
+      leadBar.style.display = 'none';
+    }
+  }
+
+  function resumeSuspendedConversation() {
+    if (!state.conversationId || !state.syncToken) return;
+    var qs =
+      'siteKey=' +
+      encodeURIComponent(siteKey) +
+      '&visitorUid=' +
+      encodeURIComponent(visitorUid) +
+      '&syncToken=' +
+      encodeURIComponent(state.syncToken);
+    fetch(API_BASE + '/widget/conversations/' + encodeURIComponent(state.conversationId) + '/messages?' + qs)
+      .then(function (r) {
+        return r.ok ? r.json() : null;
+      })
+      .then(function (data) {
+        if (!data) return;
+        if (data.canContinue === true) {
+          state.continueOverride = true;
+          applyAiModeUi();
+        }
+      })
+      .catch(function () {});
+  }
+
   function renderLeadCardNode(msg) {
     var cfg = getConfig();
     var lf = cfg.leadFormConfig;
@@ -765,6 +847,8 @@
       return wrap;
     }
 
+    var isApplyForm = lf.channel === 'saas_apply';
+    var phoneRequired = isApplyForm || lf.requirePhone === true;
     var customDefs = Array.isArray(lf.customFields) ? lf.customFields : [];
     var customInputsHtml = customDefs
       .map(function (f) {
@@ -817,10 +901,12 @@
       '<input class="od-lead-input" data-field="phone" type="tel" inputmode="numeric" maxlength="18" placeholder="' +
       escHtml(lf.phonePlaceholder || '请输入 11 位手机号') +
       '" />' +
-      (lf.askName
-        ? '<input class="od-lead-input" data-field="name" type="text" maxlength="30" placeholder="怎么称呼您？（选填，如：张先生/李女士）" />'
+      (isApplyForm || lf.askName
+        ? '<input class="od-lead-input" data-field="name" type="text" maxlength="30" placeholder="' +
+          (isApplyForm ? '联系人（必填）' : '怎么称呼您？（选填，如：张先生/李女士）') +
+          '" />'
         : '') +
-      (lf.askWechat
+      (!isApplyForm && lf.askWechat
         ? '<input class="od-lead-input" data-field="wechat" type="text" maxlength="40" placeholder="微信号（选填，同手机号可直接填「同微」）" />'
         : '') +
       customInputsHtml +
@@ -845,10 +931,17 @@
       var rawPhone = (phoneInput && phoneInput.value ? phoneInput.value : '').replace(/[\s\-+]/g, '').replace(/^86/, '');
       var wxVal = wxInput && wxInput.value ? wxInput.value.trim() : '';
       var nameVal = nameInput && nameInput.value ? nameInput.value.trim() : '';
-      if (!/^1[3-9]\d{9}$/.test(rawPhone) && !wxVal) {
-        errEl.textContent = '请输入正确的 11 位中国大陆手机号或微信号';
+      if (!/^1[3-9]\d{9}$/.test(rawPhone) && (phoneRequired || !wxVal)) {
+        errEl.textContent = phoneRequired
+          ? '请输入正确的 11 位中国大陆手机号'
+          : '请输入正确的 11 位中国大陆手机号或微信号';
         errEl.style.display = 'block';
         phoneInput && phoneInput.focus();
+        return;
+      }
+      if (isApplyForm && !nameVal) {
+        errEl.textContent = '请填写联系人';
+        errEl.style.display = 'block';
         return;
       }
       var customValues = {};
@@ -885,7 +978,7 @@
           name: nameVal || undefined,
           customFields: Object.keys(customValues).length > 0 ? customValues : undefined,
           sourceUrl: window.location.href,
-          captureChannel: msg.captureChannel || 'inline_card',
+          captureChannel: isApplyForm ? 'saas_apply' : (msg.captureChannel || 'inline_card'),
         }),
       })
         .then(function (r) {
@@ -984,7 +1077,7 @@
         .replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>') +
       '</p>';
 
-    if (state.messages.length === 0 && cfg.quickPrompts.length > 0) {
+    if (state.messages.length === 0 && cfg.quickPrompts.length > 0 && isAiUsable()) {
       var starters = document.createElement('div');
       starters.className = 'od-starters';
       cfg.quickPrompts.slice(0, 4).forEach(function (q) {
@@ -1092,7 +1185,7 @@
     });
 
     // Follow-up chips after latest AI message
-    if (!state.sending && state.followups.length > 0) {
+    if (!state.sending && state.followups.length > 0 && isAiUsable()) {
       var fuWrap = document.createElement('div');
       fuWrap.className = 'od-followups';
       state.followups.slice(0, 3).forEach(function (q) {
@@ -1225,7 +1318,7 @@
 
   function sendMessage(rawText) {
     var text = String(rawText || '').trim();
-    if (!text || state.sending) return;
+    if (!text || state.sending || !isAiUsable()) return;
 
     var cfg = getConfig();
     state.sending = true;
@@ -1370,6 +1463,18 @@
             })
             .then(function (errBody) {
               clearTimeout(timeoutId);
+              var code = errBody && errBody.code;
+              if (
+                code === 'QUOTA_EXHAUSTED' ||
+                code === 'SUBSCRIPTION_EXPIRED' ||
+                code === 'TENANT_SUSPENDED' ||
+                code === 'DAILY_LIMIT_REACHED'
+              ) {
+                state.aiEnabled = false;
+                state.serviceStatus = code;
+                state.noticeText = (errBody && errBody.message) || state.noticeText;
+                applyAiModeUi();
+              }
               finalize({
                 reply:
                   (errBody && errBody.message) ||
@@ -1450,7 +1555,7 @@
 
   function updateSendButton() {
     if (!els.sendBtn || !els.input) return;
-    els.sendBtn.disabled = state.sending || !els.input.value.trim();
+    els.sendBtn.disabled = state.sending || !isAiUsable() || !els.input.value.trim();
   }
 
   function setOpen(next) {
@@ -1552,6 +1657,7 @@
   }
 
   function checkProactiveRules() {
+    if (!isAiUsable()) return;
     if (state.open || state.proactiveDismissed || !els.proactiveSlot) return;
     var cfg = getConfig();
     var rawPath = (window.location.pathname || '/') + (window.location.search || '') + (window.location.hash || '');
@@ -1805,6 +1911,10 @@
     }
 
     restoreSessionHistoryIfEnabled();
+    applyAiModeUi();
+    if (!isAiUsable()) {
+      resumeSuspendedConversation();
+    }
     renderMessages(true);
     // Iron rule: autoOpen NEVER forces page redirect/popup in standalone_redirect mode
     if ((state.pendingOpen || autoOpen) && resolveEffectiveOpenAction() === 'embedded') {
@@ -1932,6 +2042,11 @@
           return;
         }
         state.config = cfg;
+        state.aiEnabled = cfg.aiEnabled !== false;
+        state.serviceStatus = cfg.serviceStatus || 'ok';
+        state.noticeText = cfg.noticeText || '';
+        state.leadCaptureEnabled = cfg.leadCaptureEnabled !== false;
+        state.continueOverride = false;
         state.bootStatus = 'ready';
         state.bootError = null;
         runWhenBodyReady(mountUi);

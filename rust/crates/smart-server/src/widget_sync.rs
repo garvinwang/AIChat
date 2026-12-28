@@ -293,7 +293,7 @@ pub async fn sync_conversation_messages_handler(
     }
 
     let conv_row = sqlx::query(
-        "SELECT c.id, c.status, c.assignee_agent_id, c.lead_captured
+        "SELECT c.id, c.status, c.assignee_agent_id, c.lead_captured, c.billed_at, c.ai_turn_count, c.is_sandbox
          FROM conversations c
          JOIN visitors v ON v.id = c.visitor_id
          WHERE c.id = $1::uuid AND c.site_id = $2 AND v.visitor_uid = $3
@@ -378,12 +378,37 @@ pub async fn sync_conversation_messages_handler(
         .ok()
         .flatten();
     let lead_captured: bool = conv.try_get("lead_captured").unwrap_or(false);
+    let billed: bool = conv
+        .try_get::<Option<DateTime<Utc>>, _>("billed_at")
+        .ok()
+        .flatten()
+        .is_some();
+    let ai_turns: i32 = conv
+        .try_get::<Option<i32>, _>("ai_turn_count")
+        .ok()
+        .flatten()
+        .unwrap_or(0);
+    let is_sandbox: bool = conv
+        .try_get::<Option<bool>, _>("is_sandbox")
+        .ok()
+        .flatten()
+        .unwrap_or(false);
+    let settings = crate::billing::platform_settings(&state.db).await;
+    let max_turns = crate::billing::setting_i64(&settings, "maxAiTurnsWhenSuspended", 50) as i32;
+    let service_status = crate::billing::evaluate_service_status(&state.db, &site.tenant_id.to_string()).await;
+    let can_continue = site.status != "paused"
+        && service_status != "suspended"
+        && !is_sandbox
+        && billed
+        && ai_turns < max_turns;
 
     Ok(Json(json!({
         "conversationId": conv_id.to_string(),
         "status": status,
         "assigneeAgentName": assignee,
         "leadCaptured": lead_captured,
+        "canContinue": can_continue,
+        "serviceStatus": service_status,
         "messages": messages,
         "serverTime": Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true),
     })))

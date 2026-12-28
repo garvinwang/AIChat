@@ -465,7 +465,7 @@ pub async fn change_password(
     let changed_at_iso = iso_utc(changed_at);
     sqlx::query(
         "UPDATE admin_users
-         SET password_hash = $1, password_updated_at = $2, updated_at = NOW()
+         SET password_hash = $1, password_updated_at = $2, must_change_password = FALSE, updated_at = NOW()
          WHERE id = $3",
     )
     .bind(hash_password(&new_password))

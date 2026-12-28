@@ -2737,6 +2737,7 @@ async fn preview_chunks(
     body: Bytes,
 ) -> Result<Json<Value>, ApiError> {
     let _actor = auth_actor(&state, &headers, &peer, &["read"]).await?;
+    crate::billing::assert_ai_features_available(&state.db, &_actor.tenant_id).await?;
     let val = parse_json_body(&body)?;
     let d = parse_chunk_preview(&val).map_err(flatten_error)?;
     let cfg = normalize_chunk_config(d.chunk_config.as_ref(), &d.chunk_mode);
@@ -3281,6 +3282,7 @@ async fn create_source(
     body: Bytes,
 ) -> Result<Json<Value>, ApiError> {
     let actor = auth_actor(&state, &headers, &peer, &["ops:write"]).await?;
+    crate::billing::assert_ai_features_available(&state.db, &actor.tenant_id).await?;
     let val = parse_json_body(&body)?;
     let d = parse_create_knowledge(&val).map_err(flatten_error)?;
     let site_ids = sanitize_tenant_site_ids(&state, actor.tenant_id.as_str(), &d.site_ids).await?;
@@ -3430,6 +3432,7 @@ async fn update_source(
     body: Bytes,
 ) -> Result<Json<Value>, ApiError> {
     let actor = auth_actor(&state, &headers, &peer, &["ops:write"]).await?;
+    crate::billing::assert_ai_features_available(&state.db, &actor.tenant_id).await?;
     assert_valid_uuid(&id, "知识库 ID")?;
     let val = parse_json_body(&body)?;
     let d = parse_update_knowledge(&val).map_err(flatten_error)?;
@@ -3582,6 +3585,7 @@ async fn upload_source(
     multipart: Multipart,
 ) -> Result<Json<Value>, ApiError> {
     let actor = auth_actor(&state, &headers, &peer, &["ops:write"]).await?;
+    crate::billing::assert_ai_features_available(&state.db, &actor.tenant_id).await?;
     let form = collect_multipart(multipart).await?;
     let Some(file) = form.file else {
         return Err(ApiError::BadRequest(
@@ -3749,6 +3753,7 @@ async fn resync_source(
     body: Bytes,
 ) -> Result<Json<Value>, ApiError> {
     let actor = auth_actor(&state, &headers, &peer, &["ops:write"]).await?;
+    crate::billing::assert_ai_features_available(&state.db, &actor.tenant_id).await?;
     assert_valid_uuid(&id, "知识库 ID")?;
     let body_val = parse_json_body(&body)?;
     let reslice = body_val
@@ -4103,6 +4108,7 @@ async fn reindex_all(
     body: Bytes,
 ) -> Result<Json<Value>, ApiError> {
     let actor = auth_actor(&state, &headers, &peer, &["ops:write"]).await?;
+    crate::billing::assert_ai_features_available(&state.db, &actor.tenant_id).await?;
     let val = parse_json_body(&body)?;
     let obj = val.as_object();
     let source_id = obj
@@ -4169,6 +4175,9 @@ pub(crate) async fn execute_kb_reindex_job(
 ) -> Result<Value, String> {
     let tenant_id_owned = payload.get("tenantId").and_then(|v| v.as_str()).map(|s| s.to_string()).unwrap_or_else(|| crate::tenant::platform_tenant_id().to_string());
     let tenant_id = tenant_id_owned.as_str();
+    if let Err(err) = crate::billing::assert_ai_features_available(&state.db, tenant_id).await {
+        return Err(format!("{err}"));
+    }
     let source_task = payload
         .get("sourceId")
         .and_then(|v| v.as_str())
@@ -6350,6 +6359,7 @@ async fn preview_and_test(
     body: Bytes,
 ) -> Result<Json<Value>, ApiError> {
     let _actor = auth_actor(&state, &headers, &peer, &["read"]).await?;
+    crate::billing::assert_ai_features_available(&state.db, &_actor.tenant_id).await?;
     let val = parse_json_body(&body)?;
     let d = parse_preview_input(&val).map_err(flatten_error)?;
 

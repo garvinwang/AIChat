@@ -2201,6 +2201,7 @@ async fn analyze_now(
     Path(id): Path<String>,
 ) -> Result<Json<Value>, ApiError> {
     let actor = require_actor(&state, &headers, &peer, &["ops:write"]).await?;
+    crate::billing::assert_ai_features_available(&state.db, &actor.tenant_id).await?;
     let result = run_conversation_analysis(&state, &actor.tenant_id, &id).await?;
     audit::log(
         &state.db,
@@ -2227,6 +2228,7 @@ async fn generate_copilot(
     Path(id): Path<String>,
 ) -> Result<Json<Value>, ApiError> {
     let _actor = require_actor(&state, &headers, &peer, &["ops:write"]).await?;
+    crate::billing::assert_ai_features_available(&state.db, &_actor.tenant_id).await?;
 
     let conv = sqlx::query(
         "SELECT id, site_id FROM conversations WHERE id = $1::uuid AND tenant_id = $2::uuid",
@@ -3172,6 +3174,7 @@ async fn batch_clean_leads(
     body: Bytes,
 ) -> Result<Json<Value>, ApiError> {
     let actor = require_actor(&state, &headers, &peer, &["ops:write"]).await?;
+    crate::billing::assert_ai_features_available(&state.db, &actor.tenant_id).await?;
     let body_value = parse_json_body(&body)?;
     let body_value = body_or_empty(&body_value);
     let d = parse_batch_clean(&body_value).map_err(zod_bad_request)?;
@@ -3273,6 +3276,7 @@ async fn clean_single_lead(
     Path(id): Path<String>,
 ) -> Result<Json<Value>, ApiError> {
     let actor = require_actor(&state, &headers, &peer, &["ops:write"]).await?;
+    crate::billing::assert_ai_features_available(&state.db, &actor.tenant_id).await?;
     if !is_uuid_broad(&id) {
         return Err(ApiError::BadRequest("Invalid lead id".into()));
     }

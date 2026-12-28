@@ -53,6 +53,10 @@ pub struct LeadFormConfig {
     pub ask_wechat: bool,
     pub submit_text: String,
     pub privacy_note: String,
+    #[serde(default)]
+    pub channel: Option<String>,
+    #[serde(default)]
+    pub require_phone: bool,
     pub custom_fields: Vec<LeadCustomField>,
 }
 
@@ -132,6 +136,8 @@ pub fn build_default_marketing_config(site_name: &str, chat_mode: &str) -> Marke
             ask_wechat: false,
             submit_text: "立即预约回电".to_string(),
             privacy_note: "隐私保护 · 不会向第三方泄露您的联系方式".to_string(),
+            channel: None,
+            require_phone: false,
             custom_fields: vec![],
         },
         quick_actions: vec![
@@ -354,6 +360,15 @@ pub fn normalize_marketing_config(
             },
             submit_text: js_or(lf.get("submitText"), &def.lead_form_config.submit_text),
             privacy_note: js_or(lf.get("privacyNote"), &def.lead_form_config.privacy_note),
+            channel: lf
+                .get("channel")
+                .and_then(|v| v.as_str())
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty()),
+            require_phone: match lf.get("requirePhone") {
+                Some(Value::Bool(b)) => *b,
+                _ => false,
+            },
             custom_fields,
         },
         quick_actions,

@@ -43,6 +43,7 @@ mod parity;
 mod prompts;
 mod realtime;
 mod redis_client;
+mod saas;
 mod site_assets;
 mod site_origin;
 mod state;
@@ -219,6 +220,7 @@ fn build_router(state: Arc<AppState>) -> Router {
         .merge(release_assets::router())
         .merge(admin_misc::router())
         .merge(billing::router())
+        .merge(saas::router())
         .route("/healthz", get(healthz))
         .route("/health", get(ai_runtime::ai_engine_health))
         .route("/ws", get(realtime::ws_handler))
@@ -228,6 +230,8 @@ fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/v1/auth/me", get(auth_api::me))
         .route("/api/v1/auth/password", patch(auth_api::change_password))
         .route("/api/v1/widget/chat/stream", post(widget_stream::chat_stream_handler))
+        .route("/api/v1/sandbox/chat/stream", post(widget_stream::sandbox_chat_stream_handler))
+        .route("/api/v1/sandbox/chat", post(widget_stream::sandbox_chat_handler))
         .route("/api/v1/widget/lead", post(widget_lead::submit_lead_handler))
         .route("/api/v1/knowledge/search", post(knowledge::knowledge_search_handler))
         .route("/faq", get(faq_public::render_global_home))

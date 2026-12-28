@@ -815,6 +815,7 @@ pub async fn chat(
         &input,
         &req_info,
         &state.ai,
+        false,
     )
     .await?;
 

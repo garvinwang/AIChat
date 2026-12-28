@@ -552,6 +552,10 @@ pub struct RenderChatPageParams<'a> {
     pub handoff_user: Value,
     pub had_ticket: bool,
     pub release_ver: &'a str,
+    pub ai_enabled: bool,
+    pub service_status: &'a str,
+    pub notice_text: &'a str,
+    pub lead_capture_enabled: bool,
 }
 
 /// Mirrors ChatPageService.renderChatPageHtml().
@@ -585,6 +589,10 @@ pub fn render_chat_page_html(p: &RenderChatPageParams) -> String {
 
     let boot = json!({
         "apiBase": p.api_base,
+        "aiEnabled": p.ai_enabled,
+        "serviceStatus": p.service_status,
+        "noticeText": p.notice_text,
+        "leadCaptureEnabled": p.lead_capture_enabled,
         "siteKey": p.site.site_key,
         "siteName": p.site.name,
         "themeColor": brand_color,
@@ -928,9 +936,39 @@ pub async fn render_standalone_page(
 
     let release_ver = get_widget_release_version(state);
     let api_base = format!("{origin}/api/v1");
+    let platform_settings = crate::billing::platform_settings(&state.db).await;
+    let service_status_s =
+        crate::billing::evaluate_service_status(&state.db, &site.tenant_id).await;
+    let ai_enabled = service_status_s == "ok";
+    let notice_text = if ai_enabled {
+        String::new()
+    } else if service_status_s == "suspended" {
+        crate::billing::setting_str(
+            &platform_settings,
+            "suspendedNoticeTextPlatform",
+            "在线客服暂时停服，请通过官方热线联系我们。",
+        )
+        .to_string()
+    } else {
+        crate::billing::setting_str(
+            &platform_settings,
+            "suspendedNoticeText",
+            "智能客服暂时停服，您可以留下联系方式，我们会尽快与您联系。",
+        )
+        .to_string()
+    };
+    let lead_capture_enabled = crate::billing::setting_bool(
+        &platform_settings,
+        "leadCaptureWhenSuspended",
+        true,
+    );
     let html = render_chat_page_html(&RenderChatPageParams {
         site,
         platform: &loaded.platform,
+        ai_enabled,
+        service_status: service_status_s.as_str(),
+        notice_text: notice_text.as_str(),
+        lead_capture_enabled,
         api_base: &api_base,
         from_url: &from_url,
         from_title: &from_title,

@@ -86,6 +86,7 @@ pub async fn run_session_parity() -> Result<(), Box<dyn std::error::Error>> {
         &input,
         &req_info,
         &ai,
+        false,
     )
     .await
     {

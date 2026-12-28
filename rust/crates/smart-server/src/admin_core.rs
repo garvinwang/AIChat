@@ -1067,6 +1067,7 @@ pub async fn analytics_run_batch(
 ) -> Result<Json<Value>, ApiError> {
     let ip = client_ip(&headers, &peer);
     let actor = require_auth(&state, &headers, &["ops:write"], &ip).await?;
+    crate::billing::assert_ai_features_available(&state.db, &actor.tenant_id).await?;
     let value = parse_json_body(&body)?;
     let obj = value.as_object();
     let limit_prop = obj.and_then(|o| o.get("limit"));
@@ -1145,6 +1146,9 @@ pub(crate) async fn execute_qa_batch_job(
         .map(|s| s.to_string())
         .unwrap_or_else(|| platform_tenant_id().to_string());
     let tenant_id = tenant_id_owned.as_str();
+    if let Err(err) = crate::billing::assert_ai_features_available(&state.db, tenant_id).await {
+        return Err(format!("{err}"));
+    }
     let limit_i = payload
         .get("limit")
         .and_then(|v| {

@@ -420,7 +420,7 @@ export function SandboxPage() {
 
     try {
       const adminToken = getStoredToken();
-      const resp = await fetch('/api/v1/widget/chat/stream', {
+      const resp = await fetch('/api/v1/sandbox/chat/stream', {
         method: 'POST',
         credentials: 'include',
         headers: {
@@ -443,7 +443,7 @@ export function SandboxPage() {
       }
 
       if (!resp.ok || !resp.body) {
-        const fallback = await apiFetch<Record<string, unknown>>('/api/v1/widget/chat', {
+        const fallback = await apiFetch<Record<string, unknown>>('/api/v1/sandbox/chat', {
           method: 'POST',
           body: JSON.stringify(payload),
         });

@@ -263,6 +263,65 @@ pub async fn recompute_service_status(pool: &PgPool, tenant_id: &str) {
     .await;
 }
 
+/// Backend AI features gate (D16): manual suspension always rejects; billing
+/// expiry/exhaustion rejects when `blockBackendAiWhenSuspended` is enabled.
+/// Does not block ordinary lead capture.
+pub async fn assert_ai_features_available(pool: &PgPool, tenant_id: &str) -> Result<(), ApiError> {
+    if tenant_id == platform_tenant_id() {
+        return Ok(());
+    }
+    let eval = evaluate_service_status(pool, tenant_id).await;
+    let blocked = match eval.as_str() {
+        "suspended" => true,
+        "quota_exhausted" | "expired" | "no_subscription" => {
+            let settings = platform_settings(pool).await;
+            setting_bool(&settings, "blockBackendAiWhenSuspended", true)
+        }
+        _ => false,
+    };
+    if blocked {
+        return Err(coded(
+            axum::http::StatusCode::FORBIDDEN,
+            "SUBSCRIPTION_REQUIRED",
+            "服务已暂停，续费后可继续使用 AI 功能。您仍可查看报表、编辑文案与管理团队。",
+        ));
+    }
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// Sweep for tenants without traffic (projection only; display correctness)
+// ---------------------------------------------------------------------------
+
+pub async fn sweep_all(pool: &PgPool) {
+    let tenants: Vec<String> = sqlx::query_scalar(
+        "SELECT id::text FROM tenants WHERE kind = 'customer' AND status = 'active'",
+    )
+    .fetch_all(pool)
+    .await
+    .unwrap_or_default();
+    for t in tenants {
+        let before: Option<String> = sqlx::query_scalar(
+            "SELECT service_status FROM sites WHERE tenant_id = $1::uuid ORDER BY created_at LIMIT 1",
+        )
+        .bind(&t)
+        .fetch_optional(pool)
+        .await
+        .ok()
+        .flatten();
+        recompute_service_status(pool, &t).await;
+        let after = evaluate_service_status(pool, &t).await;
+        if before.as_deref() != Some(after.as_str()) && after != "ok" {
+            crate::realtime::emit_platform_event(json!({
+                "event": "tenant:suspended",
+                "tenantId": t,
+                "serviceStatus": after,
+            }));
+            crate::realtime::emit_billing_updated(&t, json!({ "refresh": true, "serviceStatus": after }));
+        }
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Admission gate
 // ---------------------------------------------------------------------------

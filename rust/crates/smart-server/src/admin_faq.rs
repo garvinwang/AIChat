@@ -3257,6 +3257,7 @@ async fn generate_from_source(
     body: Bytes,
 ) -> Result<Json<Value>, ApiError> {
     let actor = auth(&state, &headers, &peer, &["ops:write"]).await?;
+    crate::billing::assert_ai_features_available(&state.db, &actor.tenant_id).await?;
     let parsed = parse_json_body(&body)?;
     let input = parse_generate_from_source(&parsed).map_err(flatten_error)?;
 
@@ -3349,6 +3350,9 @@ pub(crate) async fn execute_faq_generate_job(
 ) -> Result<Value, String> {
     let tenant_id_owned = payload.get("tenantId").and_then(|v| v.as_str()).map(|s| s.to_string()).unwrap_or_else(|| crate::tenant::platform_tenant_id().to_string());
     let tenant_id = tenant_id_owned.as_str();
+    if let Err(err) = crate::billing::assert_ai_features_available(&state.db, tenant_id).await {
+        return Err(format!("{err}"));
+    }
     let source_id_str = payload
         .get("sourceId")
         .and_then(|v| v.as_str())
@@ -3492,6 +3496,9 @@ pub(crate) async fn execute_faq_mine_job(
 ) -> Result<Value, String> {
     let tenant_id_owned = payload.get("tenantId").and_then(|v| v.as_str()).map(|s| s.to_string()).unwrap_or_else(|| crate::tenant::platform_tenant_id().to_string());
     let tenant_id = tenant_id_owned.as_str();
+    if let Err(err) = crate::billing::assert_ai_features_available(&state.db, tenant_id).await {
+        return Err(format!("{err}"));
+    }
     let days = payload
         .get("days")
         .and_then(|v| {
@@ -3782,6 +3789,7 @@ async fn approve_candidate(
     Path(id_raw): Path<String>,
 ) -> Result<Json<Value>, ApiError> {
     let actor = auth(&state, &headers, &peer, &["ops:write"]).await?;
+    crate::billing::assert_ai_features_available(&state.db, &actor.tenant_id).await?;
     set_candidate_review_status(&state, &actor, &id_raw, "approved").await
 }
 
@@ -3981,6 +3989,7 @@ async fn publish_candidate(
     Path(id_raw): Path<String>,
 ) -> Result<Json<Value>, ApiError> {
     let actor = auth(&state, &headers, &peer, &["ops:write"]).await?;
+    crate::billing::assert_ai_features_available(&state.db, &actor.tenant_id).await?;
     let id = parse_uuid_param(&id_raw)?;
     let label = actor_label_or(&actor, "admin");
     let out = publish_one(&state, actor.tenant_id.as_str(), id, &label).await?;
@@ -4009,6 +4018,7 @@ async fn batch_publish(
     body: Bytes,
 ) -> Result<Json<Value>, ApiError> {
     let actor = auth(&state, &headers, &peer, &["ops:write"]).await?;
+    crate::billing::assert_ai_features_available(&state.db, &actor.tenant_id).await?;
     let parsed = parse_json_body(&body)?;
     let ids = parsed
         .as_object()
@@ -6002,6 +6012,7 @@ async fn generate_from_conversation(
     body: Bytes,
 ) -> Result<Json<Value>, ApiError> {
     let _actor = auth(&state, &headers, &peer, &["ops:write"]).await?;
+    crate::billing::assert_ai_features_available(&state.db, &_actor.tenant_id).await?;
     let parsed = if body.is_empty() {
         Value::Null
     } else {
@@ -6020,6 +6031,7 @@ async fn generate_from_question(
     body: Bytes,
 ) -> Result<Json<Value>, ApiError> {
     let _actor = auth(&state, &headers, &peer, &["ops:write"]).await?;
+    crate::billing::assert_ai_features_available(&state.db, &_actor.tenant_id).await?;
     let parsed = parse_json_body(&body)?;
     let input = parse_direct_question(&parsed).map_err(flatten_error)?;
     let out = analyze_direct_question(&state, _actor.tenant_id.as_str(), input).await?;
@@ -6033,6 +6045,7 @@ async fn generate_from_keyword(
     Path(keyword_id_raw): Path<String>,
 ) -> Result<Json<Value>, ApiError> {
     let _actor = auth(&state, &headers, &peer, &["ops:write"]).await?;
+    crate::billing::assert_ai_features_available(&state.db, &_actor.tenant_id).await?;
     let keyword_id = parse_uuid_param(&keyword_id_raw)?;
     let out = analyze_keyword_gap(&state, _actor.tenant_id.as_str(), keyword_id).await?;
     Ok(Json(out))

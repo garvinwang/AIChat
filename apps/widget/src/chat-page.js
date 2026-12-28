@@ -8,6 +8,9 @@
   var MKT = BOOT.marketingConfig || {};
   var CTX = BOOT.context || {};
   var SIDEBAR_FAQS = Array.isArray(BOOT.sidebarFaqs) ? BOOT.sidebarFaqs : [];
+  var INITIAL_AI_ENABLED = BOOT.aiEnabled !== false;
+  var INITIAL_NOTICE_TEXT = BOOT.noticeText || '';
+  var INITIAL_LEAD_CAPTURE = BOOT.leadCaptureEnabled !== false;
 
   // Immediately strip one-time ?ticket= from address bar to prevent accidental sharing
   if (CTX.hadTicket && window.history && typeof window.history.replaceState === 'function') {
@@ -299,6 +302,11 @@
     slideIndex: 0,
     lastSyncAt: null,
     syncTimer: null,
+    aiEnabled: INITIAL_AI_ENABLED,
+    noticeText: INITIAL_NOTICE_TEXT,
+    serviceStatus: BOOT.serviceStatus || 'ok',
+    leadCaptureEnabled: INITIAL_LEAD_CAPTURE,
+    continueOverride: false,
   };
 
   function seedOpeningMessage() {
@@ -431,6 +439,10 @@
           return;
         }
         var prevStatus = state.convStatus;
+        if (data.canContinue === true && state.aiEnabled === false) {
+          state.continueOverride = true;
+          applyAiModeUi();
+        }
         state.convStatus = data.status || state.convStatus;
         state.assigneeAgentName = data.assigneeAgentName || state.assigneeAgentName;
         if (data.leadCaptured) state.leadCaptured = true;
@@ -524,9 +536,42 @@
     }
   }
 
+  function isAiUsable() {
+    return state.aiEnabled !== false || state.continueOverride === true;
+  }
+
+  function applyAiModeUi() {
+    var available = isAiUsable();
+    if (els.textarea) {
+      els.textarea.disabled = !available;
+      els.textarea.placeholder = available
+        ? '请输入您想咨询的问题，按 Enter 发送，Shift+Enter 换行…'
+        : 'AI 客服暂停服务，请留下联系方式';
+    }
+    if (els.sendBtn) {
+      els.sendBtn.style.display = available ? '' : 'none';
+    }
+    updateSendBtn();
+    if (!els.composer) return;
+    var banner = els.composer.querySelector('.od-suspend-banner');
+    if (!available && state.noticeText) {
+      if (!banner) {
+        banner = document.createElement('div');
+        banner.className = 'od-suspend-banner';
+        banner.style.cssText =
+          'margin:0 0 10px;padding:9px 12px;border-radius:10px;background:#FEF3C7;color:#92400E;font-size:13px;line-height:1.5;';
+        els.composer.insertBefore(banner, els.composer.firstChild);
+      }
+      banner.textContent = state.noticeText;
+      banner.style.display = 'block';
+    } else if (banner) {
+      banner.style.display = 'none';
+    }
+  }
+
   function updateSendBtn() {
     if (!els.sendBtn || !els.textarea) return;
-    els.sendBtn.disabled = state.sending || !els.textarea.value.trim();
+    els.sendBtn.disabled = state.sending || !isAiUsable() || !els.textarea.value.trim();
   }
 
   function updateStatusBanner() {
@@ -1152,7 +1197,7 @@
 
   function sendMessage(rawText) {
     var text = String(rawText || '').trim();
-    if (!text || state.sending) return;
+    if (!text || state.sending || !isAiUsable()) return;
 
     state.sending = true;
     state.followups = [];
@@ -1301,6 +1346,18 @@
             })
             .then(function (errBody) {
               clearTimeout(timeoutId);
+              var code = errBody && errBody.code;
+              if (
+                code === 'QUOTA_EXHAUSTED' ||
+                code === 'SUBSCRIPTION_EXPIRED' ||
+                code === 'TENANT_SUSPENDED' ||
+                code === 'DAILY_LIMIT_REACHED'
+              ) {
+                state.aiEnabled = false;
+                state.serviceStatus = code;
+                state.noticeText = (errBody && errBody.message) || state.noticeText;
+                applyAiModeUi();
+              }
               finalize({
                 reply:
                   (errBody && errBody.message) ||
@@ -1816,6 +1873,7 @@
       messages: messages,
       jumpBtn: jumpBtn,
       inlinePhoneWrap: inlinePhoneWrap,
+      composer: composer,
       textarea: textarea,
       sendBtn: sendBtn,
       statusBar: null,
@@ -1828,6 +1886,11 @@
     renderInlinePhoneSlot();
     renderMessages(true);
     updateSendBtn();
+    applyAiModeUi();
+    if (!isAiUsable() && state.conversationId && state.syncToken) {
+      // Resume check: only the server's sync response (canContinue) may re-enable the input.
+      pollHumanMessages();
+    }
 
     if (state.convStatus === 'human_active' || state.convStatus === 'handoff_pending') {
       scheduleHumanSync(true);

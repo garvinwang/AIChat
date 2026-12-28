@@ -36,7 +36,7 @@ fn bad_payload_response() -> Response {
     (StatusCode::BAD_REQUEST, Json(json!({ "message": "Invalid chat payload" }))).into_response()
 }
 
-fn prepare_error_response(err: ApiError) -> Response {
+pub(crate) fn prepare_error_response(err: ApiError) -> Response {
     let status = err.status_code();
     let message = match &err {
         ApiError::Coded { message, .. } => message.clone(),
@@ -70,7 +70,7 @@ fn has_admin_backstage_auth(headers: &HeaderMap) -> bool {
     false
 }
 
-fn build_ai_payload(session: &ChatSession, message: &str, current_url: Option<&str>) -> Value {
+pub(crate) fn build_ai_payload(session: &ChatSession, message: &str, current_url: Option<&str>) -> Value {
     let mut payload = json!({
         "tenantId": session.tenant_id,
         "siteId": session.site_id,
@@ -336,7 +336,7 @@ fn build_stream_done_event(
     Value::Object(out)
 }
 
-async fn stream_producer(
+pub(crate) async fn stream_producer(
     pool: PgPool,
     gateway: Arc<ProviderGateway>,
     session: ChatSession,
@@ -500,6 +500,7 @@ pub async fn chat_stream_handler(
         &input,
         &req_info,
         &state.ai,
+        false,
     )
     .await
     {
@@ -530,4 +531,179 @@ pub async fn chat_stream_handler(
     h.insert(CONNECTION, HeaderValue::from_static("keep-alive"));
     h.insert("x-accel-buffering", HeaderValue::from_static("no"));
     resp
+}
+
+// ---------------------------------------------------------------------------
+// Sandbox preview endpoints (authenticated console preview; never billed)
+// ---------------------------------------------------------------------------
+
+async fn sandbox_authorize(
+    state: &Arc<AppState>,
+    headers: &HeaderMap,
+    peer: &SocketAddr,
+    site_key: &str,
+) -> Result<crate::auth::Actor, ApiError> {
+    let ip = crate::auth::client_ip(headers, peer);
+    let actor = crate::auth::require_auth(state, headers, &["read"], &ip).await?;
+    let loaded = crate::widget::load_site_by_key(&state.db, site_key).await?;
+    if loaded.site.tenant_id.to_string() != actor.tenant_id {
+        return Err(ApiError::NotFound("Site not found".into()));
+    }
+    Ok(actor)
+}
+
+/// POST /api/v1/sandbox/chat/stream
+pub async fn sandbox_chat_stream_handler(
+    State(state): State<Arc<AppState>>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    let raw_input: SessionInput = match serde_json::from_slice(&body) {
+        Ok(v) => v,
+        Err(_) => return bad_payload_response(),
+    };
+    let input = match validate_chat_input(raw_input) {
+        Ok(i) => i,
+        Err(_) => return bad_payload_response(),
+    };
+    if let Err(err) = sandbox_authorize(&state, &headers, &peer, &input.raw.site_key).await {
+        return prepare_error_response(err);
+    }
+    let req_info = RequestInfo::from_headers(&headers, Some(peer.ip().to_string()));
+    let cfg = state.cfg.clone();
+    let crypto = Crypto::new(
+        cfg.master_key,
+        &cfg.jwt_secret,
+        &Crypto::resolve_sync_secret(&cfg.jwt_secret),
+    );
+    let Some(mut redis) = state.redis.clone() else {
+        return ApiError::Internal("redis unavailable".into()).into_response();
+    };
+    let session = match prepare_chat_session(
+        &state.db,
+        &mut redis,
+        &crypto,
+        &input,
+        &req_info,
+        &state.ai,
+        true,
+    )
+    .await
+    {
+        Ok(s) => s,
+        Err(err) => return prepare_error_response(err),
+    };
+    let (tx, rx) = tokio::sync::mpsc::unbounded_channel::<Bytes>();
+    let pool = state.db.clone();
+    let gateway = state.ai.clone();
+    let session2 = session.clone();
+    let message = input.raw.message.clone();
+    let current_url = input.raw.current_url.clone();
+    tokio::spawn(async move {
+        stream_producer(pool, gateway, session2, message, current_url, true, tx).await;
+    });
+    let stream = futures_util::stream::unfold(rx, |mut rx| async move {
+        rx.recv().await.map(|bytes| (Ok::<Bytes, std::convert::Infallible>(bytes), rx))
+    });
+    let mut resp = Response::new(Body::from_stream(stream));
+    *resp.status_mut() = StatusCode::OK;
+    let h = resp.headers_mut();
+    h.insert(CONTENT_TYPE, HeaderValue::from_static("text/event-stream; charset=utf-8"));
+    h.insert(CACHE_CONTROL, HeaderValue::from_static("no-cache, no-transform"));
+    h.insert(CONNECTION, HeaderValue::from_static("keep-alive"));
+    h.insert("x-accel-buffering", HeaderValue::from_static("no"));
+    resp
+}
+
+/// POST /api/v1/sandbox/chat (non-stream preview)
+pub async fn sandbox_chat_handler(
+    State(state): State<Arc<AppState>>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<Json<Value>, ApiError> {
+    let raw_input: SessionInput = serde_json::from_slice(&body)
+        .map_err(|_| ApiError::BadRequest("Invalid chat payload".into()))?;
+    let input = validate_chat_input(raw_input)
+        .map_err(|_| ApiError::BadRequest("Invalid chat payload".into()))?;
+    sandbox_authorize(&state, &headers, &peer, &input.raw.site_key).await?;
+    let req_info = RequestInfo::from_headers(&headers, Some(peer.ip().to_string()));
+    let cfg = state.cfg.clone();
+    let crypto = Crypto::new(
+        cfg.master_key,
+        &cfg.jwt_secret,
+        &Crypto::resolve_sync_secret(&cfg.jwt_secret),
+    );
+    let Some(mut redis) = state.redis.clone() else {
+        return Err(ApiError::Internal("redis unavailable".into()));
+    };
+    let session = prepare_chat_session(
+        &state.db,
+        &mut redis,
+        &crypto,
+        &input,
+        &req_info,
+        &state.ai,
+        true,
+    )
+    .await?;
+    let payload = build_ai_payload(&session, &input.raw.message, input.raw.current_url.as_deref());
+    let req = crate::ai_chat::ChatRequest::from_value(&payload).map_err(ApiError::Internal)?;
+    let ai_result = crate::ai_chat::respond_chat(&state.ai, &state.db, &req).await;
+    let engine_mode = ai_result.get("engineMode").and_then(|v| v.as_str()).unwrap_or("");
+    let billable = engine_mode.starts_with("llm(");
+    let persisted = persist_ai_result(
+        &state.db,
+        &session.tenant_id,
+        None,
+        &session.conversation_id,
+        &ai_result,
+        session.lead_captured,
+        session.turn_count,
+        billable,
+        true,
+    )
+    .await
+    .map_err(|e| ApiError::Internal(e.to_string()))?;
+    let mut out = Map::new();
+    out.insert("conversationId".into(), json!(session.conversation_id));
+    out.insert("syncToken".into(), json!(session.sync_token));
+    out.insert("messageId".into(), json!(persisted.message_id));
+    out.insert("status".into(), json!(persisted.next_status));
+    out.insert("reply".into(), ai_result.get("reply").cloned().unwrap_or_else(|| json!("")));
+    out.insert("confidence".into(), ai_result.get("confidence").cloned().unwrap_or(Value::Null));
+    out.insert("sentiment".into(), ai_result.get("sentiment").cloned().unwrap_or(Value::Null));
+    out.insert("handoff".into(), ai_result.get("handoff").cloned().unwrap_or(Value::Null));
+    out.insert("handoffReason".into(), ai_result.get("handoffReason").cloned().unwrap_or(Value::Null));
+    out.insert("citations".into(), ai_result.get("citations").cloned().unwrap_or_else(|| json!([])));
+    out.insert("toolCalls".into(), ai_result.get("toolCalls").cloned().unwrap_or_else(|| json!([])));
+    out.insert("followups".into(), ai_result.get("followups").cloned().unwrap_or_else(|| json!([])));
+    out.insert("showLeadCard".into(), json!(persisted.effective_show_lead_card));
+    out.insert("leadCaptured".into(), json!(persisted.final_lead_captured));
+    out.insert("engineMode".into(), json!(engine_mode));
+    out.insert(
+        "personaName".into(),
+        ai_result
+            .get("personaName")
+            .cloned()
+            .unwrap_or_else(|| json!(session.marketing_config.persona_name)),
+    );
+    out.insert(
+        "personaTitle".into(),
+        ai_result
+            .get("personaTitle")
+            .cloned()
+            .unwrap_or_else(|| json!(session.marketing_config.persona_title)),
+    );
+    if let Some(p) = &session.prompt_profile {
+        out.insert("promptId".into(), json!(p.id));
+        out.insert("promptName".into(), json!(p.name));
+        out.insert("promptVersion".into(), json!(p.version));
+    }
+    out.insert(
+        "kbHitCount".into(),
+        ai_result.get("kbHitCount").cloned().unwrap_or(json!(0)),
+    );
+    Ok(Json(Value::Object(out)))
 }

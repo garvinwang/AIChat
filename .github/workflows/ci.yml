@@ -173,3 +173,6 @@ jobs:
 
       - name: Billing ledger, status evaluation and chat gate suite
         run: python3 rust/scripts/test_billing_gate.py
+
+      - name: SaaS flow suite (apply -> activate -> login -> renewal -> platform ops)
+        run: python3 rust/scripts/test_saas_flow.py
