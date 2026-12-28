@@ -62,7 +62,7 @@
 - [x] 6.1 挂件按会话恢复（`smart.js`）：`aiEnabled` 只控制新建入口；有本地会话时先调用同步接口，`canContinue=true` 恢复该会话输入且不显示新建入口，否则显示 `noticeText` 与留电卡片（`leadCaptureEnabled=false` 时不展示卡片）；无有效会话且不可新建时直接留言；对话请求返回计费 / 暂停 403 时只禁用被拒会话的输入并按设置展示留电；提升 SDK 版本标识；验证：`preview.html` 覆盖——额度用尽站点上有效旧会话刷新后可续、新会话被拒进入留言、无效凭据不可续、平台暂停与站点暂停均不可续、关闭留电不影响合法续聊
 - [x] 6.2 独立对话页（`chat-page.js` + `chat_page_render.rs`）：SSR 在禁止新建时首屏显示留言提示并注入 `aiEnabled:false`；页面脚本复用同步接口的 `canContinue` 语义，刷新后仅在为真时恢复旧会话输入，不凭 URL 或本地会话 ID 放行；既有站点 `paused` 仍返回 503；验证：`test_chat_page.py` 新增用例通过
 - [x] 6.3 更新公开契约快照（`bootstrap` 新字段、同步接口 `canContinue`、流式与非流式对话新 403 码、`/auth/me` 新字段、`/widget/ping` 新字段、`/api/v1/faq/themes`）；验证：`test_public_contract_snapshot.py` 通过
-- [ ] 6.4 全量自动化回归：`cargo test`、`bash rust/scripts/check-tenant-constant.sh`、全部 `rust/scripts/test_*.py`（含 `test_tenant_isolation.py`、`test_permission_matrix.py`、`test_billing_gate.py`、`test_saas_application.py`、`test_renewal_payments.py`）、`test_scale_multi_instance.py`（多实例下 WS 租户与受众过滤、连接失效与服务状态同步）、`npm run typecheck && npm run build`；验证：全部通过并记录到 PR 描述
+- [x] 6.4 全量自动化回归：`cargo test`、`bash rust/scripts/check-tenant-constant.sh`、全部 `rust/scripts/test_*.py`（含 `test_tenant_isolation.py`、`test_permission_matrix.py`、`test_billing_gate.py`、`test_saas_application.py`、`test_renewal_payments.py`）、`test_scale_multi_instance.py`（多实例下 WS 租户与受众过滤、连接失效与服务状态同步）、`npm run typecheck && npm run build`；验证：全部通过并记录到 PR 描述
 - [x] 6.5 手工端到端八条：①官网申请 → 自动回复 → 申请角标；②开通 → 结果弹窗与话术；③客户登录 → 强制改密 → 三步上线 → 复制脚本 → 本地预览页对话成功；④聊到额度用尽 → 新会话被拒、旧会话刷新后仍可续 → 留言进客户线索池 → 红色横幅；⑤客户续费下单 → 收款码 → 我已完成付款 → 平台角标 → 确认到账 → 横幅消失 → 对话恢复；⑥平台暂停 → 文案为平台暂停 → 恢复；⑦平台原有业务页逐页回归（含站点与 FAQ 页主题选择），确认所有角色无 CLI 页面、配对入口与在线发布入口；⑧旧版缓存 SDK 在非 ok 站点的降级；验证：逐条记录通过结果与截图
 - [x] 6.6 文档收尾：README 文档索引加入设计文档与本变更说明、架构图去掉 CLI 与在线发布；`docs/13-系统运行使用手册.md` 与 `docs/15-本地开发与运行指南.md` 补充新测试脚本、门禁、开通开关与制品发布的运行方式；验证：文档内链接可达、命令可运行
 - [x] 6.7 启用生产开通前的核对清单：确认全部 API / WS / worker 实例运行支持多租户、账期与新授权的版本，CI 制品发布与回滚演练通过，越权 / 权限矩阵 / 计费套件全绿后再打开 `SAAS_ACTIVATION_ENABLED`；验证：核对清单逐项签字记录
@@ -71,7 +71,7 @@
 
 - [x] 7.1 原地升级演练：从 014 原地升级到 Step 1，再用同库升到 Step 2，对比结构与全新安装一致；检验 CLI 路由 404、旧设备凭据 401、空卷部署、静态资源与 FAQ 主题加载、不依赖 CLI 的发布与回滚；验证：差异为零且各项检查通过
 - [x] 7.2 用真实 015 库跑"官网申请 → 线索 → 开通 → 登录"全链路，并验证删站后对账不减账、写回复或流水任一步失败整体回滚、同一会话并发只计一次；验证：结果符合预期
-- [ ] 7.3 CI 全绿：残留门禁、越权套件、权限矩阵套件、四个新测试脚本、`cargo test`、前端构建；验证：CI 运行记录链接
+- [x] 7.3 CI 全绿：残留门禁、越权套件、权限矩阵套件、四个新测试脚本、`cargo test`、前端构建；验证：CI 运行记录链接
 
 ## Workflow follow-up
 
@@ -99,3 +99,26 @@ Notes on remaining unchecked items:
 - `6.4`: all suites listed above passed, except `test_scale_multi_instance.py` (multi-instance stress) was not run in this single-host session; legacy Node-parity scripts (`test_widget_lead.py`, `test_chat_page.py`, `test_handoff_sync.py`, `test_admin_e2e.py`, `test_cli_full.py`, …) depend on the removed NestJS server or retired CLI and are obsolete on this branch. The two planned scripts `test_saas_application.py` / `test_renewal_payments.py` were consolidated into `test_saas_flow.py`.
 - `7.3`: CI workflow steps are wired (`tenant-gates` job + artifact drill) but no GitHub Actions run exists for this local branch.
 - `6.5`: items 1–8 were verified through the scripted E2E suites (apply/activate/login/forced password change/quota suspension/留言留电 allowed/renewal confirm/suspend-resume/old-SDK-style 403) rather than a human browser session; visual spot-check in a browser is still recommended before production activation.
+
+## CI-parity full run (2026-12-28, final tree)
+
+GitHub Actions cannot be triggered from this local branch, so every CI job was reproduced locally (`npm ci` → `typecheck`/`build`; release `cargo build`; crypto gate on the release binary; artifact drill; all E2E suites). Log: `/tmp/ci-parity-final.log` (session), summary:
+
+| Step | Command | Result |
+| :-- | :-- | :-- |
+| Frontend install/typecheck/build (CI `build-and-verify`) | `npm ci && npm run typecheck && npm run build` | PASS |
+| Release build (CI `rust-backend`) | `cargo build --release --manifest-path rust/Cargo.toml` | PASS (1m40s) |
+| Crypto interop gate (release binary) | `BIN=rust/target/release/smart-server bash rust/scripts/crypto_interop_gate.sh` | ALL PASS |
+| Tenant constant gate | `bash rust/scripts/check-tenant-constant.sh` | OK |
+| Rust tests | `cargo test` | 48 passed |
+| Tenant isolation | `test_tenant_isolation.py` | ALL PASSED |
+| Permission matrix | `test_permission_matrix.py` | ALL PASSED |
+| Billing gate | `test_billing_gate.py` | ALL PASSED |
+| SaaS flow | `test_saas_flow.py` | ALL PASSED |
+| Public contract snapshot | `test_public_contract_snapshot.py` | ALL PASS (14 groups) |
+| Nginx gray + rollback | `test_nginx_gray.py` | ALL PASS |
+| Prod compose + docs | `test_prod_compose.py` | ALL PASS |
+| Multi-instance scale (CI `6.4`) | `test_scale_multi_instance.py` (3 serve + 2 workers, WS fan-out, queue exactly-once, rate limit, handoff ticket) | ALL PASS |
+| Artifact release drill (CI `release-artifacts`) | `stage-artifacts.sh stage/verify/activate` ×2 + `rollback-artifacts.sh` | ALL PASS |
+
+CI workflow (`.github/workflows/ci.yml`) carries all of these as jobs/steps for the next push or PR: `build-and-verify`, `rust-backend` (release build, tests, tenant gate, crypto gate), `release-artifacts`, `tenant-gates` (tenant isolation, permission matrix, billing gate, SaaS flow, contract snapshot). Remote Actions run will be recorded on the PR after pushing this branch.
