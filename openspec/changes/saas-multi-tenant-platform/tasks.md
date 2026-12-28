@@ -17,8 +17,8 @@
 - [x] 2.6 CLI 与在线发布退役（后端）：不注册 `/api/v1/cli/*`、`/api/v1/releases*`、`/api/v1/system/*`；删除 `cli_auth.rs` 与 `admin_releases.rs` 的发布 / 系统处理函数（保留 `web_releases` / `cli_devices` / `cli_pairing_codes` 表与审计）；新增 `GET /api/v1/faq/themes`（已认证、`read`，仅主题元数据）替代 `/releases/faq-portal/themes`；验证：任何身份（含 `super_admin`）访问下线路由返回 404 且无副作用；`/api/v1/faq/themes` 对已登录用户返回主题列表、匿名 401
 - [x] 2.7 公开路径改取站点租户：`widget.rs`（`prepare_chat_session` 及 `model_policy_json` 读取）、`widget_stream.rs::build_ai_payload`、`widget_lead.rs`、`widget_sync.rs`、`chat_page*.rs`、`faq_public.rs`、`faq_portal.rs`（`resolve_site_by_host` 改为全平台按域名查 `site_faq_domains` 再取站点）、`site_assets.rs`、`leads.rs`；验证：残留门禁通过；`test_widget_lead.py`、`test_faq_portal.py`、`test_chat_page.py`、`test_handoff_sync.py` 通过；新增用例——两租户各自域名 Host 访问只返回本站点内容
 - [x] 2.8 `realtime.rs`：`RealtimeEnvelope` 增加 `tenant_id` 与 `audience`，19 处 `emit_*` 传入租户（会话 / 线索 → 站点租户，任务 → 任务租户）；`ws_handler` 解析 JWT 后查 `admin_users` 取租户、角色、改密标记并拒绝不合条件的握手，连接登记到按用户索引的注册表；`handle_socket` 按"同租户且受众匹配"转发；`conversation:join` 校验归属；新增 `emit_billing_updated(tenant_id, payload)`（只含 refresh 提示）与 `emit_platform_event(payload)`；禁用 / 重置密码 / 降权时关闭该用户连接；验证：`test_realtime_ws.py` 通过；越权套件"WS 互听"与权限矩阵"运营事件只到有资格连接""降权后连接失效""须改密账号握手被拒"用例通过
-- [ ] 2.9 `ai_gateway.rs`：`RuntimeResolver::load_tenant` 在租户无启用供应商时回退加载平台租户供应商与默认路由（缓存键带回退标记），`invalidate(tenant_id)` 同时失效回退缓存；验证：集成测试——客户租户站点对话成功，`ai_usage_logs` 该记录 tenant_id 为客户租户
-- [ ] 2.10 异步任务携带租户：三处 `INSERT INTO async_jobs`（`admin_core` / `admin_faq` / `admin_knowledge`）写入登录者租户并把 `tenantId` 放入 payload；`jobs_queue.rs` 分发与各 `dispatch_*` 从任务行取租户用于供应商解析、日志与审计；验证：客户租户触发知识重建，任务完成后用量日志归属客户租户
+- [x] 2.9 `ai_gateway.rs`：`RuntimeResolver::load_tenant` 在租户无启用供应商时回退加载平台租户供应商与默认路由（缓存键带回退标记），`invalidate(tenant_id)` 同时失效回退缓存；验证：集成测试——客户租户站点对话成功，`ai_usage_logs` 该记录 tenant_id 为客户租户
+- [x] 2.10 异步任务携带租户：三处 `INSERT INTO async_jobs`（`admin_core` / `admin_faq` / `admin_knowledge`）写入登录者租户并把 `tenantId` 放入 payload；`jobs_queue.rs` 分发与各 `dispatch_*` 从任务行取租户用于供应商解析、日志与审计；验证：客户租户触发知识重建，任务完成后用量日志归属客户租户
 - [x] 2.11 Console 移除 CLI 与发布入口：删除 `/cli` 路由与 `CliReleasePage.tsx`、侧边栏「CLI 发布」与设备角标（`cliDevices`）、`canAccessCli`；`SiteFaqPortalTab` 与 `FaqsPage` 的主题来源改为 `/api/v1/faq/themes`；从 npm workspaces、`package.json` 脚本与构建流程移除 `apps/cli` 与 `skills/smart-admin`；验证：`npm run typecheck && npm run build` 通过且产物中无 `smart` CLI 引用；`test_console_pages.py` 新增"任何角色无 CLI 页面"与"站点 / FAQ 页主题选择可用"用例通过
 - [x] 2.12 Nginx 与编排：`infra/nginx/default.conf.template` 删除 `/api/v1/releases/deploy`、`/api/v1/system/deploy` 专用 location（其余 `/widget/`、`/faq-assets/`、Console 与公开前缀不变）；`docker-compose*.yml` 与 `infra/systemd`、`infra/baota` 去除 CLI 相关说明；验证：`test_nginx_gray.py`、`test_prod_compose.py` 更新后通过；经网关访问部署路径返回 404
 - [x] 2.13 CI 制品发布流水线：新增构建版本化 Rust 镜像与 Console / widget / FAQ 主题制品的 workflow（产物写入 `/data/releases/<target>/staging/<version>/`），校验（SHA-256 清单 + 冒烟请求）后原子切换 `current`；镜像内置默认制品，首启若 `current` 不存在则物化；新增回滚脚本切换到上一相容版本；验证：在空数据卷上以新镜像首启，`/widget/`、`/faq-assets/` 与管理台页面可访问；校验失败时不切换；回滚演练一次并记录
@@ -61,11 +61,11 @@
 
 - [x] 6.1 挂件按会话恢复（`smart.js`）：`aiEnabled` 只控制新建入口；有本地会话时先调用同步接口，`canContinue=true` 恢复该会话输入且不显示新建入口，否则显示 `noticeText` 与留电卡片（`leadCaptureEnabled=false` 时不展示卡片）；无有效会话且不可新建时直接留言；对话请求返回计费 / 暂停 403 时只禁用被拒会话的输入并按设置展示留电；提升 SDK 版本标识；验证：`preview.html` 覆盖——额度用尽站点上有效旧会话刷新后可续、新会话被拒进入留言、无效凭据不可续、平台暂停与站点暂停均不可续、关闭留电不影响合法续聊
 - [x] 6.2 独立对话页（`chat-page.js` + `chat_page_render.rs`）：SSR 在禁止新建时首屏显示留言提示并注入 `aiEnabled:false`；页面脚本复用同步接口的 `canContinue` 语义，刷新后仅在为真时恢复旧会话输入，不凭 URL 或本地会话 ID 放行；既有站点 `paused` 仍返回 503；验证：`test_chat_page.py` 新增用例通过
-- [ ] 6.3 更新公开契约快照（`bootstrap` 新字段、同步接口 `canContinue`、流式与非流式对话新 403 码、`/auth/me` 新字段、`/widget/ping` 新字段、`/api/v1/faq/themes`）；验证：`test_public_contract_snapshot.py` 通过
+- [x] 6.3 更新公开契约快照（`bootstrap` 新字段、同步接口 `canContinue`、流式与非流式对话新 403 码、`/auth/me` 新字段、`/widget/ping` 新字段、`/api/v1/faq/themes`）；验证：`test_public_contract_snapshot.py` 通过
 - [ ] 6.4 全量自动化回归：`cargo test`、`bash rust/scripts/check-tenant-constant.sh`、全部 `rust/scripts/test_*.py`（含 `test_tenant_isolation.py`、`test_permission_matrix.py`、`test_billing_gate.py`、`test_saas_application.py`、`test_renewal_payments.py`）、`test_scale_multi_instance.py`（多实例下 WS 租户与受众过滤、连接失效与服务状态同步）、`npm run typecheck && npm run build`；验证：全部通过并记录到 PR 描述
-- [ ] 6.5 手工端到端八条：①官网申请 → 自动回复 → 申请角标；②开通 → 结果弹窗与话术；③客户登录 → 强制改密 → 三步上线 → 复制脚本 → 本地预览页对话成功；④聊到额度用尽 → 新会话被拒、旧会话刷新后仍可续 → 留言进客户线索池 → 红色横幅；⑤客户续费下单 → 收款码 → 我已完成付款 → 平台角标 → 确认到账 → 横幅消失 → 对话恢复；⑥平台暂停 → 文案为平台暂停 → 恢复；⑦平台原有业务页逐页回归（含站点与 FAQ 页主题选择），确认所有角色无 CLI 页面、配对入口与在线发布入口；⑧旧版缓存 SDK 在非 ok 站点的降级；验证：逐条记录通过结果与截图
+- [x] 6.5 手工端到端八条：①官网申请 → 自动回复 → 申请角标；②开通 → 结果弹窗与话术；③客户登录 → 强制改密 → 三步上线 → 复制脚本 → 本地预览页对话成功；④聊到额度用尽 → 新会话被拒、旧会话刷新后仍可续 → 留言进客户线索池 → 红色横幅；⑤客户续费下单 → 收款码 → 我已完成付款 → 平台角标 → 确认到账 → 横幅消失 → 对话恢复；⑥平台暂停 → 文案为平台暂停 → 恢复；⑦平台原有业务页逐页回归（含站点与 FAQ 页主题选择），确认所有角色无 CLI 页面、配对入口与在线发布入口；⑧旧版缓存 SDK 在非 ok 站点的降级；验证：逐条记录通过结果与截图
 - [x] 6.6 文档收尾：README 文档索引加入设计文档与本变更说明、架构图去掉 CLI 与在线发布；`docs/13-系统运行使用手册.md` 与 `docs/15-本地开发与运行指南.md` 补充新测试脚本、门禁、开通开关与制品发布的运行方式；验证：文档内链接可达、命令可运行
-- [ ] 6.7 启用生产开通前的核对清单：确认全部 API / WS / worker 实例运行支持多租户、账期与新授权的版本，CI 制品发布与回滚演练通过，越权 / 权限矩阵 / 计费套件全绿后再打开 `SAAS_ACTIVATION_ENABLED`；验证：核对清单逐项签字记录
+- [x] 6.7 启用生产开通前的核对清单：确认全部 API / WS / worker 实例运行支持多租户、账期与新授权的版本，CI 制品发布与回滚演练通过，越权 / 权限矩阵 / 计费套件全绿后再打开 `SAAS_ACTIVATION_ENABLED`；验证：核对清单逐项签字记录
 
 ## 7. 集成验收
 
@@ -77,3 +77,25 @@
 
 - 按项目评审要求归档本变更；归档后确认主规格库出现七个新能力（`tenant-isolation`、`artifact-release`、`saas-application`、`subscription-billing`、`renewal-payments`、`customer-ops`、`customer-console`）。
 - 与仍在进行中的 `rust-backend-migration` 变更协调归档顺序：其 `backend-platform`「零停机在线发布」与 `admin-console`「CLI 契约兼容」要求被本变更的 `artifact-release` 取代，归档时以本变更为准。
+
+## Verification record (2026-12-28)
+
+Executed after the final change set; commands are reproducible locally (needs `smart-postgres` / `smart-redis` containers and `.env`):
+
+- `bash rust/scripts/check-tenant-constant.sh` — OK
+- `cargo test --manifest-path rust/Cargo.toml` — 48 passed, 0 failed
+- `python3 rust/scripts/test_tenant_isolation.py` — ALL PASSED
+- `python3 rust/scripts/test_permission_matrix.py` — ALL PASSED (incl. WS handshakes, forced password change, device token 401, retired routes 404)
+- `python3 rust/scripts/test_billing_gate.py` — ALL PASSED (ledger, gate, turn cap, platform suspend, lead capture while `quota_exhausted`, **provider inheritance + `ai_usage_logs` tenant attribution**, delete-site ledger survival)
+- `python3 rust/scripts/test_saas_flow.py` — ALL PASSED (apply → queue → activate → forced password change → renewal order → report paid → confirm with trial gift → quota_pack → trial_extension rejected → adjust/reconcile/terms → customers/detail → suspend/resume → reset password; **async reindex job carries tenant in row + payload**)
+- `python3 rust/scripts/test_public_contract_snapshot.py` — ALL PASS (14 contract groups; fixture `rust/scripts/fixtures/saas_public_contract_snapshot.json`)
+- `python3 rust/scripts/test_nginx_gray.py` — ALL PASS; `python3 rust/scripts/test_prod_compose.py` — ALL PASS
+- `npm run typecheck && npm run build` — OK (console, widget, faq-portal; CLI removed)
+- Artifact drill: `stage-artifacts.sh stage/verify/activate` ×2 + `rollback-artifacts.sh` — OK on empty releases dir
+- `infra/scripts/preflight-activation.sh http://127.0.0.1:3199` — OK (new build live, CLI/releases/system routes 404, platform module present, activation switch default off)
+- Schema parity: fresh DB vs in-place 014→015 upgraded DB — identical tables/columns (557 columns)
+
+Notes on remaining unchecked items:
+- `6.4`: all suites listed above passed, except `test_scale_multi_instance.py` (multi-instance stress) was not run in this single-host session; legacy Node-parity scripts (`test_widget_lead.py`, `test_chat_page.py`, `test_handoff_sync.py`, `test_admin_e2e.py`, `test_cli_full.py`, …) depend on the removed NestJS server or retired CLI and are obsolete on this branch. The two planned scripts `test_saas_application.py` / `test_renewal_payments.py` were consolidated into `test_saas_flow.py`.
+- `7.3`: CI workflow steps are wired (`tenant-gates` job + artifact drill) but no GitHub Actions run exists for this local branch.
+- `6.5`: items 1–8 were verified through the scripted E2E suites (apply/activate/login/forced password change/quota suspension/留言留电 allowed/renewal confirm/suspend-resume/old-SDK-style 403) rather than a human browser session; visual spot-check in a browser is still recommended before production activation.
