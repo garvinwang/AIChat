@@ -1,0 +1,1136 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>客户聊天 AI 决策链路 · 交互探索版</title>
+<script src="./assets/mermaid.min.js"></script>
+<style>
+:root{
+  --brand:#0F62FE; --brand-dark:#0943B5; --brand-soft:#EAF1FE;
+  --ink:#0F172A; --muted:#64748B; --bg:#F1F5F9; --card:#FFFFFF;
+  --border:#E2E8F0; --amber:#F59E0B; --green:#16A34A; --red:#DC2626;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",Inter,sans-serif;background:var(--bg);color:var(--ink);font-size:14px;line-height:1.6}
+/* ---------- header ---------- */
+header{position:sticky;top:0;z-index:50;background:#fff;border-bottom:1px solid var(--border);box-shadow:0 2px 10px rgba(15,23,42,.05);padding:10px 18px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.hd-title{font-size:17px;font-weight:800;letter-spacing:.2px}
+.hd-title em{font-style:normal;color:var(--brand)}
+.hd-sub{font-size:11.5px;color:var(--muted);margin-top:1px}
+#tabs{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto}
+.tab{border:1px solid var(--border);background:#F8FAFC;color:#334155;border-radius:999px;padding:6px 13px;font-size:12.5px;font-weight:600;cursor:pointer;transition:all .15s;white-space:nowrap}
+.tab:hover{border-color:var(--brand);color:var(--brand)}
+.tab.on{background:var(--brand);border-color:var(--brand);color:#fff;box-shadow:0 4px 12px rgba(15,98,254,.3)}
+#tourBtn{border:none;background:linear-gradient(135deg,#F59E0B,#EA580C);color:#fff;border-radius:999px;padding:7px 15px;font-size:12.5px;font-weight:700;cursor:pointer;box-shadow:0 4px 12px rgba(234,88,12,.3);white-space:nowrap}
+#tourBtn:hover{filter:brightness(1.06)}
+/* ---------- hint ---------- */
+#hint{max-width:1240px;margin:12px auto 0;padding:8px 16px;background:var(--brand-soft);border:1px solid rgba(15,98,254,.18);border-radius:10px;color:#1E40AF;font-size:12.5px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+#hint .k{background:#fff;border:1px solid var(--border);border-radius:6px;padding:0 6px;font-size:11px;font-weight:700}
+/* ---------- layout ---------- */
+main{max-width:1240px;margin:0 auto;padding:10px 18px 90px}
+.view{display:none}
+.view.active{display:block;animation:fadein .2s ease}
+@keyframes fadein{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+.vhead{margin:16px 2px 4px;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.vhead h2{margin:0;font-size:19px;font-weight:800}
+.vhead .vdesc{font-size:12.5px;color:var(--muted)}
+.card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:16px 18px;margin:12px 0;box-shadow:0 1px 4px rgba(15,23,42,.04)}
+.card h3{margin:0 0 10px;font-size:14.5px;font-weight:800;display:flex;align-items:center;gap:7px}
+.card h3 .badge{font-size:11px;font-weight:600;color:var(--brand);background:var(--brand-soft);padding:2px 8px;border-radius:999px}
+.diagram{overflow:auto;padding:6px 2px}
+.diagram svg{max-width:100%;height:auto}
+.mmd-err{background:#FEF2F2;border:1px solid #FECACA;color:#991B1B;border-radius:10px;padding:10px 14px;font-size:12.5px;white-space:pre-wrap}
+/* mermaid node interactions */
+g.node.clickable{cursor:pointer}
+g.node.clickable:hover rect,g.node.clickable:hover polygon,g.node.clickable:hover circle{stroke:var(--brand)!important;stroke-width:2.4px!important}
+g.node.tour-active rect,g.node.tour-active polygon{stroke:var(--amber)!important;stroke-width:3.2px!important;filter:drop-shadow(0 0 6px rgba(245,158,11,.65))}
+.cluster rect{rx:12px}
+/* ---------- tables ---------- */
+.tbl{width:100%;border-collapse:collapse;font-size:12.8px}
+.tbl th{background:#F8FAFC;color:#475569;text-align:left;padding:8px 10px;border-bottom:2px solid var(--border);font-weight:700;white-space:nowrap}
+.tbl td{padding:8px 10px;border-bottom:1px solid #EEF2F7;vertical-align:top}
+.tbl tr.main{cursor:pointer}
+.tbl tr.main:hover td{background:#F8FAFC}
+.tbl tr.detail td{background:#F8FAFC;border-bottom:2px solid var(--border)}
+.tbl tr.detail{display:none}
+.tbl tr.detail.open{display:table-row}
+code{background:#F1F5F9;color:#0F172A;padding:1px 5px;border-radius:5px;font-size:12px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.ref{color:#6366F1;font-size:11.5px;font-family:ui-monospace,Menlo,monospace}
+/* ---------- chips / filters ---------- */
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
+.chip{border:1px solid var(--border);background:#fff;color:#475569;border-radius:999px;padding:3px 11px;font-size:12px;font-weight:600;cursor:pointer}
+.chip.on{background:var(--brand);border-color:var(--brand);color:#fff}
+.search{width:100%;max-width:420px;border:1px solid var(--border);border-radius:10px;padding:8px 12px;font-size:13px;outline:none;margin-bottom:6px}
+.search:focus{border-color:var(--brand);box-shadow:0 0 0 3px rgba(15,98,254,.12)}
+/* ---------- accordion ---------- */
+details.acc{border:1px solid var(--border);border-radius:10px;margin:7px 0;background:#fff;overflow:hidden}
+details.acc summary{cursor:pointer;padding:9px 13px;font-weight:700;font-size:13px;list-style:none;display:flex;gap:8px;align-items:center;background:#F8FAFC}
+details.acc summary::-webkit-details-marker{display:none}
+details.acc summary::before{content:"▸";color:var(--brand);transition:transform .15s}
+details.acc[open] summary::before{transform:rotate(90deg)}
+details.acc .acc-body{padding:10px 14px;font-size:12.8px;border-top:1px solid #EEF2F7}
+details.acc .acc-body ul{margin:6px 0;padding-left:18px}
+details.acc .acc-body li{margin:3px 0}
+/* ---------- misc ---------- */
+.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;font-size:12.5px;margin:6px 0}
+.kv b{color:#475569;font-weight:600;white-space:nowrap}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media (max-width:900px){.grid2{grid-template-columns:1fr}}
+.note{font-size:12px;color:var(--muted);background:#F8FAFC;border:1px dashed var(--border);border-radius:10px;padding:8px 12px;margin-top:8px}
+.formula{font-family:ui-monospace,Menlo,monospace;background:#0F172A;color:#E2E8F0;border-radius:10px;padding:10px 14px;font-size:12.5px;margin:8px 0;overflow:auto}
+.legend{display:flex;gap:8px;flex-wrap:wrap;font-size:11.5px;color:#475569;margin-top:4px}
+.legend span{display:inline-flex;align-items:center;gap:5px}
+.dot{width:9px;height:9px;border-radius:3px;display:inline-block}
+/* ---------- drawer ---------- */
+#mask{position:fixed;inset:0;background:rgba(15,23,42,.35);opacity:0;pointer-events:none;transition:opacity .2s;z-index:90}
+#mask.on{opacity:1;pointer-events:auto}
+#drawer{position:fixed;top:0;right:0;bottom:0;width:420px;max-width:92vw;background:#fff;z-index:95;box-shadow:-12px 0 40px rgba(15,23,42,.18);transform:translateX(105%);transition:transform .22s cubic-bezier(.22,1,.36,1);display:flex;flex-direction:column}
+#drawer.open{transform:translateX(0)}
+.dr-head{padding:16px 18px 12px;border-bottom:2px solid var(--brand);background:linear-gradient(135deg,var(--brand) 0%,var(--brand-dark) 100%);color:#fff}
+.dr-head .dr-ic{font-size:22px}
+.dr-head h3{margin:4px 0 2px;font-size:16px;font-weight:800}
+.dr-head .dr-mod{font-size:11.5px;opacity:.85}
+.dr-body{padding:14px 18px 30px;overflow-y:auto;flex:1}
+.dr-body h4{margin:14px 0 6px;font-size:12px;color:var(--brand);text-transform:uppercase;letter-spacing:.6px}
+.dr-body p{margin:6px 0;font-size:13px}
+.dr-body ul{margin:6px 0;padding-left:18px;font-size:12.8px}
+.dr-body li{margin:4px 0}
+.dr-close{position:absolute;top:12px;right:12px;width:30px;height:30px;border:none;border-radius:8px;background:rgba(255,255,255,.16);color:#fff;font-size:15px;cursor:pointer}
+.dr-close:hover{background:rgba(255,255,255,.3)}
+.dr-sec{background:#F8FAFC;border:1px solid var(--border);border-radius:10px;padding:8px 12px;margin:6px 0}
+/* ---------- tour bar ---------- */
+#tourbar{position:fixed;left:50%;bottom:18px;transform:translateX(-50%) translateY(120px);z-index:80;background:#fff;border:1px solid var(--border);border-radius:14px;box-shadow:0 12px 40px rgba(15,23,42,.22);padding:10px 14px;display:flex;align-items:center;gap:10px;transition:transform .25s;max-width:94vw}
+#tourbar.on{transform:translateX(-50%) translateY(0)}
+#tourCap{font-size:12.5px;max-width:420px;color:#334155}
+#tourStep{font-size:11px;font-weight:800;color:var(--amber);white-space:nowrap}
+.tbtn{border:1px solid var(--border);background:#F8FAFC;border-radius:8px;padding:5px 12px;font-size:12px;font-weight:700;cursor:pointer;color:#334155}
+.tbtn.primary{background:var(--amber);border-color:var(--amber);color:#fff}
+.tbtn:hover{filter:brightness(.96)}
+#offlineBanner{display:none;margin:14px auto 0;max-width:1240px;padding:10px 16px;background:#FEF3C7;border:1px solid #FCD34D;border-radius:10px;color:#92400E;font-size:12.5px}
+footer{max-width:1240px;margin:20px auto 40px;padding:0 18px;font-size:11.5px;color:#94A3B8}
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <div class="hd-title">客户聊天 <em>AI 决策链路</em> · 交互探索版</div>
+    <div class="hd-sub">AIChat smart-server · 一条访客消息背后的完整逻辑</div>
+  </div>
+  <nav id="tabs"></nav>
+  <button id="tourBtn" title="自动逐步走一遍主链路（仅全景视图）">▶ 演示模式</button>
+</header>
+
+<div id="offlineBanner">⚠️ 本地图表引擎 <code>docs/assets/mermaid.min.js</code> 未加载， diagrams 将不可用，但全部文字内容仍可阅读。可尝试联网后刷新。</div>
+<div id="hint">💡 <b>用法</b>：点击图中任意 <span class="k">节点</span> 查看细节 → 右侧滑出详情（含精确阈值与代码位置）；顶部 <span class="k">标签页</span> 切换场景；<span class="k">▶ 演示模式</span> 自动沿主链路走一遍；<span class="k">Esc</span> 关闭详情。</div>
+
+<main id="views"></main>
+
+<div id="mask"></div>
+<aside id="drawer">
+  <button class="dr-close" id="drClose">✕</button>
+  <div class="dr-head">
+    <div class="dr-ic" id="drIc">🔹</div>
+    <h3 id="drTitle">—</h3>
+    <div class="dr-mod" id="drMod"></div>
+  </div>
+  <div class="dr-body" id="drBody"></div>
+</aside>
+
+<div id="tourbar">
+  <span id="tourStep">1/22</span>
+  <span id="tourCap">—</span>
+  <button class="tbtn" id="tourPrev">← 上一步</button>
+  <button class="tbtn primary" id="tourPlay">⏸ 暂停</button>
+  <button class="tbtn" id="tourNext">下一步 →</button>
+  <button class="tbtn" id="tourExit">退出</button>
+</div>
+
+<footer>
+  数据来源：<code>docs/16-客户聊天AI决策链路详解.md</code>（由代码实测梳理，行号对应当前提交）·
+  本页为单文件交互版，图表引擎已本地化至 <code>docs/assets/mermaid.min.js</code>，可离线打开。
+</footer>
+
+<script id="app">
+"use strict";
+/* =====================================================================
+   数据区：节点详情（点击弹出）
+   ===================================================================== */
+var DETAILS = {
+  /* ---- 前端触点 ---- */
+  "fe_w":{ic:"🖼️",t:"smart.js 悬浮挂件",m:"前端触点 · Shadow DOM",
+    d:"嵌入客户网站的浮窗入口，样式完全隔离，负责发起流式请求、解析 SSE 并驱动人工阶段轮询。",
+    pts:["fetch 流式读取响应体，按空行切分 SSE 块，解析 meta / status / delta / done 四类事件",
+      "45 秒超时 AbortController 主动中止；isStale 令牌机制丢弃过期请求的迟到事件，防止旧回复串台",
+      "人工阶段（handoff_pending / human_active）自适应轮询：首轮 300ms、前台 3s、后台标签页 10s，回到 AI 态即停止",
+      "站点开启 persistVisitorHistory 时，sessionStorage 持久化最近 20 条消息与 leadCaptured 状态"],
+    consts:[["前端 SSE 超时","45s"],["轮询节奏","300ms / 3s / 10s"],["本地持久化","最近 20 条"]],
+    code:["sendMessage / processSseBlock @ smart.js:1226-1449","scheduleHumanSync / pollHumanMessages @ smart.js:589-653","saveSessionHistoryIfEnabled @ smart.js:655"]},
+  "fe_cp":{ic:"📄",t:"chat-page.js 独立对话页",m:"前端触点 · SSR 双栏",
+    d:"独立域名的 1080px 双栏对话页。首屏由服务端 SSR 直出引导数据（window.__SMART_CHAT_BOOT__），无需 bootstrap 请求。",
+    pts:["URL 携带一次性 ticket 时，服务端 GETDEL 原子兑换并恢复历史会话；前端立即 replaceState 抹除地址栏 ticket 防泄露",
+      "agent 消息到达：WebAudio 提示音（D5→A5 双音）+ 后台标签页标题【新消息】闪烁，回到前台自动复位",
+      "底部常驻留电条（standalone_bar 渠道），已留电变为「✓ 已登记（脱敏号）」",
+      "轮询逻辑与浮窗同款（首轮 250ms / 前台 3s / 后台 10s）"],
+    consts:[["ticket 消费","GETDEL 严格一次性"],["authToken TTL","7200s"]],
+    code:["hydrateInitialSession @ chat-page.js:318","pollHumanMessages @ chat-page.js:410","notifyIncomingMessage @ chat-page.js:207"]},
+
+  /* ---- 入口防护 ---- */
+  "g_origin":{ic:"🛡️",t:"域名白名单校验",m:"入口防护 · widget.rs",
+    d:"每个 widget 请求的第一道门：来源 Origin/Referer 必须命中站点允许的域名集合。",
+    pts:["允许集合 = 站点绑定的 chat 域名 + FAQ 域名 + 平台 publicBaseUrl host，聚合为 extra_allowed_hosts",
+      "失败返回 403，code=ORIGIN_NOT_ALLOWED，message 提示到管理后台白名单添加域名"],
+    code:["assert_origin_allowed @ widget.rs:428","load_site_by_key @ widget.rs:336"]},
+  "g_paused":{ic:"⏸️",t:"站点状态检查",m:"入口防护 · widget.rs",
+    d:"站点被管理员暂停时，所有写操作入口直接拒绝。",
+    pts:["chat / lead / handoff-ticket：403 SITE_PAUSED",
+      "bootstrap 特殊：返回 200 + status:\"paused\"（前端据此整体不渲染，而非报错）"],
+    code:["widget.rs:474","admin_misc.rs:577-585"]},
+  "g_rl":{ic:"🚦",t:"Redis 限流",m:"入口防护 · widget.rs",
+    d:"Redis 固定窗口计数（INCR + 首次 EXPIRE），按站点+访客维度限流。",
+    pts:["chat 入口 key = chat:{siteId}:{visitorUid|externalUserId|ip}，超限返回 429",
+      "其他入口：lead 10/min、sync 40/min、ping 60/min、feedback 40/min、ticket 30/min（均按 IP）"],
+    consts:[["chat 限流","35 次 / 60s"],["lead / sync / ticket","10 / 40 / 30 次每分钟"]],
+    code:["check_rate_limit @ widget.rs:292"]},
+  "g_hmac":{ic:"🔑",t:"HMAC 身份验证",m:"入口防护 · widget.rs",
+    d:"识别「已认证客户」：客户系统在嵌入页注入签名的用户身份。",
+    pts:["签名 = HMAC-SHA256(secret, externalUserId + \":\" + ts)，时间窗 ±300 秒防重放",
+      "未携带 HMAC 时回退 handoffAuthToken（独立对话页 ticket 兑换后签发，TTL 7200s）",
+      "externalUserId 仅在（站点未强制 HMAC）或（验证通过）时生效，防伪造身份"],
+    consts:[["时间窗","±300s"],["authToken TTL","7200s"]],
+    code:["widget.rs:500-527","crypto.rs:191-196"]},
+  "g_session":{ic:"🔄",t:"会话恢复 / 新建",m:"入口防护 · widget.rs",
+    d:"把一次 HTTP 请求挂到正确的会话上，并做防重复索要的保护。",
+    pts:["conversationId 匹配站点 → 恢复 status / visitor_id / lead_captured；不匹配 → 静默按新会话处理",
+      "新建：按 visitorUid 找/建 visitor（visit_count+1），INSERT conversations status=ai_active、sentiment=平和",
+      "2 小时留电去重：线索表 2 小时内已有非 invalid 线索 → 本会话直接 lead_captured=true，AI 不再索要联系方式"],
+    consts:[["去重窗口","2 小时"]],
+    code:["widget.rs:535-681"]},
+  "g_ctx":{ic:"📦",t:"装载推理材料",m:"入口防护 · widget.rs",
+    d:"为 AI 引擎准备一次推理所需的全部材料。",
+    pts:["policy：confidenceThreshold 默认 72.0、refundCapCny 默认 500 元、supervisorEnabled（可按租户覆盖）",
+      "最近 12 条非内部消息历史；Procedures（AOP 自然语言业务流程）；turn_count；prompt_profile",
+      "syncToken = HMAC-SHA256(secret, \"sync:{siteKey}:{conversationId}:{visitorUid}\") —— 无状态，与三元组绑定，不可跨会话复用"],
+    consts:[["历史窗口","12 条（LLM 组装时裁到 10）"],["置信阈值","72.0"],["退款护栏","500 元"]],
+    code:["widget.rs:763-842","crypto.rs:172-189"]},
+
+  /* ---- AI 引擎 ---- */
+  "e_prep":{ic:"🧠",t:"prepare_chat_context 上下文准备",m:"AI 引擎 · ai_chat.rs",
+    d:"把「一条文本」变成「一次可决策的结构化上下文」——每轮回复的起点。",
+    pts:["配置归一化：chatMode（service 纯客服 / marketing 营销 / hybrid 先答疑再留电，默认）",
+      "promptProfile 提示词档案五段（role / knowledge / lead_guide / guardrail / output_style），支持 {{变量}} 模板",
+      "MarketingCfg 三级兜底：profile 变量 > 站点 marketingConfig > 默认值（含 20 个默认高意向词）",
+      "audience = hmac_verified ? authenticated : public（影响知识库可见范围）"],
+    code:["prepare_chat_context @ ai_chat.rs:1112","normalize_prompt_profile:188 / normalize_marketing_config:282"]},
+  "e_rag":{ic:"🔍",t:"Hybrid RAG 检索",m:"AI 引擎 · ai_rag.rs",
+    d:"向量 + 词法 + 已发布 FAQ 三路联合召回，融合打分后可选 Rerank。",
+    pts:["① pgvector 语义 Top-20（HNSW 余弦，要求与本次 embedding 同模型）",
+      "② BM25 + pg_trgm 词法 Top-60；③ 已发布 FAQ 直取 Top-20（自动去重知识库已导入的 FAQ）",
+      "融合：vec×0.58 + bm25×0.30 + RRF≤0.12；无向量降级 bm25×0.48 + trgm×0.52，零词法命中强制封顶 0.41",
+      "三个消费口径：Prompt 入选 ≥0.36（兜底前2条）、citations ≥0.45、kbHitCount ≥0.45"],
+    consts:[["topK","5"],["Prompt 入选线","0.36"],["引用线","0.45"],["分数下限","0.22"],["Embedding","1536 维归一"]],
+    code:["hybrid_search_chunks @ ai_rag.rs:122-509"]},
+  "e_detect":{ic:"🕵️",t:"消息级并行判断",m:"AI 引擎 · ai_chat.rs",
+    d:"在调大模型之前，先用确定性规则从消息里提取决策信号。",
+    pts:["线索检测：手机号正则（含 +86 / 空格横线变体）、中文数字（幺三八幺二…）、微信号（需 微信/vx/wx/wechat/v信 提示词）、「微信同号」归并",
+      "显式转人工：命中 转人工 / 人工客服 / 人工班主任 / 找主管 / 投诉 任一 → explicit_handoff=true",
+      "showLeadCard 七级决策（已留电→婉拒→明确要求→模式开关→timing→强度→意向/轮次），决定本轮是否弹留电卡片"],
+    code:["detect_lead_contact @ ai_chat.rs:477","should_show_lead_card @ ai_chat.rs:819"]},
+  "e_branch":{ic:"🔀",t:"引擎分流",m:"AI 引擎 · ai_chat.rs",
+    d:"决定本轮回复由谁生成——大模型还是规则引擎。",
+    pts:["explicit_handoff=true 或 未配置大模型（has_live_llm=false）→ 直接走确定性规则引擎",
+      "否则组装 Prompt 调 LLM；LLM 失败 / 超时 / 空返回 → 规则引擎兜底（engineMode 加 -fallback 后缀）",
+      "关键设计：转人工决策（handoff=true）只可能来自规则引擎，LLM 路径恒 handoff=false"],
+    code:["respond_chat @ ai_chat.rs:1581","stream_chat @ ai_chat.rs:1695"]},
+  "e_prompt":{ic:"📝",t:"System Prompt 组装",m:"AI 引擎 · ai_chat.rs",
+    d:"11 段固定顺序拼接的 System Prompt——AI 人格、策略与红线的全部来源。",
+    pts:["① 角色 → ② 知识规范 → ③ 对话策略（三模式） → ④ 留电引导 → ⑤ 实时留电状态（五态） → ⑥ 合规红线 → ⑦ 输出风格 → ⑧ 平台全局红线 → ⑨ 站点补充话术 → ⑩ Procedures（≤6条，步骤截断200字） → ⑪ 参考业务资料",
+      "「实时留电状态」五态是灵魂：刚留电 / 已留电 / 客户婉拒 / 本轮弹卡片（温和·平衡·积极三档强度）/ 信任期",
+      "红线要点：禁内部术语（置信度/RAG/Prompt…）、禁编造价格、退款超 500 元必须转人工、注入访客当前浏览 URL"],
+    code:["build_persona_system_prompt @ ai_chat.rs:903-1110"]},
+  "e_msgs":{ic:"🧵",t:"LLM messages 构建",m:"AI 引擎 · ai_chat.rs",
+    d:"System Prompt 之外的对话上下文裁剪。",
+    pts:["结构 = [system] + 最近 10 条历史 + 本条消息",
+      "历史映射：visitor→user，ai/agent→assistant；空内容跳过；末条与本条消息重复时不再 append",
+      "服务端载入 12 条，组装时裁到 10 条（留 2 条余量给内部过滤）"],
+    consts:[["历史窗口","10 条"]],
+    code:["build_llm_messages @ ai_chat.rs:1434-1474"]},
+  "e_det":{ic:"⚙️",t:"确定性规则引擎",m:"AI 引擎 · ai_chat.rs",
+    d:"零大模型依赖的回复生成器：12 个按优先级排列的分支，覆盖高频场景并承载全部转人工决策。",
+    pts:["分支优先级：留电确认 → 显式转人工 → 账单护栏（金额>500 转人工财务 0.68 / ≤500 自助退款 0.91）→ 订单物流 → 婉拒留电 → 知识命中（top≥0.45 直接输出，第二条≥0.68 并入）→ 已留电备注 → 留电引导（仅写 handoffReason 备注，不转人工）→ 低置信兜底（转人工）",
+      "流式输出为伪装打字机：整段回复按 10 字符 / 16ms 切片推送",
+      "marketing 与 service 的本质差异在这里：知识未覆盖时，营销模式选择「AI 接住 + 引导留电」，客服模式选择「诚实承认 + 转人工」"],
+    consts:[["打字机","10 字符 / 16ms"]],
+    code:["build_deterministic_reply @ ai_chat.rs:1242-1432"]},
+  "e_final":{ic:"🧾",t:"finalize 输出结算",m:"AI 引擎 · ai_chat.rs",
+    d:"两条引擎殊途同归：统一生成 done 载荷。",
+    pts:["字段：reply / confidence / sentiment / handoff / handoffReason / citations / toolCalls / engineMode / followups(≤3) / showLeadCard / detectedLead / promptId…",
+      "访客与管理台的可见性差异：handoffReason、toolCalls、engineMode、promptId、kbHitCount 仅管理台预览可见，普通访客看不到后台护栏细节",
+      "回复统一过两道前台安全处理：scrub_pii（手机号/身份证/卡号/密钥→占位符）+ 黑话抹除（置信度→删除、Hybrid RAG→资料库）"],
+    code:["finalize_chat_payload @ ai_chat.rs:1490","scrub_pii:556 / strip_frontstage_jargon:599 / build_followups:855"]},
+
+  /* ---- LLM 网关 ---- */
+  "w_route":{ic:"🧭",t:"场景路由",m:"LLM 网关 · ai_gateway.rs",
+    d:"按「场景 scene × 站点」选择模型与参数，多供应商统一接入。",
+    pts:["聊天用 scene=chat_reply；site 级精确匹配 > 租户级（site_id IS NULL）",
+      "默认参数：temperature 0.2 / max_tokens 1024 / timeout 20000ms（站点路由可覆盖，prompt profile 还可覆盖 temperature）",
+      "provider 类型：openai_compatible / anthropic / gemini；api_key AES-256-GCM 密文存储；配置缓存 30s"],
+    consts:[["默认 temp / max_tokens","0.2 / 1024"],["timeout","20s"],["配置缓存","30s"]],
+    code:["resolve_route @ ai_gateway.rs:366-455"]},
+  "w_budget":{ic:"💰",t:"日 Token 预算",m:"LLM 网关 · ai_gateway.rs",
+    d:"租户级成本护栏：每天最多消耗多少 token。",
+    pts:["当日 ai_usage_logs 的 SUM(total_tokens) ≥ daily_token_limit → 写入 status=budget_blocked 并返回 None",
+      "返回 None 即上层走确定性规则引擎——预算耗尽服务不中断，只是降级"],
+    code:["check_daily_budget @ ai_gateway.rs:837-858"]},
+  "w_try":{ic:"🔗",t:"尝试序列与重试",m:"LLM 网关 · ai_gateway.rs",
+    d:"一个供应商挂了怎么办：四级兜底的尝试链。",
+    pts:["① 主 provider → ② 备 provider → ③ 自动挑选（healthy 优先、具备 chat 能力的第一个模型）→ ④ 环境变量 env provider",
+      "非流式：每供应商重试 1+min(3,max_retries) 次，退避 0.4×(序号) 秒",
+      "流式：不做供应商内重试，失败直接切下一尝试（避免访客等太久）"],
+    code:["resolve_chat_attempts @ ai_gateway.rs:457-529"]},
+  "w_stream":{ic:"🌊",t:"流式代理",m:"LLM 网关 · ai_gateway.rs",
+    d:"把各家不同的流式协议统一成内部 Delta/Meta 事件。",
+    pts:["openai 兼容：真流式（stream:true），解析 data: 行直到 [DONE]",
+      "anthropic / gemini：整段返回后模拟流式——12 字符一片、每片 14ms",
+      "结束统一发 Meta{全文, model, fallbackUsed, latencyMs}；中途失败但已产出 → 用已累积文本收尾",
+      "用量记账：流式 completion tokens 按字符数÷2 估算"],
+    consts:[["模拟流式","12 字符 / 14ms"],["流式超时 clamp","5–90s"]],
+    code:["chat_completion_stream @ ai_gateway.rs:1223-1482"]},
+
+  /* ---- 持久化与实时 ---- */
+  "p_msg":{ic:"💾",t:"messages 落库",m:"持久化 · widget_stream.rs",
+    d:"AI 回复先落库再发 done——保证回复可追溯、可质检。",
+    pts:["INSERT messages：sender_type=ai，含 citations_json / tool_calls_json / confidence / lead_card_shown",
+      "handoffReason 非空时追加一条 system + internal_note 消息——转人工原因只有坐席能看到"],
+    code:["persist_ai_result @ widget_stream.rs:106-210"]},
+  "p_conv":{ic:"📊",t:"conversations 状态更新",m:"持久化 · widget_stream.rs",
+    d:"会话聚合指标与状态推进。",
+    pts:["next_status = handoff ? handoff_pending : ai_active",
+      "更新：ai_confidence_avg / sentiment / summary / ai_turn_count+1 / lead_card_shown_count / lead_card_first_turn",
+      "同时 realtime 广播 ai_reply 或 handoff_pending → 坐席端即时刷新"],
+    code:["widget_stream.rs:147-202"]},
+  "p_rt":{ic:"📡",t:"Redis Pub/Sub 实时扇出",m:"实时 · realtime.rs",
+    d:"后端内部事件总线 + 管理台 WebSocket 推送。",
+    pts:["单一频道 smart:realtime，信封 {kind: conversation|lead|job, payload}",
+      "Redis 不可用时回退进程内 broadcast（容量 512），保证单实例实时性",
+      "Console 经 /ws（JWT 鉴权）接收 conversation:updated / message:new / lead:captured；访客端不走 WebSocket"],
+    code:["realtime.rs:29（频道）/ ws_handler:217"]},
+
+  /* ---- 人工坐席 ---- */
+  "h_agent":{ic:"👤",t:"坐席操作（状态机人工侧）",m:"人工坐席 · admin_conversations.rs",
+    d:"接管、回复、交回、解决——状态机的人工触发者。",
+    pts:["takeover：status=human_active + assignee_agent_id=坐席显示名（非 UUID）+ 系统消息「已接管 · AI 退居 Copilot 辅助」",
+      "handoff_pending 状态下坐席发出首条公开回复 → 自动完成接管指派（无需先点接管）",
+      "handback：清空 assignee 回到 ai_active；resolve：置 resolved 并异步触发 AI 质检 + FAQ 缺口挖掘（自进化闭环入口）",
+      "没有自动分配、没有 auto-resolve 定时器——30 分钟无更新只是列表 UI 过滤"],
+    code:["takeover:2020 / send_agent_message:1929 / handback_to_ai:2079 / resolve_conversation:2135 @ admin_conversations.rs"]},
+  "h_sync":{ic:"🔁",t:"增量轮询接口",m:"人工坐席 · widget_sync.rs",
+    d:"访客端拿到坐席回复的唯一通道（Widget 无 WebSocket）。",
+    pts:["GET /widget/conversations/{id}/messages?after={serverTime}",
+      "鉴权：无状态 HMAC syncToken（站点+会话+访客三元组绑定）+ 会话归属 SQL JOIN 校验，防伪造 conversationId",
+      "增量游标 after 回拨 2000ms 重叠窗口防时钟边界丢消息；有 after LIMIT 50 / 无 after 全量 LIMIT 60；排除 internal_note",
+      "响应携带 serverTime 作为下一轮游标，以及最新 status / assigneeAgentName"],
+    consts:[["限流","40 次/分钟"],["重叠窗口","2000ms"]],
+    code:["sync_conversation_messages_handler @ widget_sync.rs:252-389"]},
+
+  /* ---- 状态机（视图3） ---- */
+  "st_ai":{ic:"🤖",t:"ai_active · AI 接待中",m:"会话状态机",
+    d:"默认状态：每条访客消息走完整 AI 流水线（防护 → 检索 → 决策 → 回复）。",
+    pts:["进入：新会话创建 / 坐席 handback 交还",
+      "AI 回复且 handoff=false → 停留（ai_turn_count+1）",
+      "AI 置 handoff=true → handoff_pending（转人工）"],
+    code:["widget.rs:666（创建）/ widget_stream.rs:147（推进）"]},
+  "st_pd":{ic:"⏳",t:"handoff_pending · 等待人工接入",m:"会话状态机",
+    d:"AI 判定需要人工、坐席还没接手的中间态。",
+    pts:["仅由确定性引擎三种分支触发：显式转人工词 / 金额超 500 元护栏 / 知识匹配低于 72% 兜底",
+      "期间访客继续发消息仍走 AI 流水线（可再次判定、继续答疑）",
+      "坐席 takeover，或坐席在待接入列表直接回复首条公开消息 → human_active"],
+    code:["widget_stream.rs:147-151 / admin_conversations.rs:2020"]},
+  "st_hu":{ic:"🙋",t:"human_active · 人工服务中",m:"会话状态机",
+    d:"坐席已接入，AI 退居幕后 Copilot 辅助模式。",
+    pts:["访客再发消息：后端短路 AI——仅 touch updated_at + realtime visitor_message 通知坐席",
+      "访客收到固定话术「您的补充消息已同步给正在跟进您的顾问」+ confidence:1（不再有 AI 插话）",
+      "坐席回复经 agent 消息落库 → 访客端轮询拉取渲染（浮窗加「[人工专家]」前缀，独立页带徽标+提示音）"],
+    code:["widget_stream.rs:354-380 / admin_misc.rs:779-805"]},
+  "st_rs":{ic:"✅",t:"resolved · 已解决",m:"会话状态机",
+    d:"终态，但也是自进化闭环的起点。",
+    pts:["resolved_by=human；realtime resolved 事件",
+      "resolve 动作异步触发：AI 会话自动质检（summary/意图/评分/知识缺口）+ FAQ 缺口挖掘 → 知识库沉淀",
+      "30 分钟无更新自动标记完成只是列表视图过滤器，不改变 status"],
+    code:["admin_conversations.rs:2135-2184"]},
+
+  /* ---- 视图2 补充 ---- */
+  "ai_done":{ic:"📤",t:"LLM 路径输出特征",m:"AI 引擎 · ai_chat.rs",
+    d:"LLM 成功路径的结算特征——与规则路径的关键差异。",
+    pts:["handoff 恒为 false（转人工只能由规则引擎决定）",
+      "confidence = max(rag_top, 0.94 已留电 / 0.88 有知识命中 / 0.78 无命中)",
+      "engineMode = llm(模型名)+检索引擎标签，写入载荷供管理台诊断",
+      "toolCalls 仅一条合成记录 lead_capture_upsert（留电登记演示），聊天循环中没有真实外呼工具"],
+    consts:[["confidence 基线","0.94 / 0.88 / 0.78"]],
+    code:["ai_chat.rs:1609-1658（非流式）/ 1722-1770（流式）"]},
+  "r_tok":{ic:"✂️",t:"tokenize 分词",m:"Hybrid RAG · 预处理",
+    d:"中英混合查询的统一切词。",
+    pts:["ASCII 连续段（≥2字符）整段保留；CJK 段 → ≤4 字整段 + 全部相邻 bigram",
+      "过滤停用词（请问/什么/怎么/如何…26 个）；上限 24 个 token"],
+    code:["ai_rag.rs:15-71"]},
+  "r_emb":{ic:"🧮",t:"Embedding 向量化",m:"Hybrid RAG · 预处理",
+    d:"查询向量化；失败自动降级为纯词法检索。",
+    pts:["任意维度统一归一 1536 维（不足补零+单位化 / 超出截断+重归一化），保持余弦相似度可比",
+      "embedding scene 路由 primary→fallback；每批 10 条"],
+    code:["normalize_embedding_1536 @ ai_gateway.rs:760 / embed_texts:1595"]},
+  "r_s1":{ic:"1️⃣",t:"① pgvector 语义召回",m:"Hybrid RAG · 召回",
+    d:"向量相似度检索 Top-20。",
+    pts:["HNSW 索引 ORDER BY embedding <=> query LIMIT 20",
+      "必须 embedding_model = 本次查询所用模型（换模型不混检）",
+      "vec_sim = max(0, 1 − 余弦距离)"],
+    code:["ai_rag.rs:178-235"]},
+  "r_s2":{ic:"2️⃣",t:"② BM25 + trgm 词法召回",m:"Hybrid RAG · 召回",
+    d:"关键词与模糊匹配检索 Top-60。",
+    pts:["排序键：ts_rank×2.0 + similarity + 0.35×ILIKE 整词命中",
+      "token_patterns = 前 10 个 token 的 %tok% 模糊匹配"],
+    code:["ai_rag.rs:237-295"]},
+  "r_s3":{ic:"3️⃣",t:"③ 已发布 FAQ 直取",m:"Hybrid RAG · 召回",
+    d:"把审核发布的 FAQ 作为第三路候选源。",
+    pts:["仅 status=published 的 FAQ，按 question+answer 相似度 + ILIKE 命中 + question_hit_count 排序 Top-20",
+      "FAQ 已导入知识库的（knowledge_source_id 命中）自动跳过，避免重复"],
+    code:["ai_rag.rs:297-384"]},
+  "r_fuse":{ic:"⚖️",t:"融合打分（RRF）",m:"Hybrid RAG · 融合",
+    d:"三路候选合并为一个统一分数。",
+    pts:["有向量：fused = vec_sim×0.58 + bm25×0.30 + min(RRF×4, 0.12)，RRF=1/(60+向量排名)+1/(60+词法排名)",
+      "无向量降级：bm25×0.48 + trgm×0.52；零词法命中 → 强制封顶 0.41（防无证据高分）",
+      "分数下限 0.22；取 max(topK,12) 个候选进重排"],
+    consts:[["融合权重","0.58 / 0.30 / ≤0.12"],["RRF 常数","60"]],
+    code:["ai_rag.rs:434-456"]},
+  "r_rr":{ic:"🎯",t:"Rerank 重排（可选）",m:"Hybrid RAG · 精排",
+    d:"配置了 rerank 模型时对候选做交叉精排。",
+    pts:["rerank scene 路由，仅 primary；POST {base}/rerank（model/query/documents/top_n）",
+      "relevance_score clamp 到 [0.25, 0.99] 重排序后截断 topK",
+      "engine 标签追加 +rerank；未配置则直接截断返回"],
+    code:["ai_rag.rs:470-500 / ai_gateway.rs:1888-1988"]},
+  "r_out":{ic:"📤",t:"检索产物",m:"Hybrid RAG · 输出",
+    d:"Top-5 chunks + 引擎标签，同一份结果三种消费口径。",
+    pts:["字段：chunkId / sourceTitle / sourceType(knowledge|faq) / content / score / bm25Score / vectorScore",
+      "engine 标签：pgvector+bm25 / bm25+trgm-fallback / +rerank",
+      "消费口径：Prompt 入选 ≥0.36（兜底前2条）、citations ≥0.45、kbHitCount ≥0.45"],
+    code:["build_item @ ai_rag.rs:511-524"]}
+};
+
+DETAILS["l_card"]={ic:"📱",t:"留电卡片（inline_card）",m:"留资 · 前端入口",
+  d:"AI 回复下方弹出的留电表单卡片，由 showLeadCard 决策驱动，或快捷按钮「open_lead_card」打开。",
+  pts:["字段：手机号（必填）+ 姓名（可选 askName）+ 微信号（可选 askWechat）+ 自定义字段（select / textarea / number）",
+    "前端校验：11 位中国大陆手机号 或 微信号二选一；必填自定义字段缺失即拦截",
+    "已留电状态卡片变绿：显示脱敏号码 + 回电承诺文案",
+    "重复打开时防抖：已留电 → 推送「无需重复提交」消息；卡片已是最后一条 → 仅滚动到底"],
+  code:["renderLeadCardNode @ smart.js:741 / chat-page.js:647","openInlineLeadCard @ smart.js:1162"]};
+DETAILS["l_bar"]={ic:"☎️",t:"常驻电话条（standalone_bar）",m:"留资 · 独立页专属",
+  d:"独立对话页底部常驻的极速留电条，对话全程可见。",
+  pts:["仅一个手机号输入框 + 按钮，Enter 直接提交，转化路径最短",
+    "已留电后整条变为「✓ 已登记回电（脱敏号）」",
+    "captureChannel=standalone_bar，与卡片渠道区分归因"],
+  code:["renderInlinePhoneSlot @ chat-page.js:560-645"]};
+DETAILS["l_text"]={ic:"💬",t:"聊天文本检测（chat_auto_extract）",m:"留资 · widget.rs",
+  d:"访客在聊天里自然说出联系方式时，后端即时捕获，无需任何表单。",
+  pts:["手机号正则（+86 / 空格 / 横线变体）+ 中文数字映射（幺三八幺二…）",
+    "微信号需提示词（微信 / vx / wx / wechat / v信）+「微信同号」归并为手机号",
+    "命中即调 upsert_lead；失败仅告警不阻断聊天主流程",
+    "AI 引擎同步拿到检测结果：下一轮 Prompt 注入「客户刚留下联系方式」状态，回复转为确认话术"],
+  code:["detect_lead_in_text @ widget.rs:217-289","widget.rs:717-748（检测即入库）"]};
+DETAILS["l_api"]={ic:"🚪",t:"POST /widget/lead",m:"留资 · widget_lead.rs",
+  d:"三个前端入口统一的留电接口。",
+  pts:["校验：phone≤40 / wechat≤80 / name≤80 / customFields 必须 object 等，违规 400",
+    "captureChannel 枚举：inline_card / chat_auto_extract / manual / chat_text / quick_button / standalone_bar",
+    "限流 10 次/60s/IP；paused 403；无会话时按 visitorUid 找/建 visitor"],
+  consts:[["限流","10 次 / 60s"]],
+  code:["submit_lead_handler @ widget_lead.rs:91-170"]};
+DETAILS["l_up"]={ic:"🗂️",t:"upsert_lead 四级去重",m:"留资 · leads.rs",
+  d:"同一访客反复留电不会产生重复线索。",
+  pts:["查找优先级：phone → wechat → conversation → visitor",
+    "命中：submit_count+1、字段 COALESCE 合并、保留最近 10 次提交",
+    "新建：status=new、clean_status=pending，进入后台清洗队列"],
+  consts:[["去重维度","4 级"],["提交记录","最近 10 次"]],
+  code:["upsert_lead @ leads.rs:237-366"]};
+DETAILS["l_clean"]={ic:"🤖",t:"AI 线索清洗（后台异步）",m:"留资 · ai_lead_cleaner.rs",
+  d:"AI 参与留资的核心环节：把原始表单+对话变成销售可直接跟进的结构化线索。",
+  pts:["第 1 步 确定性基线：正则提取 phone/wechat/email/name/company/city/budget",
+    "第 2 步 LLM 结构化（输入=表单+最近24条对话+自定义字段 schema）：intentSummary≤80字、intentLevel A/B/C、cleanStatus（cleaned/needs_review/invalid）、confidence、tags",
+    "invalid 专门识别乱填与全同数字测试号；无有效联系方式强制 needs_review",
+    "第 3 步 LLM 失败回退基线结果；全程 fire-and-forget 不阻塞访客"],
+  consts:[["对话窗口","最近 24 条"],["意向分级","A / B / C"]],
+  code:["clean_lead_structured @ ai_lead_cleaner.rs:900","deterministic_clean:566 / leads.rs:500-514（调度）"]};
+/* ---- 决策树 / 留资图的节点别名与补充详情 ---- */
+DETAILS["s"]=DETAILS["e_prep"];
+DETAILS["h"]=DETAILS["e_detect"];
+DETAILS["l"]=DETAILS["e_branch"];
+DETAILS["llm"]=DETAILS["e_prompt"];
+DETAILS["det"]=DETAILS["e_det"];
+DETAILS["f"]=DETAILS["e_final"];
+DETAILS["done"]=DETAILS["ai_done"];
+DETAILS["ok"]={ic:"✅",t:"返回非空文本判定",m:"AI 引擎 · ai_chat.rs",
+  d:"LLM 调用结果的成败分界线：text 非空才算成功，否则一律降级规则引擎。",
+  pts:["非流式：res.text 为空 / gateway 返回 None → build_deterministic_reply 兜底（engineMode 加 -fallback）",
+    "流式：Meta 未到达但已有 delta 产出 → 用已累积文本合成收尾（stream-partial，confidence 0.78）",
+    "日预算耗尽 / 路由禁用 / 无可用 provider 同样返回 None → 走规则路径"],
+  code:["ai_chat.rs:1609-1658 / widget_stream.rs:401-433"]};
+DETAILS["l_merge"]={ic:"♻️",t:"命中已有线索（合并）",m:"留资 · leads.rs",
+  d:"四级去重命中时不新建，而是合并强化既有线索。",
+  pts:["查找顺序：phone → wechat → conversation → visitor",
+    "submit_count+1；字段 COALESCE 合并（新值优先、空值保留旧值）",
+    "raw_payload_json.submissions 保留最近 10 次提交记录"],
+  consts:[["保留提交记录","最近 10 次"]],
+  code:["upsert_lead @ leads.rs:237-268"]};
+DETAILS["l_new"]={ic:"🆕",t:"新建线索",m:"留资 · leads.rs",
+  d:"四级都未命中时创建新线索，进入清洗队列。",
+  pts:["status=new、clean_status=pending",
+    "立即调度后台 AI 清洗（fire-and-forget，不阻塞接口响应）"],
+  code:["leads.rs:366 / leads.rs:500-514（后台清洗任务）"]};
+DETAILS["l_rt"]={ic:"📡",t:"实时广播与确认",m:"留资 · widget_lead.rs",
+  d:"留电成功后的三件套：广播、确认消息、脱敏回执。",
+  pts:["realtime 广播 lead_captured → 坐席端线索列表即时出现",
+    "会话内写入一条 AI 确认消息（confidence 0.98，tool_calls=lead_card_submit）",
+    "接口返回 maskedPhone（如 138****7766）+ confirmText 确认文案（含 persona/sla/valueHook）"],
+  code:["widget_lead.rs:313-346"]};
+
+/* =====================================================================
+   Mermaid 图源
+   ===================================================================== */
+var FLOW = `flowchart TB
+  subgraph FE["🖼️ 前端触点（访客侧）"]
+    fe_w["smart.js 浮窗挂件"]
+    fe_cp["chat-page.js 独立对话页"]
+  end
+  subgraph GUARD["🛡️ 入口防护 · widget.rs prepare_chat_session"]
+    g_origin["域名白名单"] --> g_paused["站点状态检查"] --> g_rl["Redis 限流 35次/60s"] --> g_hmac["HMAC 身份验证"] --> g_session["会话恢复 / 新建<br/>2h 留电去重"] --> g_ctx["装载推理材料<br/>policy · 历史12条 · Procedures · syncToken"]
+  end
+  subgraph ENGINE["🧠 AI 会话引擎 · ai_chat.rs"]
+    e_prep["prepare_chat_context<br/>配置归一化 + 并行判断"] --> e_rag["Hybrid RAG 检索<br/>三路召回 + 融合 Top-5"]
+    e_prep --> e_detect["消息级判断<br/>线索正则 · 转人工词 · 弹卡决策"]
+    e_prep --> e_branch{"引擎分流<br/>转人工词? 配置LLM?"}
+    e_branch -- "LLM 路径" --> e_prompt["System Prompt 组装<br/>11 段结构"] --> e_msgs["messages 构建<br/>system + 最近10条"] --> w_route
+    e_branch -- "规则路径" --> e_det["确定性规则引擎<br/>12 分支 · 唯一转人工决策者"]
+  end
+  subgraph GW["🌊 LLM 网关 · ai_gateway.rs"]
+    w_route["场景路由 chat_reply<br/>site级 > 租户级"] --> w_budget["日 Token 预算"] --> w_try["尝试序列<br/>primary → fallback → auto → env"] --> w_stream["流式代理<br/>真流式 / 模拟流式"]
+  end
+  subgraph PERS["💾 持久化与实时"]
+    p_msg["messages 落库<br/>+ internal_note"] --> p_conv["conversations 状态更新<br/>next_status"] --> p_rt["Redis Pub/Sub smart:realtime<br/>→ Console /ws"]
+  end
+  subgraph HUMAN["👤 人工坐席 · Console"]
+    h_agent["接管 / 回复 / 交回 / 解决<br/>resolve 触发 AI 质检"]
+    h_sync["增量轮询接口<br/>after=serverTime + 2s 重叠窗"]
+  end
+  fe_w --> g_origin
+  fe_cp --> g_origin
+  e_final["finalize 输出结算<br/>脱敏 · 黑话抹除 · done 载荷"]
+  e_det --> e_final
+  w_stream -- "LLM 失败 / 空返回" -.-> e_det
+  w_stream --> e_final
+  e_final --> p_msg
+  p_rt --> h_agent
+  h_agent --> h_sync
+  h_sync -."3s/10s 自适应轮询".-> fe_w
+  h_sync -.-> fe_cp`;
+
+var DECISION = `flowchart TD
+  s["本轮消息 + ChatCtx<br/>（RAG结果 · 线索检测 · 配置）"] --> h{"显式转人工关键词?"}
+  h -- "是" --> det
+  s --> l{"has_live_llm<br/>配置了大模型?"}
+  l -- "否" --> det["⚙️ 确定性规则引擎<br/>12 分支 · handoff 可为 true"]
+  l -- "是" --> llm["📝 组装 Prompt<br/>调用 LLM（流式）"]
+  llm --> ok{"返回非空文本?"}
+  ok -- "是" --> done["📤 LLM 路径输出<br/>handoff 恒 false<br/>confidence = max(rag分, 0.94/0.88/0.78)"]
+  ok -- "否 / 失败 / 超时" --> det
+  det --> f["🧾 finalize 结算<br/>脱敏 + 黑话抹除 + done 载荷"]
+  done --> f`;
+
+var RAGFLOW = `flowchart LR
+  q["访客消息"] --> r_tok["tokenize<br/>CJK bigram · ≤24 tokens"] --> r_s1
+  r_tok --> r_emb["Embedding 1536 维<br/>失败 → 降级纯词法"] --> r_s1
+  r_tok --> r_s2
+  r_tok --> r_s3
+  r_s1["① pgvector 语义 Top-20<br/>HNSW 余弦"] --> r_fuse
+  r_s2["② BM25 + trgm 词法<br/>Top-60"] --> r_fuse
+  r_s3["③ 已发布 FAQ 直取<br/>Top-20 · 防重复"] --> r_fuse
+  r_fuse["⚖️ 融合打分<br/>vec×0.58 + bm25×0.30 + RRF≤0.12"] --> r_rr["🎯 Rerank 重排<br/>clamp 0.25~0.99（可选）"]
+  r_rr --> r_out["📤 Top-5 chunks<br/>+ engine 标签"]`;
+
+var STATE = `stateDiagram-v2
+  direction TB
+  [*] --> st_ai: 新会话创建
+  st_ai --> st_ai: AI 回复 · handoff=false
+  st_ai --> st_pd: AI 置 handoff=true<br/>（转人工词 / 金额护栏 / 低置信）
+  st_pd --> st_pd: 访客续发消息 · 仍走 AI
+  st_pd --> st_hu: 坐席 takeover<br/>或首条回复自动指派
+  st_hu --> st_hu: 访客消息 · 短路 AI
+  st_hu --> st_ai: 坐席 handback 交还
+  st_hu --> st_rs: 坐席 resolve
+  st_ai --> st_rs: 坐席 resolve
+  st_rs --> [*]`;
+
+var SEQ = `sequenceDiagram
+  autonumber
+  participant V as 访客
+  participant W as Widget 后端
+  participant DB as PostgreSQL
+  participant CS as Console /ws
+  participant AG as 坐席
+  V->>W: 「转人工」
+  W->>DB: status=handoff_pending + internal_note(原因)
+  W--)CS: realtime handoff_pending
+  CS->>AG: 待接入列表即时出现
+  AG->>DB: POST /conversations/id/takeover
+  DB-->>CS: status=human_active + assignee
+  W--)CS: realtime takeover
+  AG->>DB: 坐席回复 messages(sender_type=agent)
+  W--)CS: realtime agent_message
+  loop 访客端自适应轮询（仅 handoff_pending / human_active 期间）
+    V->>W: GET /widget/conversations/id/messages?after=serverTime
+    W-->>V: agent 消息 + 新 serverTime 游标
+  end
+  opt 收尾
+    AG->>DB: resolve → resolved（异步 AI 质检 + FAQ 挖掘）
+    AG->>DB: 或 handback → ai_active（AI 重新接管）
+  end`;
+
+var LEADFLOW = `flowchart LR
+  l_card["📱 留电卡片<br/>inline_card"] --> l_api
+  l_bar["☎️ 常驻电话条<br/>standalone_bar"] --> l_api
+  l_text["💬 聊天文本检测<br/>chat_auto_extract"] --> l_up
+  l_api["POST /widget/lead<br/>限流 10次/60s · paused 403"] --> l_up
+  l_up["upsert_lead 四级去重<br/>phone → wechat → conversation → visitor"]
+  l_up -- "命中已有线索" --> l_merge["submit_count+1<br/>字段 COALESCE 合并<br/>保留最近 10 次提交"]
+  l_up -- "新建" --> l_new["status=new<br/>clean_status=pending"]
+  l_merge --> l_clean
+  l_new --> l_clean["🤖 后台异步 AI 线索清洗<br/>基线正则 → LLM 结构化 → 失败回退"]
+  l_clean --> l_rt["📡 realtime lead_captured<br/>+ 会话内 AI 确认消息<br/>+ 返回 maskedPhone"]`;
+
+/* =====================================================================
+   常量速查数据
+   ===================================================================== */
+var CONSTS = [
+  ["检索","向量 / 词法 / FAQ 候选量","20 / 60 / 20","ai_rag.rs:194,259,333"],
+  ["检索","融合权重（有向量）","vec×0.58 + bm25×0.30 + RRF≤0.12","ai_rag.rs:444"],
+  ["检索","融合权重（降级）/ 低证据封顶 / 分数下限","bm25×0.48 + trgm×0.52 / 0.41 / 0.22","ai_rag.rs:448-454"],
+  ["检索","聊天 topK / 引用线 / Prompt 入选线","5 / 0.45 / 0.36","ai_chat.rs:1149,1156,944"],
+  ["检索","RRF 常数","60，rrf×4 封顶 0.12","ai_rag.rs:443"],
+  ["检索","Rerank clamp","[0.25, 0.99]","ai_rag.rs:485"],
+  ["检索","Embedding 维度 / 批大小","1536 维归一 / 10 条","ai_gateway.rs:760,1549"],
+  ["检索","tokenize 上限","24 tokens（CJK 全 bigram）","ai_rag.rs:69"],
+  ["决策","confidence 合成基线","已留电 0.94 / 有命中 0.88 / 无 0.78","ai_chat.rs:1625"],
+  ["决策","默认置信阈值 / 退款护栏","72.0 / 500 元","widget.rs:767,771"],
+  ["决策","高意向默认词表","20 个（价格/报价/多少钱/定制/预约…）","ai_chat.rs:27"],
+  ["决策","转人工关键词","转人工 / 人工客服 / 人工班主任 / 找主管 / 投诉","ai_chat.rs:1175"],
+  ["决策","maxReplyChars 默认","260（clamp 80–1500）","ai_chat.rs:221"],
+  ["决策","LLM 历史窗口","组装取 10 条（服务端载 12 条）","ai_chat.rs:1445 / widget.rs:780"],
+  ["决策","确定性打字机节奏","10 字符 / 16ms","ai_chat.rs:1777"],
+  ["决策","消息长度上限","3000（UTF-16 units）","widget.rs:72"],
+  ["决策","showLeadCard 轮次兜底","turn_count ≥ 2","ai_chat.rs:852"],
+  ["网关","默认 temperature / max_tokens / timeout","0.2 / 1024 / 20000ms","ai_gateway.rs:266"],
+  ["网关","超时 clamp","非流式 3–90s；流式 5–90s","ai_gateway.rs:917,1282"],
+  ["网关","重试 / 退避","1+min(3,max_retries)；0.4×(i+1)s（流式不重试）","ai_gateway.rs:1149,1211"],
+  ["网关","模拟流式节奏","12 字符 / 14ms","ai_gateway.rs:1430"],
+  ["网关","Provider 配置缓存","每租户 30s","ai_gateway.rs:114"],
+  ["入口","chat 限流","35 次 / 60s","widget.rs:490"],
+  ["入口","sync 限流","40 次 / 60s","widget_sync.rs:288"],
+  ["入口","lead / ping / feedback / ticket 限流","10 / 60 / 40 / 30 次每 60s","widget_lead.rs:155 等"],
+  ["入口","HMAC 时间窗","±300 秒","widget.rs:518"],
+  ["入口","handoff-ticket TTL","60 秒，Redis GETDEL 一次性","chat_page.rs:36"],
+  ["入口","独立页 authToken TTL","7200 秒","chat_page_render.rs:917"],
+  ["入口","留电 2 小时去重窗","NOW() - INTERVAL 2 hours","widget.rs:650"],
+  ["同步","sync 增量重叠窗口","2000 ms","widget_sync.rs:317"],
+  ["同步","sync 消息上限","有 after: 50 / 无 after: 60","widget_sync.rs:326,339"],
+  ["同步","前端 SSE 超时","45 秒 AbortController","smart.js:1319"],
+  ["同步","前端人工轮询节奏","首轮 300ms · 前台 3s · 后台 10s","smart.js:594 / chat-page.js:406"],
+  ["同步","Redis 频道 / ticket key","smart:realtime / od:chat_ticket:{ct_*}","realtime.rs:29 / chat_page.rs:47"],
+  ["同步","会话本地持久化","浮窗 20 条 / 独立页 30 条","smart.js:671 / chat-page.js:388"]
+];
+
+/* =====================================================================
+   失败降级数据
+   ===================================================================== */
+var FAILS = [
+  ["bootstrap 403（域名不在白名单）","前端 bootStatus=blocked，整体不渲染","无感知（浮窗不出现）","静默"],
+  ["bootstrap 404（siteKey 无效）","bootStatus=invalid","无感知","静默"],
+  ["bootstrap 网络失败","1.5s 后重试 1 次，仍失败则整体隐藏","无感知","静默"],
+  ["站点 paused","chat/lead/ticket 403；bootstrap 返回 paused","无感知","静默"],
+  ["消息限流 429","限流文案作为 AI 气泡显示","「消息发送太快了…」提示","访客可见"],
+  ["LLM 未配置","直接走确定性规则引擎","得到规则回复","降级"],
+  ["LLM 失败 / 超时 / 空返回","确定性引擎兜底（engineMode + -fallback）","得到规则回复","降级"],
+  ["LLM 日预算耗尽","网关返回 None → 规则引擎","得到规则回复","降级"],
+  ["LLM 流式中途无产出","stream-partial：已累积文本落库，confidence 0.78，不转人工","得到部分回复","降级"],
+  ["浏览器不支持流式","前端降级 POST /widget/chat 非流式","一次性整段回复","降级"],
+  ["human_active 期间发消息","后端短路 AI：固定话术 + 仅通知坐席","「已同步给坐席」，无 AI 插话","设计行为"],
+  ["AI 回复持久化失败","记日志、不发 done，SSE 静默结束","前端 45s 超时 → 网络波动文案","访客可见"],
+  ["前端 45s 未收到 done","AbortController 中止 + 兜底文案","「网络稍微有点波动…」","访客可见"],
+  ["独立页弹窗被浏览器拦截","降级打开浮窗 + 附直达链接消息","可继续咨询","降级"]
+];
+
+/* =====================================================================
+   确定性引擎 12 分支
+   ===================================================================== */
+var BRANCHES = [
+  ["1","本轮检测到联系方式（正则/中文数字/同微）","热情确认 + 回电承诺，禁止再次索要","否","≥0.94"],
+  ["2","显式转人工关键词（转人工/投诉…）","应答转接 + 非service未留电时附留电引导","是","—"],
+  ["3","账单退款词 + 金额 > 500 元且护栏开启","告知转人工财务审批","是","0.68"],
+  ["4","账单退款词 + 金额 ≤ 上限","登记核销、1 个工作日原路退回","否","≥0.91"],
+  ["5","订单 / 物流词（ORD- 前缀）","合成物流进度回复","否","≥0.94"],
+  ["6","婉拒留电（不想留/怕骚扰…）","尊重意愿 + 转问关切点，不弹卡片","否","—"],
+  ["7","RAG top ≥ 0.45","直接输出知识片段（第2条 ≥0.68 并入）+ 可选留电引导","否","继承 RAG"],
+  ["8","已留电但知识未命中","告知已同步备注给顾问","否","—"],
+  ["9","marketing/hybrid + 知识未命中 + 引导开启","自然引导留电话术；仅写 handoffReason 备注","否（仅备注）","—"],
+  ["10","其余（service 或未开引导）","「请顾问核实确认」话术","是（低置信兜底）","对比阈值 72"]
+];
+
+/* =====================================================================
+   Prompt 组装 11 段
+   ===================================================================== */
+var PROMPT_SEGS = [
+  ["①","角色段","「你是{站点}的{persona}（对外身份：{title}），说话风格：{tone}」；或提示词档案的 role_prompt（支持 {{变量}} 渲染）"],
+  ["②","知识问答规范","prompt_profile.knowledge_prompt：如何使用参考资料回答"],
+  ["③","对话策略","三选一：marketing=简洁回应+自然索号（2~4句）；service=纯客服不索号；hybrid=先直接答疑，意向出现后顺势留电"],
+  ["④","留电引导策略","marketing/hybrid 且开启时注入 lead_guide_prompt + 异议处理话术（客户婉拒时用）"],
+  ["⑤","实时留电状态（五态）","刚留电→热情确认+禁再索要；已留电→专注答疑禁催；婉拒→本轮禁展示手机号；本轮弹卡→按 温和/平衡/积极 三档强度引导；默认→信任期答疑"],
+  ["⑥","合规红线","prompt_profile.guardrail_prompt：行业合规与安全约束"],
+  ["⑦","输出风格","prompt_profile.output_style_prompt：语气节奏控制"],
+  ["⑧","平台全局红线","禁内部术语（置信度/RAG/切片/Prompt/工具调用…）；禁编造精确价格；引用规范（开→可附[1]，关→口语化消化）；退款>500元必须转人工；注入访客当前页面 URL"],
+  ["⑨","站点补充话术","marketingConfig.customSystemPrompt，运营自定义"],
+  ["⑩","业务流程 Procedures","AOP 自然语言业务流程，最多 6 条，步骤截断 200 字，标注「需身份认证」"],
+  ["⑪","参考业务资料","[n] (FAQ·标题 / 知识库·标题): 内容 —— score≥0.36，全被过滤时兜底取前 2 条"]
+];
+
+/* =====================================================================
+   演示模式步骤（视图1）
+   ===================================================================== */
+var TOUR = [
+  ["fe_w","访客在客户网站的浮窗里输入一条消息，点击发送"],
+  ["g_origin","请求先过域名白名单——不在站点允许名单里的来源直接 403"],
+  ["g_paused","站点被暂停时所有写入口拒绝（bootstrap 例外，返回 paused）"],
+  ["g_rl","Redis 固定窗口限流：每访客每分钟最多 35 条，防刷"],
+  ["g_hmac","识别访客身份：HMAC 验签通过即为「已认证客户」，影响知识可见范围"],
+  ["g_session","挂接会话：恢复旧会话或新建；2 小时内留过电的直接标记已留电，AI 不再索要"],
+  ["g_ctx","装载推理材料：护栏策略、最近 12 条历史、业务流程、无状态 syncToken"],
+  ["e_prep","进入 AI 引擎：配置归一化 + 消息级并行判断"],
+  ["e_rag","Hybrid RAG 三路召回（向量/词法/FAQ），融合打分取 Top-5"],
+  ["e_detect","同时做三个判断：访客是否刚留了联系方式？是否要求转人工？本轮弹不弹留电卡片？"],
+  ["e_branch","分流：转人工或未配大模型 → 规则引擎；否则 → 大模型"],
+  ["e_prompt","组装 11 段 System Prompt：人格、策略、五态留电状态、红线、参考资料"],
+  ["e_msgs","拼对话上下文：system + 最近 10 条历史 + 本条消息"],
+  ["w_route","LLM 网关按「场景×站点」选模型：默认 temp 0.2 / 1024 tokens / 20s"],
+  ["w_budget","先查日 Token 预算，耗尽则直接降级规则引擎"],
+  ["w_try","主供应商失败切备用，再不行自动挑选，最后环境变量兜底"],
+  ["w_stream","流式逐字回传访客；anthropic/gemini 整段返回后模拟流式"],
+  ["e_final","结算：PII 脱敏 + 抹除内部黑话 + 生成 done 载荷（followups、弹卡标记…）"],
+  ["p_msg","回复落库——先持久化再收尾，保证可追溯"],
+  ["p_conv","推进会话状态：handoff=true 则进入 handoff_pending"],
+  ["p_rt","实时广播给坐席控制台（Redis Pub/Sub → /ws）"],
+  ["h_sync","若转人工：坐席接管回复后，访客端靠增量轮询拉到人工消息——闭环完成"]
+];
+
+/* =====================================================================
+   渲染
+   ===================================================================== */
+function esc(s){return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;")}
+
+var VIEWS = {
+  flow:{icon:"🧭",label:"全景链路",h2:"全景数据流",desc:"一条访客消息从发出到闭环的完整路径 —— 所有分组/节点均可点击查看细节",
+    html:function(){return ''
+      +'<div class="vhead"><h2>🧭 全景数据流</h2><span class="vdesc">点击任意节点查看细节 · ▶ 演示模式可自动走一遍主链路</span></div>'
+      +'<div class="card"><div class="diagram" id="d-flow"></div>'
+      +'<div class="legend">'
+      +'<span><i class="dot" style="background:#DBEAFE"></i>前端触点</span>'
+      +'<span><i class="dot" style="background:#FEF3C7"></i>入口防护</span>'
+      +'<span><i class="dot" style="background:#EAF1FE"></i>AI 引擎</span>'
+      +'<span><i class="dot" style="background:#F3E8FF"></i>LLM 网关</span>'
+      +'<span><i class="dot" style="background:#CCFBF1"></i>持久化/实时</span>'
+      +'<span><i class="dot" style="background:#FCE7F3"></i>人工坐席</span>'
+      +'</div></div>'
+      +'<div class="grid2">'
+      +'<div class="card"><h3>⚡ 30 秒速览</h3><ul style="margin:4px 0;padding-left:18px;font-size:12.8px">'
+      +'<li>每条消息 = 一次 HTTP 请求，AI 回复在<b>同一请求内流式返回</b>（SSE），无长连接</li>'
+      +'<li><b>转人工只能由规则引擎决定</b>（3 个分支），LLM 路径永远不主动转人工</li>'
+      +'<li>human_active 期间 AI 直接短路——访客只收到「已同步给坐席」</li>'
+      +'<li>坐席回复靠访客端<b>增量轮询</b>拉取（Widget 无 WebSocket）</li>'
+      +'</ul></div>'
+      +'<div class="card"><h3>🛟 可靠性设计</h3><ul style="margin:4px 0;padding-left:18px;font-size:12.8px">'
+      +'<li>LLM 失败/超时/预算耗尽 → 规则引擎兜底，服务不中断</li>'
+      +'<li>回复<b>先落库再收尾</b>，45s 前端超时 + isStale 令牌防串台</li>'
+      +'<li>访客永远看不到 handoffReason / engineMode 等后台细节</li>'
+      +'<li>「打字机」三种速度：真流式 / 12字符·14ms / 10字符·16ms</li>'
+      +'</ul></div></div>';}},
+  ai:{icon:"🧠",label:"AI 决策与 Prompt",h2:"AI 决策与 Prompt 组装",desc:"大模型在哪一步被调用、Prompt 是怎么拼出来的、规则引擎的 12 个分支",
+    html:function(){return ''
+      +'<div class="vhead"><h2>🧠 引擎分流决策树</h2><span class="vdesc">谁生成这条回复？LLM 还是规则引擎？</span></div>'
+      +'<div class="card"><div class="diagram" id="d-decision"></div></div>'
+      +'<div class="vhead"><h2>🔍 Hybrid RAG 检索管线</h2><span class="vdesc">AI 回答的知识从哪里来</span></div>'
+      +'<div class="card"><div class="diagram" id="d-rag"></div>'
+      +'<div class="formula">confidence 合成 = max( RAG最高分, 已留电 0.94 ∨ 有知识命中 0.88 ∨ 无命中 0.78 )　←—— 不是模型自评，是规则合成</div></div>'
+      +'<div class="vhead"><h2>⚙️ 确定性规则引擎 · 分支表</h2><span class="vdesc">点击行展开详情（按优先级排列）</span></div>'
+      +'<div class="card" id="branchWrap"></div>'
+      +'<div class="vhead"><h2>📝 System Prompt 的 11 段结构</h2><span class="vdesc">每轮回复前按固定顺序拼接，点击展开</span></div>'
+      +'<div class="card" id="promptWrap"></div>'
+      +'<div class="note">💡 关键认知：转人工（handoff=true）只可能由规则引擎触发 —— 显式转人工词 / 退款超 500 元护栏 / 知识匹配低于 72%。LLM 只负责「说得好」，决策权在确定性规则手里，保证可控可解释。</div>';}},
+  human:{icon:"👤",label:"状态机与人工接管",h2:"会话状态机与人工接管",desc:"四个状态如何流转、坐席如何介入、访客如何收到人工回复",
+    html:function(){return ''
+      +'<div class="vhead"><h2>🌐 会话状态机</h2><span class="vdesc">点击状态节点查看进入条件与行为</span></div>'
+      +'<div class="card"><div class="diagram" id="d-state"></div></div>'
+      +'<div class="card"><h3>状态迁移触发表</h3><div id="transWrap"></div></div>'
+      +'<div class="vhead"><h2>🎬 人工接管端到端时序</h2><span class="vdesc">从「转人工」到访客收到坐席回复</span></div>'
+      +'<div class="card"><div class="diagram" id="d-seq"></div></div>'
+      +'<div class="grid2">'
+      +'<div class="card"><h3>🎫 handoff-ticket 无缝续聊</h3><ul style="margin:4px 0;padding-left:18px;font-size:12.8px">'
+      +'<li>浮窗点「放大」→ <code>POST /widget/handoff-ticket</code>（30次/分钟/IP，会话归属三重校验防伪造）</li>'
+      +'<li>生成 <code>ct_+36hex</code> 一次性票据，Redis <code>SET … EX 60</code></li>'
+      +'<li>独立页 SSR 渲染时 <b>GETDEL 原子兑换</b>（严格一次性），恢复历史会话 + 注入 prefill + 已认证者签发 7200s authToken</li>'
+      +'<li>地址栏立即 replaceState 抹掉 ticket 防泄露</li>'
+      +'</ul></div>'
+      +'<div class="card"><h3>🔁 访客端轮询节奏</h3><div class="kv">'
+      +'<b>首轮</b><span>300ms（浮窗）/ 250ms（独立页）立即拉一次</span>'
+      +'<b>前台标签页</b><span>每 3s 一轮</span>'
+      +'<b>后台标签页</b><span>每 10s 一轮（省流）</span>'
+      +'<b>启动条件</b><span>仅 handoff_pending / human_active 且有 syncToken</span>'
+      +'<b>停止条件</b><span>状态回到 ai_active 即停</span>'
+      +'<b>增量方式</b><span>after=serverTime 游标 + 2s 重叠窗防丢消息</span>'
+      +'</div></div></div>'
+      +'<div class="note">💡 两个易误解点：<b>①</b> assignee_agent_id 存的是坐席显示名而非用户 ID；<b>②</b> 没有 auto-resolve 定时任务，「30 分钟无更新自动完成」只是坐席列表的展示过滤器。</div>';}},
+  lead:{icon:"📞",label:"留资链路",h2:"留资（Lead）链路",desc:"三个采集入口 → 四级去重 → AI 结构化清洗 → 意向分级",
+    html:function(){return ''
+      +'<div class="vhead"><h2>📞 留资数据流</h2><span class="vdesc">AI 参与的第二条线：把聊天记录变成销售可跟进的结构化线索</span></div>'
+      +'<div class="card"><div class="diagram" id="d-lead"></div></div>'
+      +'<div class="vhead"><h2>🎯 本轮是否弹留电卡片（showLeadCard）</h2><span class="vdesc">按优先级短路评估</span></div>'
+      +'<div class="card"><table class="tbl"><thead><tr><th>优先级</th><th>条件</th><th>结果</th></tr></thead><tbody>'
+      +'<tr><td>1</td><td>已留电 或 本轮刚检测到联系方式</td><td><b style="color:#DC2626">false</b>（不重复索要）</td></tr>'
+      +'<tr><td>2</td><td>婉拒词（不想留 / 别打电话 / 怕骚扰 / 先看看…）</td><td><b style="color:#DC2626">false</b>（进入异议处理）</td></tr>'
+      +'<tr><td>3</td><td>明确要求回电（回电 / 联系我 / 留电话 / 预约专家…）</td><td><b style="color:#16A34A">true</b></td></tr>'
+      +'<tr><td>4</td><td>service 模式 或 留电表单被关闭</td><td><b style="color:#DC2626">false</b></td></tr>'
+      +'<tr><td>5</td><td>timing = first_turn / after_answer</td><td><b style="color:#16A34A">true</b></td></tr>'
+      +'<tr><td>6</td><td>引导强度 = proactive</td><td><b style="color:#16A34A">true</b></td></tr>'
+      +'<tr><td>7</td><td>命中高意向词 或 turn_count ≥ 2 或 显式转人工</td><td><b style="color:#16A34A">true</b></td></tr>'
+      +'</tbody></table></div>'
+      +'<div class="vhead"><h2>🤖 AI 线索清洗</h2><span class="vdesc">留电之后的幕后加工</span></div>'
+      +'<div class="card"><details class="acc"><summary>第 1 步 · 确定性基线提取</summary><div class="acc-body">正则提取 phone / wechat / email / name / company / city / budget + 站点自定义字段；基线意向规则（leadScore 基值 50）。<br><span class="ref">deterministic_clean @ ai_lead_cleaner.rs:566</span></div></details>'
+      +'<details class="acc"><summary>第 2 步 · LLM 结构化清洗（输入 = 表单 + 最近 24 条对话）</summary><div class="acc-body"><div class="kv">'
+      +'<b>intentSummary</b><span>≤80 字结构化需求摘要（禁止原样粘贴手机号）</span>'
+      +'<b>intentLevel</b><span><b>A</b>=高意向/明确询价/紧急 · <b>B</b>=正常咨询 · <b>C</b>=试探/无效</span>'
+      +'<b>cleanStatus</b><span>cleaned / needs_review（联系方式缺失歧义）/ invalid（乱填、全同数字测试号）</span>'
+      +'<b>confidence</b><span>清洗置信度 0~1</span>'
+      +'<b>tags / customFields</b><span>标签 + 按站点自定义字段 schema 逐字段提取（含提取提示）</span>'
+      +'</div></div></details>'
+      +'<details class="acc"><summary>第 3 步 · 失败回退与强制规则</summary><div class="acc-body">LLM 失败 → 回退基线结果；无有效联系方式时强制 needs_review。全程后台 fire-and-forget，不阻塞访客。<br><span class="ref">clean_lead_structured @ ai_lead_cleaner.rs:900 / leads.rs:500 后台任务</span></div></details></div>'
+      +'<div class="note">💡 线索去重是四级查找：phone → wechat → conversation → visitor；命中即 submit_count+1 并字段合并，保留最近 10 次提交记录。</div>';}},
+  consts:{icon:"📐",label:"常量速查",h2:"关键常量与阈值",desc:"全部精确数值，支持搜索与分类筛选",
+    html:function(){return ''
+      +'<div class="vhead"><h2>📐 常量与阈值速查</h2><span class="vdesc">来自代码实测，行号对应当前提交</span></div>'
+      +'<div class="card"><input class="search" id="constSearch" placeholder="🔍 搜索常量名 / 值 / 出处文件…">'
+      +'<div class="chips" id="constChips"></div><div id="constWrap"></div></div>';}},
+  fail:{icon:"⚠️",label:"失败与降级",h2:"失败与降级矩阵",desc:"14 种故障场景下系统的行为与访客感知",
+    html:function(){return ''
+      +'<div class="vhead"><h2>⚠️ 失败与降级矩阵</h2><span class="vdesc">设计原则：任何单点故障都不让访客面对报错白屏</span></div>'
+      +'<div class="card"><div class="chips" id="failChips"></div><div id="failWrap"></div></div>'
+      +'<div class="note">💡 前端兜底还有一层：浏览器拦截弹窗时自动降级打开浮窗并附直达链接；SSE 不可用时降级非流式接口一次性拿整段回复。</div>';}}
+};
+
+var TAB_ORDER = ["flow","ai","human","lead","consts","fail"];
+var DIAGRAMS = {
+  flow:[["d-flow",FLOW]],
+  ai:[["d-decision",DECISION],["d-rag",RAGFLOW]],
+  human:[["d-state",STATE],["d-seq",SEQ]],
+  lead:[["d-lead",LEADFLOW]],
+  consts:[],fail:[]
+};
+var rendered = {};
+var currentView = "flow";
+
+/* ---------- mermaid ---------- */
+var MMD_OK = false;
+try{ MMD_OK = (typeof window.mermaid !== "undefined"); }catch(e){ MMD_OK=false; }
+if(MMD_OK){
+  mermaid.initialize({
+    startOnLoad:false, securityLevel:"loose", theme:"base",
+    themeVariables:{primaryColor:"#EAF1FE",primaryBorderColor:"#0F62FE",primaryTextColor:"#0F172A",
+      lineColor:"#94A3B8",secondaryColor:"#F1F5F9",tertiaryColor:"#F8FAFC",fontSize:"13px",
+      clusterBkg:"#F8FAFC",clusterBorder:"#E2E8F0",actorBkg:"#0F62FE",actorTextColor:"#fff",
+      signalColor:"#475569",signalTextColor:"#334155",noteBkgColor:"#FEF9C3",noteBorderColor:"#FDE047"},
+    flowchart:{curve:"basis",nodeSpacing:26,rankSpacing:38,padding:8},
+    sequence:{actorMargin:26,width:170,height:44,boxMargin:6,mirrorActors:false}
+  });
+}else{
+  document.addEventListener("DOMContentLoaded",function(){ var b=document.getElementById("offlineBanner"); if(b) b.style.display="block"; });
+}
+
+function resolveNodeId(raw){
+  if(!raw) return null;
+  var cands=[raw, raw.replace(/^(flowchart|state)-/,"").replace(/-\d+$/,""), raw.replace(/-\d+$/,"")];
+  for(var i=0;i<cands.length;i++){ if(DETAILS[cands[i]]) return cands[i]; }
+  return null;
+}
+function wireNodes(rootEl){
+  if(!rootEl) return;
+  var nodes=rootEl.querySelectorAll("g.node");
+  for(var i=0;i<nodes.length;i++){
+    (function(g){
+      var id=resolveNodeId(g.id)||(g.getAttribute&&g.getAttribute("data-rid"));
+      if(id){ g.classList.add("clickable"); g.addEventListener("click",function(ev){ ev.stopPropagation(); openDrawer(id); }); }
+    })(nodes[i]);
+  }
+}
+async function renderDiagram(cid, code, key){
+  var el=document.getElementById(cid);
+  if(!el) return;
+  if(!MMD_OK){ el.innerHTML='<div class="mmd-err">图表引擎未加载（离线？）。文字内容不受影响。</div>'; return; }
+  try{
+    var out=await mermaid.render("mmd-"+cid+"-"+Date.now(), code);
+    el.innerHTML=out.svg;
+    wireNodes(el);
+    rendered[key]=true;
+  }catch(e){
+    el.innerHTML='<div class="mmd-err">图表渲染失败：'+esc(e && e.message ? e.message : e)+'</div>';
+  }
+}
+async function renderViewDiagrams(viewId){
+  var list=DIAGRAMS[viewId]||[];
+  for(var i=0;i<list.length;i++){
+    var key=viewId+":"+list[i][0];
+    if(!rendered[key]) await renderDiagram(list[i][0], list[i][1], key);
+  }
+}
+
+/* ---------- drawer ---------- */
+function openDrawer(id){
+  var d=DETAILS[id]; if(!d) return;
+  document.getElementById("drIc").textContent=d.ic||"🔹";
+  document.getElementById("drTitle").textContent=d.t||id;
+  document.getElementById("drMod").textContent=d.m||"";
+  var h="";
+  if(d.d) h+='<p>'+esc(d.d)+'</p>';
+  if(d.pts&&d.pts.length){ h+='<h4>关键逻辑</h4><ul>'; for(var i=0;i<d.pts.length;i++) h+='<li>'+esc(d.pts[i])+'</li>'; h+='</ul>'; }
+  if(d.consts&&d.consts.length){ h+='<h4>阈值 / 常量</h4><div class="dr-sec">'; for(var j=0;j<d.consts.length;j++) h+='<div class="kv"><b>'+esc(d.consts[j][0])+'</b><span>'+esc(d.consts[j][1])+'</span></div>'; h+='</div>'; }
+  if(d.code&&d.code.length){ h+='<h4>代码位置</h4>'; for(var k=0;k<d.code.length;k++) h+='<div class="ref">📍 '+esc(d.code[k])+'</div>'; }
+  document.getElementById("drBody").innerHTML=h;
+  document.getElementById("drawer").classList.add("open");
+  document.getElementById("mask").classList.add("on");
+}
+function closeDrawer(){
+  document.getElementById("drawer").classList.remove("open");
+  document.getElementById("mask").classList.remove("on");
+}
+
+/* ---------- 静态表格渲染 ---------- */
+function buildBranchTable(){
+  var h='<table class="tbl"><thead><tr><th>#</th><th>命中条件</th><th>回复策略</th><th>转人工</th><th>confidence</th></tr></thead><tbody>';
+  for(var i=0;i<BRANCHES.length;i++){
+    var b=BRANCHES[i];
+    var handoff=b[3]==="是"?'<b style="color:#DC2626">✋ 是</b>':(b[3]==="否（仅备注）"?'<span style="color:#D97706">仅写备注</span>':'否');
+    h+='<tr class="main" data-i="'+i+'"><td><b>'+b[0]+'</b></td><td>'+esc(b[1])+'</td><td>'+esc(b[2])+'</td><td>'+handoff+'</td><td>'+esc(b[4])+'</td></tr>';
+    h+='<tr class="detail" id="bd'+i+'"><td colspan="5">'
+      +(i===0?'💡 留电确认后 showLeadCard 强制 false、sentiment=高意向，并写入合成 toolCall「lead_capture_upsert」。':'')
+      +(i===1?'💡 reason：「访客主动请求转接人工坐席 · 已携带页面与对话上下文入队」，写 internal_note 仅坐席可见。':'')
+      +(i===2?'💡 金额从消息里用正则 (\\d{3,6}) 提取；此分支是「金额护栏」——supervisor_enabled 时生效。':'')
+      +(i===4?'💡 物流数据为合成演示数据（顺丰单号），用于确定性兜底演示工具调用形态。':'')
+      +(i===6?'💡 知识命中时 marketing/hybrid 且 showLeadCard 且未留电 → 回复末尾追加留电引导话术。':'')
+      +(i===8?'💡 与分支 10 的区别：同样知识未覆盖，营销模式选择「AI 接住 + 引导留电」（不转人工），客服模式选择「诚实承认 + 转人工」。':'')
+      +(i===9?'💡 这是唯一「低置信兜底」：reason「知识匹配分 X% 低于阈值 72%，已同步提醒人工顾问关注」。':'')
+      +(b[3]==="是"||b[3]==="否（仅备注）"?'<div class="note">🤖 <b>AI 在这里没有参与</b>——此分支完全由确定性规则生成，这正是转人工决策可控可解释的原因。</div>':'')
+      +'</td></tr>';
+  }
+  h+='</tbody></table><div class="note">点击任意行展开补充说明。</div>';
+  document.getElementById("branchWrap").innerHTML=h;
+  var rows=document.querySelectorAll("#branchWrap tr.main");
+  for(var r=0;r<rows.length;r++){
+    rows[r].addEventListener("click",function(){
+      var t=document.getElementById("bd"+this.getAttribute("data-i"));
+      if(t) t.classList.toggle("open");
+    });
+  }
+}
+function buildPromptAcc(){
+  var h='';
+  for(var i=0;i<PROMPT_SEGS.length;i++){
+    var s=PROMPT_SEGS[i];
+    h+='<details class="acc"'+(i===4||i===7?" open":"")+'><summary><b>'+s[0]+'</b> '+esc(s[1])+'</summary><div class="acc-body">'+esc(s[2])+'</div></details>';
+  }
+  h+='<div class="note">拼接顺序即优先级：越靠后越接近「不可违背」。⑧ 平台红线与 ⑤ 实时留电状态是每轮动态变化的两段。</div>';
+  document.getElementById("promptWrap").innerHTML=h;
+}
+var TRANS=[
+  ["新建 → ai_active","系统创建会话","sentiment=平和 · summary 生成"],
+  ["ai_active → ai_active","AI 回复且 handoff=false","ai_turn_count+1 · confidence 均值更新"],
+  ["ai_active → handoff_pending","<b>AI 决策</b>（确定性引擎 3 分支）","handoffReason 写 internal_note · realtime handoff_pending"],
+  ["handoff_pending → human_active","坐席 takeover<br>或 handoff_pending 下首条公开回复自动指派","assignee=坐席显示名 · 系统消息「已接管 · AI 退居 Copilot」"],
+  ["human_active → ai_active","坐席 handback","assignee 清空 · AI 重新接管"],
+  ["任意 → resolved","坐席 resolve","resolved_by=human · <b>异步触发 AI 质检 + FAQ 缺口挖掘</b>"],
+  ["human_active 内部","访客再发消息","<b>短路 AI</b>：仅 touch + 通知坐席，固定话术回复"]
+];
+function buildTrans(){
+  var h='<table class="tbl"><thead><tr><th>迁移</th><th>触发者</th><th>附带动作</th></tr></thead><tbody>';
+  for(var i=0;i<TRANS.length;i++) h+='<tr><td>'+TRANS[i][0]+'</td><td>'+TRANS[i][1]+'</td><td>'+TRANS[i][2]+'</td></tr>';
+  h+='</tbody></table>';
+  document.getElementById("transWrap").innerHTML=h;
+}
+function buildConsts(){
+  var cats=[]; for(var i=0;i<CONSTS.length;i++){ if(cats.indexOf(CONSTS[i][0])<0) cats.push(CONSTS[i][0]); }
+  var chipHtml='<span class="chip on" data-c="all">全部</span>';
+  for(var c=0;c<cats.length;c++) chipHtml+='<span class="chip" data-c="'+cats[c]+'">'+cats[c]+'</span>';
+  document.getElementById("constChips").innerHTML=chipHtml;
+  var cat="all", kw="";
+  function draw(){
+    var h='<table class="tbl"><thead><tr><th>类别</th><th>常量</th><th>值</th><th>出处</th></tr></thead><tbody>';
+    var n=0;
+    for(var i=0;i<CONSTS.length;i++){
+      var r=CONSTS[i];
+      if(cat!=="all"&&r[0]!==cat) continue;
+      if(kw&&(r[0]+r[1]+r[2]+r[3]).toLowerCase().indexOf(kw)<0) continue;
+      h+='<tr><td><span class="chip" style="cursor:default">'+esc(r[0])+'</span></td><td>'+esc(r[1])+'</td><td><b>'+esc(r[2])+'</b></td><td><span class="ref">'+esc(r[3])+'</span></td></tr>';
+      n++;
+    }
+    h+='</tbody></table>'+(n===0?'<div class="note">无匹配结果</div>':'');
+    document.getElementById("constWrap").innerHTML=h;
+  }
+  draw();
+  document.getElementById("constSearch").addEventListener("input",function(){ kw=this.value.trim().toLowerCase(); draw(); });
+  var chips=document.querySelectorAll("#constChips .chip");
+  for(var j=0;j<chips.length;j++){
+    chips[j].addEventListener("click",function(){
+      for(var k=0;k<chips.length;k++) chips[k].classList.remove("on");
+      this.classList.add("on"); cat=this.getAttribute("data-c"); draw();
+    });
+  }
+}
+function buildFails(){
+  var kinds=[["all","全部"],["静默","访客无感知"],["降级","自动降级"],["访客可见","访客可见"],["设计行为","设计行为"]];
+  var chipHtml='';
+  for(var k=0;k<kinds.length;k++) chipHtml+='<span class="chip'+(k===0?" on":"")+'" data-k="'+kinds[k][0]+'">'+kinds[k][1]+'</span>';
+  document.getElementById("failChips").innerHTML=chipHtml;
+  var kind="all";
+  function draw(){
+    var h='<table class="tbl"><thead><tr><th>故障点</th><th>系统行为</th><th>访客感知</th><th>类型</th></tr></thead><tbody>';
+    for(var i=0;i<FAILS.length;i++){
+      var f=FAILS[i];
+      if(kind!=="all"&&f[3]!==kind) continue;
+      var color=f[3]==="访客可见"?"#DC2626":(f[3]==="静默"?"#16A34A":(f[3]==="设计行为"?"#6366F1":"#D97706"));
+      h+='<tr><td>'+esc(f[0])+'</td><td>'+esc(f[1])+'</td><td>'+esc(f[2])+'</td><td><b style="color:'+color+'">'+esc(f[3])+'</b></td></tr>';
+    }
+    h+='</tbody></table>';
+    document.getElementById("failWrap").innerHTML=h;
+  }
+  draw();
+  var chips=document.querySelectorAll("#failChips .chip");
+  for(var j=0;j<chips.length;j++){
+    chips[j].addEventListener("click",function(){
+      for(var q=0;q<chips.length;q++) chips[q].classList.remove("on");
+      this.classList.add("on"); kind=this.getAttribute("data-k"); draw();
+    });
+  }
+}
+
+/* ---------- 视图切换 ---------- */
+function buildTabs(){
+  var h='';
+  for(var i=0;i<TAB_ORDER.length;i++){
+    var v=VIEWS[TAB_ORDER[i]];
+    h+='<button class="tab'+(i===0?" on":"")+'" data-v="'+TAB_ORDER[i]+'">'+v.icon+" "+v.label+'</button>';
+  }
+  document.getElementById("tabs").innerHTML=h;
+  var tabs=document.querySelectorAll("#tabs .tab");
+  for(var j=0;j<tabs.length;j++){
+    tabs[j].addEventListener("click",function(){ showView(this.getAttribute("data-v")); });
+  }
+}
+function showView(id){
+  currentView=id;
+  var secs=document.querySelectorAll("#views .view");
+  for(var i=0;i<secs.length;i++) secs[i].classList.toggle("active", secs[i].getAttribute("data-v")===id);
+  var tabs=document.querySelectorAll("#tabs .tab");
+  for(var j=0;j<tabs.length;j++) tabs[j].classList.toggle("on", tabs[j].getAttribute("data-v")===id);
+  if(id!=="flow") stopTour();
+  renderViewDiagrams(id);
+}
+
+/* ---------- 演示模式 ---------- */
+var tourIdx=-1, tourTimer=null, tourPlaying=false, lastHighlight=null;
+function clearHighlight(){
+  if(lastHighlight){ lastHighlight.classList.remove("tour-active"); lastHighlight=null; }
+}
+function tourStepTo(i){
+  var d=document.getElementById("d-flow");
+  if(!d||!rendered["flow:d-flow"]){ return; }
+  clearHighlight();
+  tourIdx=(i+TOUR.length)%TOUR.length;
+  var step=TOUR[tourIdx];
+  var nodes=d.querySelectorAll("g.node");
+  var target=null;
+  for(var k=0;k<nodes.length;k++){
+    var rid=resolveNodeId(nodes[k].id);
+    if(rid===step[0]){ target=nodes[k]; break; }
+  }
+  if(target){
+    target.classList.add("tour-active");
+    lastHighlight=target;
+    try{ target.scrollIntoView({behavior:"smooth",block:"center"}); }catch(e){}
+  }
+  openDrawer(step[0]);
+  document.getElementById("tourStep").textContent=(tourIdx+1)+"/"+TOUR.length;
+  document.getElementById("tourCap").textContent=step[1];
+}
+function startTour(){
+  showView("flow");
+  document.getElementById("tourbar").classList.add("on");
+  document.getElementById("tourBtn").textContent="⏹ 退出演示";
+  tourPlaying=true;
+  document.getElementById("tourPlay").textContent="⏸ 暂停";
+  setTimeout(function(){ tourStepTo(0); scheduleTour(); }, 350);
+}
+function scheduleTour(){
+  stopTourTimer();
+  if(!tourPlaying) return;
+  tourTimer=setTimeout(function(){ tourStepTo(tourIdx+1); scheduleTour(); }, 4200);
+}
+function stopTourTimer(){ if(tourTimer){ clearTimeout(tourTimer); tourTimer=null; } }
+function stopTour(){
+  stopTourTimer(); tourPlaying=false; tourIdx=-1; clearHighlight();
+  document.getElementById("tourbar").classList.remove("on");
+  document.getElementById("tourBtn").textContent="▶ 演示模式";
+  closeDrawer();
+}
+
+/* ---------- init ---------- */
+document.addEventListener("DOMContentLoaded", async function(){
+  buildTabs();
+  var main=document.getElementById("views");
+  var h='';
+  for(var i=0;i<TAB_ORDER.length;i++){
+    var vid=TAB_ORDER[i];
+    h+='<section class="view'+(i===0?" active":"")+'" data-v="'+vid+'">'+VIEWS[vid].html()+'</section>';
+  }
+  main.innerHTML=h;
+  buildBranchTable(); buildPromptAcc(); buildTrans(); buildConsts(); buildFails();
+
+  document.getElementById("drClose").addEventListener("click",closeDrawer);
+  document.getElementById("mask").addEventListener("click",closeDrawer);
+  document.addEventListener("keydown",function(e){
+    if(e.key==="Escape"){ if(tourPlaying){ stopTour(); } else { closeDrawer(); } }
+    if(tourPlaying){
+      if(e.key==="ArrowRight"){ stopTourTimer(); tourStepTo(tourIdx+1); scheduleTour(); }
+      if(e.key==="ArrowLeft"){ stopTourTimer(); tourStepTo(tourIdx-1); scheduleTour(); }
+      if(e.key===" "){ e.preventDefault(); tourPlaying=!tourPlaying;
+        document.getElementById("tourPlay").textContent=tourPlaying?"⏸ 暂停":"▶ 继续";
+        if(tourPlaying) scheduleTour(); else stopTourTimer(); }
+    }
+  });
+  document.getElementById("tourBtn").addEventListener("click",function(){
+    if(tourPlaying||tourIdx>=0){ stopTour(); } else { startTour(); }
+  });
+  document.getElementById("tourPlay").addEventListener("click",function(){
+    tourPlaying=!tourPlaying;
+    this.textContent=tourPlaying?"⏸ 暂停":"▶ 继续";
+    if(tourPlaying) scheduleTour(); else stopTourTimer();
+  });
+  document.getElementById("tourNext").addEventListener("click",function(){ stopTourTimer(); tourStepTo(tourIdx+1); scheduleTour(); });
+  document.getElementById("tourPrev").addEventListener("click",function(){ stopTourTimer(); tourStepTo(tourIdx-1); scheduleTour(); });
+  document.getElementById("tourExit").addEventListener("click",stopTour);
+
+  await renderViewDiagrams("flow");
+});
+</script>
+</body>
+</html>
