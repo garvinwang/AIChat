@@ -10,8 +10,8 @@ use crate::crypto::Crypto;
 use crate::faq_markdown::escape_html;
 use crate::faq_portal_config::{normalize_site_faq_config, strip_port_from_host};
 use crate::marketing_defaults::{normalize_chat_mode, normalize_marketing_config, MarketingConfig};
-use crate::migrate::DEFAULT_TENANT_ID;
 use crate::state::AppState;
+use crate::tenant::platform_tenant_id;
 use crate::util::{js_encode_uri_component, js_or, js_slice, js_string, js_truthy};
 use axum::body::Body;
 use axum::extract::{ConnectInfo, Path, Query, State};
@@ -129,10 +129,9 @@ pub async fn resolve_site_by_chat_host(
         "SELECT d.*, s.site_key
          FROM site_chat_domains d
          JOIN sites s ON s.id = d.site_id
-         WHERE d.tenant_id = $1::uuid AND d.domain = $2
+         WHERE d.domain = $1
          LIMIT 1",
     )
-    .bind(DEFAULT_TENANT_ID)
     .bind(&clean_host)
     .fetch_optional(&state.db)
     .await
@@ -177,6 +176,7 @@ pub async fn resolve_site_by_chat_host(
 
 pub struct ChatPageSite {
     pub id: String,
+    pub tenant_id: String,
     pub site_key: String,
     pub name: String,
     pub status: String,
@@ -237,9 +237,8 @@ pub async fn load_site_for_chat_page(
     site_key: &str,
     request_origin: &str,
 ) -> Option<LoadedChatPage> {
-    let row = sqlx::query("SELECT * FROM sites WHERE site_key = $1 AND tenant_id = $2::uuid LIMIT 1")
+    let row = sqlx::query("SELECT * FROM sites WHERE site_key = $1 LIMIT 1")
         .bind(site_key)
-        .bind(DEFAULT_TENANT_ID)
         .fetch_optional(&state.db)
         .await
         .ok()
@@ -247,7 +246,7 @@ pub async fn load_site_for_chat_page(
 
     let tenant_policy: Option<Value> =
         sqlx::query_scalar("SELECT model_policy_json FROM tenants WHERE id = $1::uuid")
-            .bind(DEFAULT_TENANT_ID)
+            .bind(platform_tenant_id())
             .fetch_optional(&state.db)
             .await
             .ok()
@@ -255,11 +254,12 @@ pub async fn load_site_for_chat_page(
     let platform = normalize_platform_chat_settings(tenant_policy.as_ref());
 
     let site_id: Uuid = row.try_get("id").ok()?;
+    let site_tenant_id: Uuid = row.try_get("tenant_id").ok()?;
     let site_id_s = site_id.to_string();
     let chat_domain_rows = sqlx::query(
         "SELECT * FROM site_chat_domains WHERE tenant_id = $1::uuid AND site_id = $2 ORDER BY is_primary DESC, created_at ASC",
     )
-    .bind(DEFAULT_TENANT_ID)
+    .bind(site_tenant_id)
     .bind(site_id)
     .fetch_all(&state.db)
     .await
@@ -267,7 +267,7 @@ pub async fn load_site_for_chat_page(
     let faq_domain_row = sqlx::query(
         "SELECT domain, protocol, is_primary FROM site_faq_domains WHERE tenant_id = $1::uuid AND site_id = $2 ORDER BY is_primary DESC, created_at ASC LIMIT 1",
     )
-    .bind(DEFAULT_TENANT_ID)
+    .bind(site_tenant_id)
     .bind(site_id)
     .fetch_optional(&state.db)
     .await
@@ -356,7 +356,7 @@ pub async fn load_site_for_chat_page(
             "SELECT id, slug, question, category FROM faq_documents WHERE tenant_id = $1::uuid AND status = 'published' AND audience = 'public' AND {scope_clause} ORDER BY question_hit_count DESC, page_views DESC, updated_at DESC LIMIT 5"
         );
         let faq_rows = sqlx::query(&sql)
-            .bind(DEFAULT_TENANT_ID)
+            .bind(site_tenant_id)
             .bind(site_id)
             .fetch_all(&state.db)
             .await
@@ -409,6 +409,7 @@ pub async fn load_site_for_chat_page(
 
     Some(LoadedChatPage {
         site: ChatPageSite {
+            tenant_id: site_tenant_id.to_string(),
             id: site_id_s,
             site_key: row.try_get::<String, _>("site_key").unwrap_or_default(),
             name,
@@ -438,6 +439,7 @@ pub async fn load_site_for_chat_page(
 pub async fn load_handoff_conversation(
     pool: &PgPool,
     crypto: &Crypto,
+    tenant_id: &str,
     site_id: &str,
     site_key: &str,
     conversation_id: &str,
@@ -452,7 +454,7 @@ pub async fn load_handoff_conversation(
     )
     .bind(conversation_id)
     .bind(site_id)
-    .bind(DEFAULT_TENANT_ID)
+    .bind(tenant_id)
     .fetch_optional(pool)
     .await
     .ok()
@@ -884,6 +886,7 @@ pub async fn render_standalone_page(
             load_handoff_conversation(
                 &state.db,
                 &crypto,
+                &site.tenant_id,
                 &site.id,
                 &site.site_key,
                 cid,

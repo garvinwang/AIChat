@@ -2,12 +2,12 @@
 
 use crate::faq_engine::{compile_theme_from_dir, render_theme_page};
 use crate::faq_markdown::{escape_html, render_safe_markdown_with_toc};
+use crate::tenant::platform_tenant_id;
 use crate::faq_portal_config::{
     build_redirect_target_url, is_redirect_self_loop, is_valid_theme_key, normalize_platform_faq_settings,
     normalize_site_faq_config, sanitize_hex_color, strip_port_from_host, FullFaqSettings, SiteFaqConfig,
     SiteFaqDomainInfo,
 };
-use crate::migrate::DEFAULT_TENANT_ID;
 use crate::state::AppState;
 use crate::util::{js_encode_uri_component, js_or, js_slice};
 use chrono::{DateTime, Datelike, SecondsFormat, Utc};
@@ -30,6 +30,7 @@ pub struct PortalRequestMeta {
 #[derive(Clone)]
 pub struct PortalSiteRecord {
     pub id: String,
+    pub tenant_id: String,
     pub site_key: String,
     pub name: String,
     pub short_name: String,
@@ -103,7 +104,7 @@ fn format_domain_row(r: &sqlx::postgres::PgRow) -> SiteFaqDomainInfo {
 pub async fn get_platform_settings(state: &AppState) -> Result<FullFaqSettings, String> {
     let val: Option<Value> =
         sqlx::query_scalar("SELECT model_policy_json FROM tenants WHERE id = $1::uuid")
-            .bind(DEFAULT_TENANT_ID)
+            .bind(platform_tenant_id())
             .fetch_optional(&state.db)
             .await
             .map_err(|e| e.to_string())?;
@@ -113,19 +114,20 @@ pub async fn get_platform_settings(state: &AppState) -> Result<FullFaqSettings, 
 pub async fn load_all_sites(
     state: &AppState,
     platform: &FullFaqSettings,
+    tenant_id: &str,
 ) -> Result<Vec<PortalSiteRecord>, String> {
     let site_rows = sqlx::query(
-        "SELECT id, site_key, name, status, allowed_domains, theme_json, faq_config_json
+        "SELECT id, tenant_id, site_key, name, status, allowed_domains, theme_json, faq_config_json
          FROM sites WHERE tenant_id = $1::uuid ORDER BY is_demo ASC, created_at ASC",
     )
-    .bind(DEFAULT_TENANT_ID)
+    .bind(tenant_id)
     .fetch_all(&state.db)
     .await
     .map_err(|e| e.to_string())?;
     let domain_rows = sqlx::query(
         "SELECT * FROM site_faq_domains WHERE tenant_id = $1::uuid ORDER BY is_primary DESC, created_at ASC",
     )
-    .bind(DEFAULT_TENANT_ID)
+    .bind(tenant_id)
     .fetch_all(&state.db)
     .await
     .map_err(|e| e.to_string())?;
@@ -170,6 +172,10 @@ pub async fn load_all_sites(
         );
         out.push(PortalSiteRecord {
             id: sid_s,
+            tenant_id: r
+                .try_get::<Uuid, _>("tenant_id")
+                .map(|u| u.to_string())
+                .unwrap_or_default(),
             site_key: r.try_get::<String, _>("site_key").unwrap_or_default(),
             name,
             short_name,
@@ -215,9 +221,8 @@ pub async fn resolve_site_by_host(
     }
     if site_id.is_none() {
         let found: Option<Uuid> = sqlx::query_scalar(
-            "SELECT site_id FROM site_faq_domains WHERE tenant_id = $1::uuid AND domain = $2 LIMIT 1",
+            "SELECT site_id FROM site_faq_domains WHERE domain = $1 LIMIT 1",
         )
-        .bind(DEFAULT_TENANT_ID)
         .bind(&clean_host)
         .fetch_optional(&state.db)
         .await
@@ -239,7 +244,19 @@ pub async fn resolve_site_by_host(
         }
     }
     let platform = get_platform_settings(state).await?;
-    let sites = load_all_sites(state, &platform).await?;
+    let site_tenant: Option<Uuid> = match site_id.as_deref() {
+        Some(sid) => sqlx::query_scalar("SELECT tenant_id FROM sites WHERE id = $1::uuid")
+            .bind(sid)
+            .fetch_optional(&state.db)
+            .await
+            .ok()
+            .flatten(),
+        None => None,
+    };
+    let Some(site_tenant) = site_tenant else {
+        return Ok(None);
+    };
+    let sites = load_all_sites(state, &platform, &site_tenant.to_string()).await?;
     let Some(site) = sites.into_iter().find(|s| Some(&s.id) == site_id.as_ref()) else {
         return Ok(None);
     };
@@ -263,14 +280,13 @@ pub async fn is_custom_domain_allowed_for_tls(state: &AppState, raw_domain: &str
     let res: Option<i32> = sqlx::query_scalar(
         "SELECT 1 FROM site_faq_domains d
          JOIN sites s ON s.id = d.site_id
-         WHERE d.tenant_id = $1::uuid AND d.domain = $2
+         WHERE d.domain = $1
          UNION ALL
          SELECT 1 FROM site_chat_domains cd
          JOIN sites s ON s.id = cd.site_id
-         WHERE cd.tenant_id = $1::uuid AND cd.domain = $2
+         WHERE cd.domain = $1
          LIMIT 1",
     )
-    .bind(DEFAULT_TENANT_ID)
     .bind(&clean)
     .fetch_optional(&state.db)
     .await
@@ -798,6 +814,7 @@ pub async fn render_home(
     all_sites: &[PortalSiteRecord],
     skip_access_check: bool,
 ) -> Result<PortalOutcome, String> {
+    let tenant_id = site.map(|s| s.tenant_id.as_str()).unwrap_or(platform_tenant_id());
     if !skip_access_check {
         if let Some(blocked) = evaluate_access(state, req_meta, platform, site, "/") {
             return Ok(blocked);
@@ -815,7 +832,7 @@ pub async fn render_home(
     let site_map = site_map_of(all_sites);
 
     let mut base_where = "tenant_id = $1::uuid AND status = 'published' AND audience = 'public'".to_string();
-    let mut base_params: Vec<SqlParam> = vec![SqlParam::S(DEFAULT_TENANT_ID.to_string())];
+    let mut base_params: Vec<SqlParam> = vec![SqlParam::S(tenant_id.to_string())];
     let mut plen = base_params.len();
     base_where.push_str(&faq_scope_clause(site, &mut plen, true));
     if site.is_some() {
@@ -841,14 +858,14 @@ pub async fn render_home(
     let kw_rows = if let Some(s) = site {
         let sid = Uuid::parse_str(&s.id).map_err(|e| e.to_string())?;
         sqlx::query("SELECT keyword, hit_count FROM business_keywords WHERE tenant_id = $1::uuid AND enabled = TRUE AND (site_id = $2 OR site_id IS NULL) ORDER BY hit_count DESC, updated_at DESC LIMIT 8")
-            .bind(DEFAULT_TENANT_ID)
+            .bind(tenant_id)
             .bind(sid)
             .fetch_all(&state.db)
             .await
             .map_err(|e| e.to_string())?
     } else {
         sqlx::query("SELECT keyword, hit_count FROM business_keywords WHERE tenant_id = $1::uuid AND enabled = TRUE ORDER BY hit_count DESC, updated_at DESC LIMIT 8")
-            .bind(DEFAULT_TENANT_ID)
+            .bind(tenant_id)
             .fetch_all(&state.db)
             .await
             .map_err(|e| e.to_string())?
@@ -1039,6 +1056,7 @@ pub async fn render_list(
     query: &ListQuery,
     skip_access_check: bool,
 ) -> Result<PortalOutcome, String> {
+    let tenant_id = site.map(|s| s.tenant_id.as_str()).unwrap_or(platform_tenant_id());
     let active_category = query.category.clone().unwrap_or_default().trim().to_string();
     let active_tag = query.tag.clone().unwrap_or_default().trim().to_string();
     let q = query.q.clone().unwrap_or_default().trim().to_string();
@@ -1081,7 +1099,7 @@ pub async fn render_list(
     };
 
     // base scope for categories/tags
-    let mut base_params: Vec<SqlParam> = vec![SqlParam::S(DEFAULT_TENANT_ID.to_string())];
+    let mut base_params: Vec<SqlParam> = vec![SqlParam::S(tenant_id.to_string())];
     let mut base_where = "tenant_id = $1::uuid AND status = 'published' AND audience = 'public'".to_string();
     if let Some(s) = site {
         base_params.push(SqlParam::U(Uuid::parse_str(&s.id).map_err(|e| e.to_string())?));
@@ -1096,7 +1114,7 @@ pub async fn render_list(
     }
 
     // filtered params
-    let mut filter_params: Vec<SqlParam> = vec![SqlParam::S(DEFAULT_TENANT_ID.to_string())];
+    let mut filter_params: Vec<SqlParam> = vec![SqlParam::S(tenant_id.to_string())];
     let mut where_parts: Vec<String> = vec![
         "tenant_id = $1::uuid".to_string(),
         "status = 'published'".to_string(),
@@ -1336,13 +1354,14 @@ pub async fn render_detail(
     all_sites: &[PortalSiteRecord],
     options: &DetailOptions,
 ) -> Result<PortalOutcome, String> {
+    let tenant_id = explicit_site.map(|s| s.tenant_id.as_str()).unwrap_or(platform_tenant_id());
     let sql = if options.allow_non_public {
         "SELECT * FROM faq_documents WHERE tenant_id = $1::uuid AND slug = $2 LIMIT 1"
     } else {
         "SELECT * FROM faq_documents WHERE tenant_id = $1::uuid AND slug = $2 AND status = 'published' AND audience = 'public' LIMIT 1"
     };
     let faq_row = sqlx::query(sql)
-        .bind(DEFAULT_TENANT_ID)
+        .bind(tenant_id)
         .bind(slug)
         .fetch_optional(&state.db)
         .await
@@ -1401,7 +1420,7 @@ pub async fn render_detail(
 
     // Related + ordered FAQs in same site scope
     let mut rel_params: Vec<SqlParam> = vec![
-        SqlParam::S(DEFAULT_TENANT_ID.to_string()),
+        SqlParam::S(tenant_id.to_string()),
         SqlParam::U(faq_id),
     ];
     if let Some(es) = &effective_site {
@@ -1432,7 +1451,7 @@ pub async fn render_detail(
         .await
         .map_err(|e| e.to_string())?;
 
-    let mut ordered_params: Vec<SqlParam> = vec![SqlParam::S(DEFAULT_TENANT_ID.to_string())];
+    let mut ordered_params: Vec<SqlParam> = vec![SqlParam::S(tenant_id.to_string())];
     if let Some(es) = &effective_site {
         ordered_params.push(SqlParam::U(Uuid::parse_str(&es.id).map_err(|e| e.to_string())?));
     }
@@ -1606,6 +1625,7 @@ pub async fn render_sitemap_xml(
     site: Option<&PortalSiteRecord>,
     platform: &FullFaqSettings,
 ) -> Result<(u16, String), String> {
+    let tenant_id = site.map(|s| s.tenant_id.as_str()).unwrap_or(platform_tenant_id());
     if !platform.module_enabled || !platform.public_portal_enabled {
         return Ok((404, String::new()));
     }
@@ -1621,7 +1641,7 @@ pub async fn render_sitemap_xml(
             return Ok((404, String::new()));
         }
     }
-    let mut params: Vec<SqlParam> = vec![SqlParam::S(DEFAULT_TENANT_ID.to_string())];
+    let mut params: Vec<SqlParam> = vec![SqlParam::S(tenant_id.to_string())];
     let mut plen = params.len();
     let scope = faq_scope_clause(site, &mut plen, true);
     if site.is_some() {
@@ -1718,6 +1738,7 @@ pub async fn render_llms_txt(
     site: Option<&PortalSiteRecord>,
     platform: &FullFaqSettings,
 ) -> Result<(u16, String), String> {
+    let tenant_id = site.map(|s| s.tenant_id.as_str()).unwrap_or(platform_tenant_id());
     let blocked = !platform.module_enabled
         || !platform.public_portal_enabled
         || match site {
@@ -1727,7 +1748,7 @@ pub async fn render_llms_txt(
     if blocked {
         return Ok((404, String::new()));
     }
-    let mut params: Vec<SqlParam> = vec![SqlParam::S(DEFAULT_TENANT_ID.to_string())];
+    let mut params: Vec<SqlParam> = vec![SqlParam::S(tenant_id.to_string())];
     let mut plen = params.len();
     let scope = faq_scope_clause(site, &mut plen, true);
     if site.is_some() {

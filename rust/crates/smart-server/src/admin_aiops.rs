@@ -9,7 +9,6 @@ use crate::audit::{self, AuditActor};
 use crate::auth::{client_ip, require_auth, state_crypto, Actor};
 use crate::crypto::sha256_hex;
 use crate::error::ApiError;
-use crate::migrate::DEFAULT_TENANT_ID;
 use crate::state::AppState;
 use crate::util::{
     iso_utc, js_encode_uri_component, js_len, js_number, js_num_value, js_slice, js_string,
@@ -91,8 +90,6 @@ pub fn router() -> Router<Arc<AppState>> {
             delete(delete_site_route_override).put(upsert_route),
         )
         .route("/api/v1/ai/usage", get(get_usage))
-        .route("/api/v1/cli/skill-meta", get(skill_meta))
-        .route("/api/v1/cli/skill-package", get(skill_package))
 }
 
 // ---------------------------------------------------------------------------
@@ -121,6 +118,16 @@ async fn auth_req(
 ) -> Result<Actor, ApiError> {
     let ip = client_ip(headers, peer);
     require_auth(state, headers, scopes, &ip).await
+}
+
+async fn auth_platform(
+    state: &Arc<AppState>,
+    headers: &HeaderMap,
+    peer: &SocketAddr,
+    scopes: &[&str],
+) -> Result<Actor, ApiError> {
+    let ip = client_ip(headers, peer);
+    crate::auth::require_platform_ops(state, headers, scopes, &ip).await
 }
 
 async fn audit_log(
@@ -1006,11 +1013,11 @@ async fn get_policy(
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
 ) -> Result<Json<Value>, ApiError> {
-    let _actor = auth_req(&state, &headers, &peer, &["read"]).await?;
+    let _actor = auth_platform(&state, &headers, &peer, &["read"]).await?;
     let row = sqlx::query(
         "SELECT id, name, plan, model_policy_json FROM tenants WHERE id = $1::uuid",
     )
-    .bind(DEFAULT_TENANT_ID)
+    .bind(_actor.tenant_id.as_str())
     .fetch_optional(&state.db)
     .await
     .map_err(db_err)?;
@@ -1019,7 +1026,7 @@ async fn get_policy(
         .and_then(|r| r.try_get::<Option<Uuid>, _>("id").ok().flatten())
         .map(|u| u.to_string())
         .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| DEFAULT_TENANT_ID.to_string());
+        .unwrap_or_else(|| _actor.tenant_id.as_str().to_string());
     let tenant_name = row
         .as_ref()
         .and_then(|r| r.try_get::<Option<String>, _>("name").ok().flatten())
@@ -1079,7 +1086,7 @@ async fn update_policy(
     headers: HeaderMap,
     body: Bytes,
 ) -> Result<Json<Value>, ApiError> {
-    let actor = auth_req(&state, &headers, &peer, &["ops:write"]).await?;
+    let actor = auth_platform(&state, &headers, &peer, &["ops:write"]).await?;
     let value = parse_json_body(&body)?;
     let mut errs = ZodErrors::default();
     let parsed = parse_policy_body(&value, &mut errs);
@@ -1089,7 +1096,7 @@ async fn update_policy(
     let parsed = parsed.unwrap_or_default();
 
     let cur = sqlx::query("SELECT model_policy_json FROM tenants WHERE id = $1::uuid")
-        .bind(DEFAULT_TENANT_ID)
+        .bind(actor.tenant_id.as_str())
         .fetch_optional(&state.db)
         .await
         .map_err(db_err)?;
@@ -1113,7 +1120,7 @@ async fn update_policy(
         .map_err(|e| ApiError::Internal(e.to_string()))?;
     sqlx::query("UPDATE tenants SET model_policy_json = $1::jsonb WHERE id = $2::uuid")
         .bind(&merged_str)
-        .bind(DEFAULT_TENANT_ID)
+        .bind(actor.tenant_id.as_str())
         .execute(&state.db)
         .await
         .map_err(db_err)?;
@@ -1258,9 +1265,9 @@ fn procedure_row_to_json(row: &PgRow) -> Value {
     })
 }
 
-async fn fetch_site_name_map(state: &Arc<AppState>) -> Result<HashMap<String, String>, ApiError> {
+async fn fetch_site_name_map(state: &Arc<AppState>, tenant_id: &str) -> Result<HashMap<String, String>, ApiError> {
     let rows = sqlx::query("SELECT id, name, theme_json FROM sites WHERE tenant_id = $1::uuid")
-        .bind(DEFAULT_TENANT_ID)
+        .bind(tenant_id)
         .fetch_all(&state.db)
         .await
         .map_err(db_err)?;
@@ -1324,13 +1331,13 @@ async fn list_procedures(
         "SELECT * FROM procedures WHERE {} ORDER BY created_at ASC",
         proc_where
     );
-    let mut query = sqlx::query(&sql).bind(DEFAULT_TENANT_ID);
+    let mut query = sqlx::query(&sql).bind(_actor.tenant_id.as_str());
     if let Some(sid) = &bind_site {
         let uuid = Uuid::parse_str(sid).map_err(|e| ApiError::Internal(e.to_string()))?;
         query = query.bind(uuid);
     }
     let rows = query.fetch_all(&state.db).await.map_err(db_err)?;
-    let site_map = fetch_site_name_map(&state).await?;
+    let site_map = fetch_site_name_map(&state, &_actor.tenant_id).await?;
 
     let mut items = Vec::new();
     for p in rows {
@@ -1420,7 +1427,7 @@ async fn create_procedure(
          VALUES ($1::uuid, $2, $3, $4, $5, $6, $7::jsonb, TRUE)
          RETURNING *",
     )
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .bind(&d.name)
     .bind(&site_ids)
     .bind(d.require_auth)
@@ -1465,7 +1472,7 @@ async fn update_procedure(
     let id_uuid = Uuid::parse_str(&id).map_err(|e| ApiError::Internal(e.to_string()))?;
     let cur = sqlx::query("SELECT * FROM procedures WHERE id = $1 AND tenant_id = $2::uuid")
         .bind(id_uuid)
-        .bind(DEFAULT_TENANT_ID)
+        .bind(actor.tenant_id.as_str())
         .fetch_optional(&state.db)
         .await
         .map_err(db_err)?;
@@ -1529,7 +1536,7 @@ async fn update_procedure(
     .bind(next_enabled)
     .bind(&next_guardrails_str)
     .bind(id_uuid)
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .fetch_one(&state.db)
     .await
     .map_err(db_err)?;
@@ -1560,7 +1567,7 @@ async fn delete_procedure(
         "DELETE FROM procedures WHERE id = $1 AND tenant_id = $2::uuid RETURNING id, name",
     )
     .bind(id_uuid)
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .fetch_optional(&state.db)
     .await
     .map_err(db_err)?;
@@ -1728,13 +1735,13 @@ async fn list_connectors(
         "SELECT * FROM connectors WHERE {} ORDER BY created_at ASC",
         conn_where
     );
-    let mut query = sqlx::query(&sql).bind(DEFAULT_TENANT_ID);
+    let mut query = sqlx::query(&sql).bind(_actor.tenant_id.as_str());
     if let Some(sid) = &bind_site {
         let uuid = Uuid::parse_str(sid).map_err(|e| ApiError::Internal(e.to_string()))?;
         query = query.bind(uuid);
     }
     let rows = query.fetch_all(&state.db).await.map_err(db_err)?;
-    let site_map = fetch_site_name_map(&state).await?;
+    let site_map = fetch_site_name_map(&state, &_actor.tenant_id).await?;
 
     let mut items = Vec::new();
     for c in rows {
@@ -1850,7 +1857,7 @@ async fn create_connector(
          VALUES ($1::uuid, $2, $3, $4, $5, $6::jsonb, $7, TRUE, $8::uuid[])
          RETURNING *",
     )
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .bind(&d.conn_type)
     .bind(&d.name)
     .bind(&d.endpoint)
@@ -1896,7 +1903,7 @@ async fn update_connector(
     let id_uuid = Uuid::parse_str(&id).map_err(|e| ApiError::Internal(e.to_string()))?;
     let cur = sqlx::query("SELECT * FROM connectors WHERE id = $1 AND tenant_id = $2::uuid")
         .bind(id_uuid)
-        .bind(DEFAULT_TENANT_ID)
+        .bind(actor.tenant_id.as_str())
         .fetch_optional(&state.db)
         .await
         .map_err(db_err)?;
@@ -1964,7 +1971,7 @@ async fn update_connector(
     .bind(next_enabled)
     .bind(&next_site_ids)
     .bind(id_uuid)
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .fetch_one(&state.db)
     .await
     .map_err(db_err)?;
@@ -1993,7 +2000,7 @@ async fn test_connector(
     let id_uuid = Uuid::parse_str(&id).map_err(|e| ApiError::Internal(e.to_string()))?;
     let cur = sqlx::query("SELECT * FROM connectors WHERE id = $1 AND tenant_id = $2::uuid")
         .bind(id_uuid)
-        .bind(DEFAULT_TENANT_ID)
+        .bind(actor.tenant_id.as_str())
         .fetch_optional(&state.db)
         .await
         .map_err(db_err)?;
@@ -2129,7 +2136,7 @@ async fn delete_connector(
         "DELETE FROM connectors WHERE id = $1 AND tenant_id = $2::uuid RETURNING id, name",
     )
     .bind(id_uuid)
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .fetch_optional(&state.db)
     .await
     .map_err(db_err)?;
@@ -2332,8 +2339,8 @@ fn provider_row_to_json(row: &PgRow) -> Value {
     })
 }
 
-async fn invalidate_ai_cache(state: &Arc<AppState>) {
-    state.ai.resolver.invalidate(Some(DEFAULT_TENANT_ID));
+async fn invalidate_ai_cache(state: &Arc<AppState>, tenant_id: &str) {
+    state.ai.resolver.invalidate(Some(tenant_id));
 }
 
 fn pick_model_by_cap(models: &[Value], cap: &str) -> Option<String> {
@@ -2362,6 +2369,7 @@ fn pick_model_by_cap(models: &[Value], cap: &str) -> Option<String> {
 
 async fn auto_bind_unbound_routes(
     state: &Arc<AppState>,
+    tenant_id: &str,
     provider_id: &str,
     models: &[Value],
     force_overwrite_chat_reply: bool,
@@ -2394,7 +2402,7 @@ async fn auto_bind_unbound_routes(
              WHERE tenant_id = $1::uuid AND site_id IS NULL AND scene = $2
              LIMIT 1",
         )
-        .bind(DEFAULT_TENANT_ID)
+        .bind(tenant_id)
         .bind(scene)
         .fetch_optional(&state.db)
         .await
@@ -2405,7 +2413,7 @@ async fn auto_bind_unbound_routes(
                    tenant_id, site_id, scene, primary_provider_id, primary_model, enabled
                  ) VALUES ($1::uuid, NULL, $2, $3::uuid, $4, TRUE)",
             )
-            .bind(DEFAULT_TENANT_ID)
+            .bind(tenant_id)
             .bind(scene)
             .bind(provider_uuid)
             .bind(&model)
@@ -2458,9 +2466,9 @@ async fn list_providers(
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
 ) -> Result<Json<Value>, ApiError> {
-    let _actor = auth_req(&state, &headers, &peer, &["read"]).await?;
+    let _actor = auth_platform(&state, &headers, &peer, &["read"]).await?;
     let rows = sqlx::query("SELECT * FROM ai_providers WHERE tenant_id = $1::uuid ORDER BY created_at ASC")
-        .bind(DEFAULT_TENANT_ID)
+        .bind(_actor.tenant_id.as_str())
         .fetch_all(&state.db)
         .await
         .map_err(db_err)?;
@@ -2474,7 +2482,7 @@ async fn create_provider(
     headers: HeaderMap,
     body: Bytes,
 ) -> Result<Json<Value>, ApiError> {
-    let actor = auth_req(&state, &headers, &peer, &["ops:write"]).await?;
+    let actor = auth_platform(&state, &headers, &peer, &["ops:write"]).await?;
     let value = parse_json_body(&body)?;
     let d = match parse_provider_create(&value) {
         Ok(d) => d,
@@ -2514,7 +2522,7 @@ async fn create_provider(
          ) VALUES ($1::uuid, $2, $3, $4, $5, $6, $7::jsonb, $8, $9, $10, $11)
          RETURNING *",
     )
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .bind(d.name.trim())
     .bind(&d.provider_type)
     .bind(&normalized_url)
@@ -2533,11 +2541,11 @@ async fn create_provider(
     let provider_callable = d.enabled
         && (d.provider_type == "openai_compatible" || !trimmed_key.is_empty());
     let auto_bound = if provider_callable {
-        auto_bind_unbound_routes(&state, &provider_id, &normalized_models, false).await?
+        auto_bind_unbound_routes(&state, &actor.tenant_id, &provider_id, &normalized_models, false).await?
     } else {
         Vec::new()
     };
-    invalidate_ai_cache(&state).await;
+    invalidate_ai_cache(&state, &actor.tenant_id).await;
     let suffix = if auto_bound.is_empty() {
         String::new()
     } else {
@@ -2567,7 +2575,7 @@ async fn update_provider(
     Path(id): Path<String>,
     body: Bytes,
 ) -> Result<Json<Value>, ApiError> {
-    let actor = auth_req(&state, &headers, &peer, &["ops:write"]).await?;
+    let actor = auth_platform(&state, &headers, &peer, &["ops:write"]).await?;
     let value = parse_json_body(&body)?;
     let d = match parse_provider_update(&value) {
         Ok(d) => d,
@@ -2576,7 +2584,7 @@ async fn update_provider(
     let id_uuid = Uuid::parse_str(&id).map_err(|e| ApiError::Internal(e.to_string()))?;
     let cur = sqlx::query("SELECT * FROM ai_providers WHERE id = $1 AND tenant_id = $2::uuid")
         .bind(id_uuid)
-        .bind(DEFAULT_TENANT_ID)
+        .bind(actor.tenant_id.as_str())
         .fetch_optional(&state.db)
         .await
         .map_err(db_err)?;
@@ -2660,7 +2668,7 @@ async fn update_provider(
     .bind(next_retries)
     .bind(next_enabled)
     .bind(id_uuid)
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .fetch_one(&state.db)
     .await
     .map_err(db_err)?;
@@ -2675,11 +2683,11 @@ async fn update_provider(
     let updated_callable =
         updated_enabled && (updated_type == "openai_compatible" || !updated_key.is_empty());
     let auto_bound = if updated_callable {
-        auto_bind_unbound_routes(&state, &id, &effective_models, false).await?
+        auto_bind_unbound_routes(&state, &actor.tenant_id, &id, &effective_models, false).await?
     } else {
         Vec::new()
     };
-    invalidate_ai_cache(&state).await;
+    invalidate_ai_cache(&state, &actor.tenant_id).await;
     let updated_name = string_col(&updated, "name");
     audit_log(
         &state,
@@ -2702,14 +2710,14 @@ async fn bind_provider_as_default(
     Path(id): Path<String>,
     body: Bytes,
 ) -> Result<Json<Value>, ApiError> {
-    let actor = auth_req(&state, &headers, &peer, &["ops:write"]).await?;
+    let actor = auth_platform(&state, &headers, &peer, &["ops:write"]).await?;
     let id_uuid = Uuid::parse_str(&id).map_err(|e| ApiError::Internal(e.to_string()))?;
     let cur = sqlx::query(
         "SELECT id, name, provider_type, api_key_enc, models_json, enabled
          FROM ai_providers WHERE id = $1 AND tenant_id = $2::uuid",
     )
     .bind(id_uuid)
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .fetch_optional(&state.db)
     .await
     .map_err(db_err)?;
@@ -2765,8 +2773,8 @@ async fn bind_provider_as_default(
         }
     }
     let bound_scenes =
-        auto_bind_unbound_routes(&state, &id, &models_with_chosen_first, true).await?;
-    invalidate_ai_cache(&state).await;
+        auto_bind_unbound_routes(&state, &actor.tenant_id, &id, &models_with_chosen_first, true).await?;
+    invalidate_ai_cache(&state, &actor.tenant_id).await;
     audit_log(
         &state,
         &actor,
@@ -2791,13 +2799,13 @@ async fn delete_provider(
     headers: HeaderMap,
     Path(id): Path<String>,
 ) -> Result<Json<Value>, ApiError> {
-    let actor = auth_req(&state, &headers, &peer, &["ops:write"]).await?;
+    let actor = auth_platform(&state, &headers, &peer, &["ops:write"]).await?;
     let id_uuid = Uuid::parse_str(&id).map_err(|e| ApiError::Internal(e.to_string()))?;
     let row = sqlx::query(
         "DELETE FROM ai_providers WHERE id = $1 AND tenant_id = $2::uuid RETURNING id, name",
     )
     .bind(id_uuid)
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .fetch_optional(&state.db)
     .await
     .map_err(db_err)?;
@@ -2805,7 +2813,7 @@ async fn delete_provider(
         return Err(ApiError::NotFound("AI provider not found".into()));
     };
     let name = string_col(&row, "name");
-    invalidate_ai_cache(&state).await;
+    invalidate_ai_cache(&state, &actor.tenant_id).await;
     audit_log(
         &state,
         &actor,
@@ -2826,14 +2834,14 @@ async fn test_provider(
     Path(id): Path<String>,
     body: Bytes,
 ) -> Result<Json<Value>, ApiError> {
-    let actor = auth_req(&state, &headers, &peer, &["ops:write"]).await?;
+    let actor = auth_platform(&state, &headers, &peer, &["ops:write"]).await?;
     let value = parse_json_body(&body)?;
     let id_uuid = Uuid::parse_str(&id).map_err(|e| ApiError::Internal(e.to_string()))?;
     let cur = sqlx::query(
         "SELECT id, name, models_json FROM ai_providers WHERE id = $1 AND tenant_id = $2::uuid",
     )
     .bind(id_uuid)
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .fetch_optional(&state.db)
     .await
     .map_err(db_err)?;
@@ -2883,7 +2891,7 @@ async fn test_provider(
     let result = state
         .ai
         .test_provider(
-            DEFAULT_TENANT_ID,
+            actor.tenant_id.as_str(),
             &provider_id_canon,
             default_chat_model.as_deref().filter(|s| !s.is_empty()),
         )
@@ -2955,14 +2963,14 @@ async fn fetch_provider_models(
     headers: HeaderMap,
     Path(id): Path<String>,
 ) -> Result<Json<Value>, ApiError> {
-    let actor = auth_req(&state, &headers, &peer, &["ops:write"]).await?;
+    let actor = auth_platform(&state, &headers, &peer, &["ops:write"]).await?;
     let id_uuid = Uuid::parse_str(&id).map_err(|e| ApiError::Internal(e.to_string()))?;
     let cur = sqlx::query(
         "SELECT id, name, provider_type, api_key_enc, enabled
          FROM ai_providers WHERE id = $1 AND tenant_id = $2::uuid",
     )
     .bind(id_uuid)
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .fetch_optional(&state.db)
     .await
     .map_err(db_err)?;
@@ -2974,7 +2982,7 @@ async fn fetch_provider_models(
     let api_key_enc = string_col(&row, "api_key_enc");
     let enabled = bool_col(&row, "enabled");
     let provider_id_canon = id_uuid.to_string();
-    let result = state.ai.fetch_models(DEFAULT_TENANT_ID, &provider_id_canon).await;
+    let result = state.ai.fetch_models(actor.tenant_id.as_str(), &provider_id_canon).await;
     let ok = result.get("ok").and_then(|v| v.as_bool()).unwrap_or(false);
     let result_models: Vec<Value> = result
         .get("models")
@@ -2996,9 +3004,9 @@ async fn fetch_provider_models(
         let is_callable =
             enabled && (provider_type == "openai_compatible" || !api_key_enc.is_empty());
         if is_callable {
-            auto_bound = auto_bind_unbound_routes(&state, &id, &result_models, false).await?;
+            auto_bound = auto_bind_unbound_routes(&state, &actor.tenant_id, &id, &result_models, false).await?;
         }
-        invalidate_ai_cache(&state).await;
+        invalidate_ai_cache(&state, &actor.tenant_id).await;
         let suffix = if auto_bound.is_empty() {
             String::new()
         } else {
@@ -3171,7 +3179,7 @@ async fn list_routes(
     headers: HeaderMap,
     Query(q): Query<HashMap<String, String>>,
 ) -> Result<Json<Value>, ApiError> {
-    let _actor = auth_req(&state, &headers, &peer, &["read"]).await?;
+    let _actor = auth_platform(&state, &headers, &peer, &["read"]).await?;
     let raw_site_id = q.get("siteId").cloned();
     let site_id = match raw_site_id.as_deref() {
         Some(raw) if raw != "default" && raw != "all" && is_uuid_re(raw) => Some(raw.to_string()),
@@ -3195,7 +3203,7 @@ async fn list_routes(
          WHERE {filter}
          ORDER BY r.scene ASC, r.site_id NULLS FIRST"
     );
-    let mut query = sqlx::query(&sql).bind(DEFAULT_TENANT_ID);
+    let mut query = sqlx::query(&sql).bind(_actor.tenant_id.as_str());
     if let Some(sid) = &site_id {
         let uuid = Uuid::parse_str(sid).map_err(|e| ApiError::Internal(e.to_string()))?;
         query = query.bind(uuid);
@@ -3278,7 +3286,7 @@ async fn delete_site_route_override(
     Path(scene): Path<String>,
     Query(q): Query<HashMap<String, String>>,
 ) -> Result<Json<Value>, ApiError> {
-    let actor = auth_req(&state, &headers, &peer, &["ops:write"]).await?;
+    let actor = auth_platform(&state, &headers, &peer, &["ops:write"]).await?;
     if !SCENE_LIST.contains(&scene.as_str()) {
         return Err(ApiError::BadRequest(format!("Unsupported scene: {scene}")));
     }
@@ -3294,14 +3302,14 @@ async fn delete_site_route_override(
          WHERE tenant_id = $1::uuid AND scene = $2 AND site_id = $3::uuid
          RETURNING id",
     )
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .bind(&scene)
     .bind(sid_uuid)
     .fetch_optional(&state.db)
     .await
     .map_err(db_err)?;
     let deleted = row.is_some();
-    invalidate_ai_cache(&state).await;
+    invalidate_ai_cache(&state, &actor.tenant_id).await;
     audit_log(
         &state,
         &actor,
@@ -3353,7 +3361,7 @@ async fn upsert_route(
     Path(scene): Path<String>,
     body: Bytes,
 ) -> Result<Json<Value>, ApiError> {
-    let actor = auth_req(&state, &headers, &peer, &["ops:write"]).await?;
+    let actor = auth_platform(&state, &headers, &peer, &["ops:write"]).await?;
     if !SCENE_LIST.contains(&scene.as_str()) {
         return Err(ApiError::BadRequest(format!("Unsupported scene: {scene}")));
     }
@@ -3380,7 +3388,7 @@ async fn upsert_route(
          FROM ai_scene_routes
          WHERE tenant_id = $1::uuid AND scene = $2 AND site_id IS NOT DISTINCT FROM $3::uuid",
     )
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .bind(&scene)
     .bind(site_uuid)
     .fetch_optional(&state.db)
@@ -3501,7 +3509,7 @@ async fn upsert_route(
              {ROUTE_RETURNING}"
         );
         sqlx::query(&sql)
-            .bind(DEFAULT_TENANT_ID)
+            .bind(actor.tenant_id.as_str())
             .bind(site_uuid)
             .bind(&scene)
             .bind(prim_provider_uuid)
@@ -3517,7 +3525,7 @@ async fn upsert_route(
             .await
             .map_err(db_err)?
     };
-    invalidate_ai_cache(&state).await;
+    invalidate_ai_cache(&state, &actor.tenant_id).await;
     audit_log(
         &state,
         &actor,
@@ -3571,7 +3579,7 @@ async fn get_usage(
          WHERE tenant_id = $1::uuid AND created_at >= NOW() - ($2::text || ' days')::interval{range_site_cond}"
     );
     let mut q1 = sqlx::query(&summary_sql)
-        .bind(DEFAULT_TENANT_ID)
+        .bind(_actor.tenant_id.as_str())
         .bind(days.to_string());
     if let Some(u) = site_uuid {
         q1 = q1.bind(u);
@@ -3590,7 +3598,7 @@ async fn get_usage(
          ORDER BY calls DESC"
     );
     let mut q2 = sqlx::query(&by_scene_sql)
-        .bind(DEFAULT_TENANT_ID)
+        .bind(_actor.tenant_id.as_str())
         .bind(days.to_string());
     if let Some(u) = site_uuid {
         q2 = q2.bind(u);
@@ -3605,7 +3613,7 @@ async fn get_usage(
          ORDER BY created_at DESC
          LIMIT 30"
     );
-    let mut q3 = sqlx::query(&recent_sql).bind(DEFAULT_TENANT_ID);
+    let mut q3 = sqlx::query(&recent_sql).bind(_actor.tenant_id.as_str());
     if let Some(u) = site_uuid {
         q3 = q3.bind(u);
     }

@@ -52,6 +52,50 @@ jobs:
       - name: Run Rust tests
         run: cargo test --manifest-path rust/Cargo.toml
 
+      - name: Tenant constant gate (no hardcoded default tenant in business code)
+        run: bash rust/scripts/check-tenant-constant.sh
+
+  release-artifacts:
+    name: Versioned Artifact Release Drill (no CLI)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install Node workspace dependencies
+        run: npm ci
+
+      - name: Build frontend artifacts
+        run: |
+          npm run build:faq-engine
+          npm run build:faq-portal
+          npm run build:widget
+          npm run build:console
+
+      - name: Stage, verify, activate and roll back artifacts in an empty releases dir
+        run: |
+          RELEASES="$(mktemp -d)"
+          VERSION="ci-${GITHUB_SHA::8}"
+          bash infra/scripts/stage-artifacts.sh stage "$RELEASES" "$VERSION"
+          bash infra/scripts/stage-artifacts.sh verify "$RELEASES" "$VERSION"
+          bash infra/scripts/stage-artifacts.sh activate "$RELEASES" "$VERSION"
+          test -f "$RELEASES/console/current/index.html"
+          test -f "$RELEASES/widget/current/smart.js"
+          test -f "$RELEASES/faq-portal/default/current/layout.hbs"
+          # second version + rollback drill
+          bash infra/scripts/stage-artifacts.sh stage "$RELEASES" "${VERSION}-next"
+          bash infra/scripts/stage-artifacts.sh verify "$RELEASES" "${VERSION}-next"
+          bash infra/scripts/stage-artifacts.sh activate "$RELEASES" "${VERSION}-next"
+          bash infra/scripts/rollback-artifacts.sh "$RELEASES"
+          grep -q "\"releaseNo\": \"$VERSION\"" "$RELEASES/console/current/release-meta.json"
+          echo "artifact release drill passed"
+
       - name: Setup Node.js 22
         uses: actions/setup-node@v4
         with:
@@ -71,3 +115,58 @@ jobs:
 
       - name: Cross-language crypto interop gate (Node <-> Python <-> Rust)
         run: BIN=rust/target/release/smart-server bash rust/scripts/crypto_interop_gate.sh
+
+  tenant-gates:
+    name: Tenant Isolation & Permission Matrix Gates
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+
+      - name: Build Rust backend (debug for E2E suites)
+        run: cargo build --manifest-path rust/Cargo.toml
+
+      - name: Start postgres and redis containers
+        run: |
+          docker run -d --name smart-postgres \
+            -e POSTGRES_PASSWORD=smart_dev_pass -e POSTGRES_USER=smart -e POSTGRES_DB=smart \
+            -p 54388:5432 pgvector/pgvector:pg16
+          docker run -d --name smart-redis -p 6388:6379 redis:7-alpine \
+            redis-server --requirepass smart_redis_pass
+          for i in $(seq 1 40); do docker exec smart-postgres pg_isready -U smart && break; sleep 1; done
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install websockets for WS handshake checks
+        run: python -m pip install --upgrade pip websockets
+
+      - name: Write test .env
+        run: |
+          cat > .env <<'ENVEOF'
+          NODE_ENV=development
+          DATABASE_URL=postgresql://smart:smart_dev_pass@127.0.0.1:54388/smart
+          REDIS_URL=redis://:smart_redis_pass@127.0.0.1:6388/0
+          REDIS_PASSWORD=smart_redis_pass
+          APP_MASTER_KEY=smart_dev_master_key_replace_in_prod_32bytes
+          JWT_SECRET=smart_dev_jwt_secret_replace_in_prod
+          INTERNAL_API_TOKEN=smart_dev_internal_token_replace_in_prod
+          ADMIN_INIT_USERNAME=admin
+          ADMIN_INIT_PASSWORD=AdminPassw0rd!2026
+          ENVEOF
+
+      - name: Tenant isolation suite
+        run: python3 rust/scripts/test_tenant_isolation.py
+
+      - name: Permission matrix suite
+        run: python3 rust/scripts/test_permission_matrix.py

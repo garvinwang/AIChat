@@ -4,7 +4,6 @@
 use crate::chat_page_config::normalize_entry_channel;
 use crate::error::ApiError;
 use crate::leads::{mask_phone, normalize_china_phone, upsert_lead, UpsertLeadParams};
-use crate::migrate::DEFAULT_TENANT_ID;
 use crate::realtime;
 use crate::site_origin::RequestInfo;
 use crate::state::AppState;
@@ -188,7 +187,7 @@ pub async fn submit_lead_handler(
         let existing: Option<Uuid> = sqlx::query_scalar(
             "SELECT id FROM visitors WHERE tenant_id = $1::uuid AND site_id = $2 AND visitor_uid = $3 LIMIT 1",
         )
-        .bind(DEFAULT_TENANT_ID)
+        .bind(site.tenant_id)
         .bind(site.id)
         .bind(vuid)
         .fetch_optional(&state.db)
@@ -209,7 +208,7 @@ pub async fn submit_lead_handler(
                  ) VALUES ($1::uuid, $2, $3, 1, FALSE, $4, 'guest@visitor.local', $5::jsonb, $6)
                  RETURNING id",
             )
-            .bind(DEFAULT_TENANT_ID)
+            .bind(site.tenant_id)
             .bind(site.id)
             .bind(vuid)
             .bind(visitor_name)
@@ -265,7 +264,7 @@ pub async fn submit_lead_handler(
     let lead = upsert_lead(
         &state.db,
         &params,
-        DEFAULT_TENANT_ID,
+        site.tenant_id.to_string().as_str(),
         state.ai.clone(),
     )
     .await
@@ -326,8 +325,10 @@ pub async fn submit_lead_handler(
         .execute(&state.db)
         .await
         .map_err(|e| ApiError::Internal(e.to_string()))?;
+        let site_tenant_s = site.tenant_id.to_string();
         realtime::emit_conversation_updated(
             &tcid.to_string(),
+            site_tenant_s.as_str(),
             json!({"event": "lead_captured", "leadCaptured": true}),
         );
     }

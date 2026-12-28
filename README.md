@@ -2,7 +2,7 @@
 
 > **Enterprise AI Agent Customer Service, Lead Conversion & Human-in-the-Loop Platform**  
 > 开源、自托管的企业级多站点 **AI Agent 智能客服、营销获客与人机协同系统**。  
-> 一套中台同时驱动 **Shadow DOM 网页悬浮挂件**、**独立域名双栏 AI 对话页** 与 **多站点 SEO 友好 FAQ 帮助中心**，贯通 **pgvector 混合检索（Hybrid RAG）**、**双模式 AI 回复（客服解答 + 营销留电）**、**AOP 自然语言业务流程**、**无损人工接管** 与 **AI 原生 CLI 零停机热发布**。
+> 一套中台同时驱动 **Shadow DOM 网页悬浮挂件**、**独立域名双栏 AI 对话页** 与 **多站点 SEO 友好 FAQ 帮助中心**，贯通 **pgvector 混合检索（Hybrid RAG）**、**双模式 AI 回复（客服解答 + 营销留电）**、**AOP 自然语言业务流程**、**无损人工接管** 与 **SaaS 多租户平台化（申请开通 / 按会话计次 / 年费续费 / 平台客户运营）**。
 
 [![CI](https://github.com/yaojingang/AIChat/actions/workflows/ci.yml/badge.svg)](https://github.com/yaojingang/AIChat/actions/workflows/ci.yml)
 [![Live Demo](https://img.shields.io/badge/%E5%9C%A8%E7%BA%BF%E4%BD%93%E9%AA%8C-www.liekan.com-0F62FE?style=flat-square&logo=googlechrome&logoColor=white)](https://www.liekan.com)
@@ -28,7 +28,7 @@
 1. **“只会机械答疑”与“重营销打扰”两极分化**：普通 RAG 机器人不会主动识别高意向访客引导留资；传统营销弹窗又生硬索要手机号导致高跳出率。**AIChat** 内置 **纯客服 / 营销获客 / 客服+营销双模引擎**，先基于知识库专业解答建立信任，再按轮次与意图自然引导留电，并由 AI 自动完成线索清洗、摘要与意向评级。
 2. **单一小浮窗难以覆盖全渠道咨询场景**：400px 页内浮窗适合 SaaS 与文档站边看边问，但在 B2B 官网、搜索/信息流广告落地页、公众号与二维码推广场景缺乏品牌背书空间。**AIChat** 原生提供 **页内 Shadow DOM 浮窗 + 1080px 双栏独立对话页 + 独立域名 FAQ 门户** 三大触点，后台按站点一键切换打开方式或双端分流，并支持浮窗对话中途一键无损放大至独立页续聊。
 3. **AI 幻觉难控、人工接管断层**：企业客服既要求回答有据可查，又要求关键时刻人工能无缝介入。**AIChat** 采用 `pgvector` 向量语义检索 + 全文检索 + 已发布 FAQ 联合召回，配备 **Agent 提示词管理中心**、置信度护栏、**AOP 自然语言业务流程（Procedures）**；转人工时完整保留上下文与访客轨迹，支持 AI Copilot 辅助回复、无状态验签实时同步与会话自动质检。
-4. **多站点运维繁琐、前端/话术迭代周期长**：**AIChat** 原生内置 `smart` CLI 与配套 Agent Skill（`skills/smart-admin`），管理员在 Claude Code / Codex / Cursor 等 AI 工作台中通过 6 位配对短码即可授权接管全量站点运维，并支持前端三端（`console` / `widget` / `faq-portal`）与服务端系统代码的 **在线零停机热更新与秒级回滚**。
+4. **多租户 SaaS 与版本化发布**：平台可按客户开通独立租户与站点、按会话计次并在额度用尽或年费到期时自动暂停 AI、通过支付宝静态收款码完成续费确认；三端静态资源与服务镜像由受控 CI 以版本化制品发布到只读目录，不向服务端暴露任何部署接口（产品不提供 CLI）。
 
 ---
 
@@ -52,7 +52,7 @@ flowchart TB
     CHAT["会话状态机与人机协同<br/>SSE 流式对话 / 一次性接力票据 / syncToken 同步 / 原生 /ws"]
     LEAD["营销留资与归因中心<br/>7 大采集渠道 / 5 类入口归因 / AI 线索清洗导出"]
     FAQM["FAQ 工作流与提示词中心<br/>修订审核发布 / 行业场景 Prompt 模板编排"]
-    REL["CLI 授权与零停机热发布引擎<br/>6 位短码永久令牌 / supervisor 蓝绿切换 / 三端静态热发布"]
+    REL["版本化制品发布（CI）<br/>只读静态目录原子切换 / supervisor 蓝绿 / 秒级回滚"]
     LLM["多供应商动态模型网关<br/>OpenAI 兼容 / DeepSeek / Claude / 按场景路由"]
     RAG["Hybrid RAG & 文档解析管线<br/>PDF/DOCX/MD 语义切片 / pgvector + 全文 + FAQ 联合召回"]
     AGENT["双模式 Agent & AOP 流程护栏<br/>客服解答 + 自然留电引导 / 置信度阈值 / MCP & REST 工具"]
@@ -116,9 +116,10 @@ flowchart TB
 - **全渠道线索管理与 AI 清洗（Leads）**：覆盖内联留电卡、对话自然语言自动提取、独立页常驻留电条、快捷按钮、文本粘贴解析、手动录入与 Webhook 等 7 类采集渠道；AI 自动提取姓名、电话、微信、邮箱、公司、需求摘要与意向评分，支持去重归并、跟进状态流转与 CSV 导出。
 - **自动质检与自进化 FAQ（Auto QA & FAQ Mining）**：自动对历史会话进行准确性、服务态度与解决度质检打分，识别高频未命中知识缺口，一键由真实对话提炼生成标准 FAQ 草案，经版本修订审核后发布上线并同步回流向量库。
 
-### 4. AI 原生 CLI 技能化运维与零停机热发布
-- **永久设备配对与细粒度权限域**：内置 `@smart/cli`（`smart` 命令）与 `skills/smart-admin` 技能包；通过 `OMD-XXXXXX` 6 位配对短码在后台审批签发设备令牌（支持 `read`、`ops:write`、`web:deploy`、`auth:admin` 权限域与随时一键吊销）。
-- **零停机热更新与秒级回滚**：支持通过 CLI 或后台在线热发布 `console`（管理中台）、`widget`（浮窗挂件 + 独立对话页）、`faq-portal`（帮助中心主题）以及 `system`（服务端全栈代码），所有版本均保留快照与 SHA-256 校验，支持秒级回滚。
+### 4. SaaS 多租户与版本化制品发布
+- **真多租户隔离**：一个客户 = 一个租户；管理端按登录者租户隔离数据，WebSocket 按租户与受众投递；平台运营接口（客户运营、模型供应商等）仅授权给已改密的平台超管 / 运营。客户租户默认继承平台模型供应商。
+- **申请开通与计次续费**：客户在平台官网聊天窗提交开通申请，平台确认后一键开通账号与站点；按会话计次（AI 首次成功回复时记账），免费额度用尽或年费到期自动暂停 AI 并引导续费（支付宝静态收款码 + 后台确认到账）。设计见 `docs/superpowers/specs/2026-12-28-saas-multi-tenant-platform-design.md`。
+- **无 CLI 的版本化制品发布**：三端静态资源（console / widget / faq-portal）由 `infra/scripts/stage-artifacts.sh` 暂存、校验并原子切换 `current`，`infra/scripts/rollback-artifacts.sh` 秒级回滚；服务端以版本化镜像发布。产品不提供 CLI、设备配对、在线部署或源码导出接口。
 
 ---
 
@@ -140,13 +141,13 @@ AIChat/
 │   │       ├── realtime.rs         # 原生 WebSocket /ws + Redis Pub/Sub 多实例扇出
 │   │       ├── supervisor.rs       # SO_REUSEPORT 蓝绿滚动发布与秒级回滚
 │   │       └── migrate/            # 幂等 SQL 迁移器 + 演示数据/默认提示词种子
-│   ├── migrations/                 # 版本化增量 SQL 迁移 (002~014，编译期嵌入二进制)
+│   ├── migrations/                 # 版本化增量 SQL 迁移 (002~015，编译期嵌入二进制)
 │   ├── scripts/                    # Rust 端 E2E / 对拍 / 压测 / 加密互操作 gate 脚本
 │   └── Dockerfile                  # 多阶段构建（runtime 带构建工具链支持在线系统发布）
 ├── apps/
 │   ├── console/                    # 运营、坐席与超级管理员中台 (React 19 + Vite 6 + TanStack Query)
 │   │   └── src/
-│   │       ├── pages/              # 15 个核心业务页面 (总览/工作台/线索池/多站点/提示词中心/知识库/FAQ/关键词/AI供应商/流程质检/沙盒/CLI发版/账号等)
+│   │       ├── pages/              # 核心业务页面 (总览/工作台/线索池/多站点/提示词中心/知识库/FAQ/关键词/AI供应商/流程质检/沙盒/账号/客户运营等)
 │   │       └── components/         # 全局布局、数据可视化图表、独立对话页可视化编辑器、FAQ 门户配置面板
 │   ├── widget/                     # C 端访客触点前端构建工程 (零框架原生高性能 JS/CSS)
 │   │   └── src/
@@ -156,15 +157,13 @@ AIChat/
 │   │       └── preview.html        # 本地独立挂件调试预览页
 │   ├── faq-portal/                 # 多站点独立域名 FAQ 帮助中心主题工程
 │   │   └── themes/default/         # 默认响应式主题模板 (layout / home / list / detail / unavailable + 静态资源)
-│   └── cli/                        # 管理员全量运维与热发布命令行工具 (@smart/cli -> smart.mjs)
 ├── packages/
 │   ├── faq-engine/                 # 安全 Handlebars 模板编译、CSS/URL 消毒、JSON-LD 构建与主题冒烟测试引擎
 │   ├── shared/                     # 前端共享 TypeScript 领域模型与协议类型定义
 │   └── ui-tokens/                  # 统一视觉设计令牌 (CSS Variables)
-├── skills/
-│   └── smart-admin/             # 开箱即用的 AI 工作台管理员 Skill (含 CLI 执行体、安装脚本与运维参考手册)
 ├── infra/
-│   ├── nginx/default.conf.template # 多域名分流、SSE 零缓冲流式转发与热发布静态资源网关配置
+│   ├── nginx/default.conf.template # 多域名分流、SSE 零缓冲流式转发与静态资源网关配置
+│   ├── scripts/                    # 版本化制品暂存 / 校验 / 原子切换 / 回滚脚本
 │   ├── postgres/init/              # PostgreSQL 16 初始化脚本 (pgvector / pg_trgm 扩展与基础核心表结构)
 │   ├── baota/                      # 宝塔面板 / 多站点宿主机零冲突高位端口自动避让启动脚本与反代模板
 │   └── systemd/                    # Linux 宿主机 Rust API supervisor / worker systemd 守护进程单元模板
@@ -275,36 +274,24 @@ mc cp --recursive local/smart-assets/ ./data/storage/
 
 ---
 
-## AI 原生 CLI 与 Agent Skill 运维
+## 版本化制品发布（无 CLI）
 
-AIChat 将后台全量管理能力与代码热更新能力封装为统一的 `smart` CLI 及 AI Agent 技能包（详见 [`skills/smart-admin/SKILL.md`](./skills/smart-admin/SKILL.md)）：
+服务端不注册任何 CLI 配对、设备、在线发布或系统热更接口，也不提供 CLI 客户端；发布由受控 CI / 运维完成：
 
 ```bash
-# 1. 一键安装 CLI 与 Agent Skill 到本机（支持 Claude Code / Codex / Cursor 等工作台自动发现）
-bash skills/smart-admin/scripts/install.sh
+# 1. 构建三端静态产物
+npm run build:faq-engine && npm run build:faq-portal && npm run build:widget && npm run build:console
 
-# 2. 发起设备短码配对登录（在管理后台「CLI 发布 -> 设备授权」核对 6 位短码批准即可）
-smart auth login \
-  --profile prod \
-  --server "https://cs.yourdomain.com" \
-  --web-url "https://cs.yourdomain.com" \
-  --name "MacBook-Admin" \
-  --scopes "read,ops:write,web:deploy,auth:admin"
+# 2. 暂存 → 校验 → 原子切换 current（写入 <releases>/<target>/current）
+bash infra/scripts/stage-artifacts.sh stage    ./data/releases "v$(date +%Y%m%d%H%M)"
+bash infra/scripts/stage-artifacts.sh verify   ./data/releases "v$(date +%Y%m%d%H%M)"
+bash infra/scripts/stage-artifacts.sh activate ./data/releases "v$(date +%Y%m%d%H%M)"
 
-# 3. 常用运维与自动化管理示例
-smart health --json
-smart dashboard --range 7d --json
-smart sites list --json
-smart leads export --out ./leads.csv
-smart knowledge reindex --wait --json
-
-# 4. 前端三端与服务端全栈代码零停机热发布 / 秒级回滚
-smart web deploy --target widget --note "升级独立对话页样式" --json
-smart web deploy --target console --note "更新运营看板" --json
-smart web deploy --target faq-portal --theme default --note "优化帮助中心排版" --json
-smart system deploy --note "线上热更新全栈服务代码" --json
-smart web rollback WIDGET-20261214-001 --json
+# 3. 秒级回滚到上一版本（不经过任何 SaaS HTTP API）
+bash infra/scripts/rollback-artifacts.sh ./data/releases
 ```
+
+空数据卷首次启动时，服务会自动从内置的默认产物物化 `console / widget / faq-portal` 的 `current` 目录；已存在的 `current` 永不被覆盖。
 
 ---
 
@@ -336,7 +323,8 @@ smart web rollback WIDGET-20261214-001 --json
 12. [`12-外网穿透测试环境搭建指南.md`](./docs/12-外网穿透测试环境搭建指南.md) — 外网穿透测试环境搭建指南
 13. [`13-系统运行使用手册.md`](./docs/13-系统运行使用手册.md) — 系统日常运行、后台功能与运维操作手册
 14. [`14-Rust单一后端新架构设计文档.md`](./docs/14-Rust单一后端新架构设计文档.md) — **当前终态架构**：单一 Rust 后端（serve/worker/supervisor）、AI 运行时、实时 WS、持久化队列、热发布蓝绿、Redis/PG/存储与部署运维详解
-15. [`15-本地开发与运行指南.md`](./docs/15-本地开发与运行指南.md) — 本地环境准备、Docker 依赖、Rust serve/worker/supervisor、Console Vite、CLI 配对与本地热发布、测试脚本与故障排查
+15. [`15-本地开发与运行指南.md`](./docs/15-本地开发与运行指南.md) — 本地环境准备、Docker 依赖、Rust serve/worker/supervisor、Console Vite、版本化制品发布、测试脚本与故障排查
+16. [`superpowers/specs/2026-12-28-saas-multi-tenant-platform-design.md`](./docs/superpowers/specs/2026-12-28-saas-multi-tenant-platform-design.md) — **SaaS 多租户平台化设计**：租户隔离、官网申请开通、账期与流水账本、按会话计次与闸门、静态收款码续费、平台客户运营
 
 ---
 

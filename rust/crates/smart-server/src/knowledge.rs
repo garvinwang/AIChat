@@ -3,7 +3,6 @@
 
 use crate::auth::require_auth;
 use crate::error::ApiError;
-use crate::migrate::DEFAULT_TENANT_ID;
 use crate::state::AppState;
 use crate::util::{js_len, js_num_value, js_string, js_truthy};
 use axum::body::Bytes;
@@ -85,14 +84,14 @@ pub async fn knowledge_search_handler(
     body: Bytes,
 ) -> Result<Json<Value>, ApiError> {
     let ip = peer.ip().to_string();
-    let _actor = require_auth(&state, &headers, &["read"], &ip).await?;
+    let actor = require_auth(&state, &headers, &["read"], &ip).await?;
     let p = parse_search_body(&body)?;
 
     // 1) Local Hybrid RAG (port of Python /v1/rag/search).
     let (items, engine) = crate::ai_rag::hybrid_search_chunks(
         &state.ai,
         &state.db,
-        DEFAULT_TENANT_ID,
+        actor.tenant_id.as_str(),
         &p.query,
         p.site_id.as_deref(),
         p.audience.as_deref(),
@@ -140,7 +139,7 @@ pub async fn knowledge_search_handler(
             filters.join(" AND ")
         );
         sqlx::query(&sql)
-            .bind(DEFAULT_TENANT_ID)
+            .bind(actor.tenant_id.as_str())
             .bind(&p.query)
             .bind(site_id)
             .bind(top_k)
@@ -173,7 +172,7 @@ pub async fn knowledge_search_handler(
             filters.join(" AND ")
         );
         sqlx::query(&sql)
-            .bind(DEFAULT_TENANT_ID)
+            .bind(actor.tenant_id.as_str())
             .bind(&p.query)
             .bind(top_k)
             .fetch_all(&state.db)

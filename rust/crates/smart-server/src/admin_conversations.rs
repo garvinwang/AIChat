@@ -16,7 +16,6 @@ use crate::leads::{
 use crate::marketing_defaults::{
     normalize_chat_mode, normalize_marketing_config, LeadCustomField,
 };
-use crate::migrate::DEFAULT_TENANT_ID;
 use crate::realtime;
 use crate::state::AppState;
 use crate::util::{
@@ -1250,7 +1249,7 @@ async fn list_conversations(
     let range = query.range.unwrap_or_else(|| "all".to_string());
     let mode_scope = query.mode_scope.unwrap_or_else(|| "all".to_string());
 
-    let mut params: Vec<String> = vec![DEFAULT_TENANT_ID.to_string()];
+    let mut params: Vec<String> = vec![_actor.tenant_id.as_str().to_string()];
     let mut where_parts: Vec<String> = vec!["c.tenant_id = $1::uuid".to_string()];
     let analytics = build_conv_analytics("c");
 
@@ -1460,7 +1459,7 @@ async fn get_conversation(
     );
     let conv_row = sqlx::query(&conv_sql)
         .bind(&id)
-        .bind(DEFAULT_TENANT_ID)
+        .bind(_actor.tenant_id.as_str())
         .fetch_optional(&state.db)
         .await
         .map_err(internal_err)?;
@@ -1509,7 +1508,7 @@ async fn get_conversation(
            AND (conversation_id = $2::uuid OR ($3::uuid IS NOT NULL AND visitor_id = $3::uuid))
          ORDER BY updated_at DESC LIMIT 1",
     )
-    .bind(DEFAULT_TENANT_ID)
+    .bind(_actor.tenant_id.as_str())
     .bind(&id)
     .bind(visitor_id)
     .fetch_optional(&state.db)
@@ -1525,7 +1524,7 @@ async fn get_conversation(
              ORDER BY c.created_at DESC
              LIMIT 20",
         )
-        .bind(DEFAULT_TENANT_ID)
+        .bind(_actor.tenant_id.as_str())
         .bind(vid)
         .fetch_all(&state.db)
         .await
@@ -1739,6 +1738,7 @@ fn map_conv_detail_from_row(
 
 async fn run_conversation_analysis(
     state: &AppState,
+    tenant_id: &str,
     conversation_id: &str,
 ) -> Result<Value, ApiError> {
     let conv = sqlx::query(
@@ -1748,7 +1748,7 @@ async fn run_conversation_analysis(
          WHERE c.id = $1::uuid AND c.tenant_id = $2::uuid",
     )
     .bind(conversation_id)
-    .bind(DEFAULT_TENANT_ID)
+    .bind(tenant_id)
     .fetch_optional(&state.db)
     .await
     .map_err(internal_err)?;
@@ -1786,7 +1786,7 @@ async fn run_conversation_analysis(
 
     let analysis = crate::ai_tools::analyze_conversation(
         &state.ai,
-        DEFAULT_TENANT_ID,
+        tenant_id,
         Some(&site_id),
         &site_name,
         &messages,
@@ -1850,7 +1850,7 @@ async fn run_conversation_analysis(
          ) VALUES ($1::uuid, $2::uuid, $3::numeric, $4::numeric, $5::numeric, $6, $7, $8, $9::jsonb, $10, $11, $12, $13)
          RETURNING id",
     )
-    .bind(DEFAULT_TENANT_ID)
+    .bind(tenant_id)
     .bind(conversation_id)
     .bind(accuracy)
     .bind(tone)
@@ -1875,7 +1875,7 @@ async fn run_conversation_analysis(
         .await
         .map_err(internal_err)?;
 
-    realtime::emit_conversation_updated(conversation_id, json!({"event": "analyzed"}));
+    realtime::emit_conversation_updated(conversation_id, tenant_id, json!({"event": "analyzed"}));
 
     Ok(json!({
         "analysis": analysis,
@@ -1899,7 +1899,7 @@ async fn send_agent_message(
         "SELECT id, status FROM conversations WHERE id = $1::uuid AND tenant_id = $2::uuid",
     )
     .bind(&id)
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .fetch_optional(&state.db)
     .await
     .map_err(internal_err)?;
@@ -1974,6 +1974,7 @@ async fn send_agent_message(
         .unwrap_or_default();
     realtime::emit_conversation_updated(
         &id,
+        actor.tenant_id.as_str(),
         json!({
             "event": "agent_message",
             "internalNote": parsed.internal_note,
@@ -2025,7 +2026,7 @@ async fn takeover(
     )
     .bind(&agent_name)
     .bind(&id)
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .fetch_optional(&state.db)
     .await
     .map_err(internal_err)?;
@@ -2056,7 +2057,7 @@ async fn takeover(
     )
     .await;
 
-    realtime::emit_conversation_updated(&id, json!({"event": "takeover", "status": "human_active"}));
+    realtime::emit_conversation_updated(&id, actor.tenant_id.as_str(), json!({"event": "takeover", "status": "human_active"}));
 
     Ok(Json(json!({
         "item": {
@@ -2083,7 +2084,7 @@ async fn handback_to_ai(
          RETURNING id, status",
     )
     .bind(&id)
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .fetch_optional(&state.db)
     .await
     .map_err(internal_err)?;
@@ -2112,7 +2113,7 @@ async fn handback_to_ai(
     )
     .await;
 
-    realtime::emit_conversation_updated(&id, json!({"event": "handback", "status": "ai_active"}));
+    realtime::emit_conversation_updated(&id, actor.tenant_id.as_str(), json!({"event": "handback", "status": "ai_active"}));
 
     Ok(Json(json!({
         "item": {
@@ -2139,7 +2140,7 @@ async fn resolve_conversation(
          RETURNING id, status",
     )
     .bind(&id)
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .fetch_optional(&state.db)
     .await
     .map_err(internal_err)?;
@@ -2168,15 +2169,16 @@ async fn resolve_conversation(
     )
     .await;
 
-    realtime::emit_conversation_updated(&id, json!({"event": "resolved", "status": "resolved"}));
+    realtime::emit_conversation_updated(&id, actor.tenant_id.as_str(), json!({"event": "resolved", "status": "resolved"}));
 
     // Non-blocking AI auto-analysis + FAQ evolution (mirrors Node setImmediate block).
     let state_clone = state.clone();
     let id_clone = id.clone();
+    let tenant_clone = actor.tenant_id.clone();
     tokio::spawn(async move {
         let (qa_res, _) = tokio::join!(
-            run_conversation_analysis(&state_clone, &id_clone),
-            crate::admin_faq::auto_analyze_conversation_on_resolve(&state_clone, &id_clone)
+            run_conversation_analysis(&state_clone, &tenant_clone, &id_clone),
+            crate::admin_faq::auto_analyze_conversation_on_resolve(&state_clone, &tenant_clone, &id_clone)
         );
         if let Err(err) = qa_res {
             eprintln!("[smart-qa] Auto analysis failed: {err}");
@@ -2199,7 +2201,7 @@ async fn analyze_now(
     Path(id): Path<String>,
 ) -> Result<Json<Value>, ApiError> {
     let actor = require_actor(&state, &headers, &peer, &["ops:write"]).await?;
-    let result = run_conversation_analysis(&state, &id).await?;
+    let result = run_conversation_analysis(&state, &actor.tenant_id, &id).await?;
     audit::log(
         &state.db,
         Some(&AuditActor::from_actor(&actor)),
@@ -2230,7 +2232,7 @@ async fn generate_copilot(
         "SELECT id, site_id FROM conversations WHERE id = $1::uuid AND tenant_id = $2::uuid",
     )
     .bind(&id)
-    .bind(DEFAULT_TENANT_ID)
+    .bind(_actor.tenant_id.as_str())
     .fetch_optional(&state.db)
     .await
     .map_err(internal_err)?;
@@ -2262,7 +2264,7 @@ async fn generate_copilot(
     let res = crate::ai_tools::copilot_suggest(
         &state.ai,
         &state.db,
-        DEFAULT_TENANT_ID,
+        _actor.tenant_id.as_str(),
         &site_id,
         &history,
     )
@@ -2408,7 +2410,7 @@ async fn list_leads(
 ) -> Result<Json<Value>, ApiError> {
     let _actor = require_actor(&state, &headers, &peer, &["read"]).await?;
 
-    let mut params: Vec<String> = vec![DEFAULT_TENANT_ID.to_string()];
+    let mut params: Vec<String> = vec![_actor.tenant_id.as_str().to_string()];
     let mut where_parts: Vec<String> = vec!["l.tenant_id = $1::uuid".to_string()];
 
     let site_valid = query
@@ -2475,7 +2477,7 @@ async fn list_leads(
         .await
         .map_err(internal_err)?;
 
-    let mut summary_params: Vec<String> = vec![DEFAULT_TENANT_ID.to_string()];
+    let mut summary_params: Vec<String> = vec![_actor.tenant_id.as_str().to_string()];
     let summary_site_clause = if site_valid {
         summary_params.push(query.site_id.clone().unwrap_or_default());
         " AND site_id = $2::uuid"
@@ -2552,7 +2554,7 @@ async fn export_leads_csv(
         .map(|s| !s.is_empty() && s != "all" && is_uuid_broad(s))
         .unwrap_or(false);
 
-    let mut params: Vec<String> = vec![DEFAULT_TENANT_ID.to_string()];
+    let mut params: Vec<String> = vec![actor.tenant_id.as_str().to_string()];
     let mut where_parts: Vec<String> = vec!["l.tenant_id = $1::uuid".to_string()];
     if site_valid {
         params.push(site_id_param.clone().unwrap_or_default());
@@ -2793,7 +2795,7 @@ async fn get_lead_detail(
         return Err(ApiError::BadRequest("Invalid lead id".into()));
     }
     let lead_uuid = Uuid::parse_str(&id).map_err(|_| ApiError::BadRequest("Invalid lead id".into()))?;
-    let item = get_lead_with_site_row(&state.db, DEFAULT_TENANT_ID, lead_uuid)
+    let item = get_lead_with_site_row(&state.db, _actor.tenant_id.as_str(), lead_uuid)
         .await
         .map_err(internal_err)?;
     let Some(item) = item else {
@@ -2805,7 +2807,7 @@ async fn get_lead_detail(
         .and_then(|v| v.as_str())
         .unwrap_or("")
         .to_string();
-    let (_, custom_fields) = get_site_custom_field_defs(&state.db, &site_id).await?;
+    let (_, custom_fields) = get_site_custom_field_defs(&state.db, _actor.tenant_id.as_str(), &site_id).await?;
     let custom_field_defs =
         serde_json::to_value(&custom_fields).unwrap_or_else(|_| json!([]));
 
@@ -2817,7 +2819,7 @@ async fn get_lead_detail(
          LIMIT 50",
     )
     .bind(lead_uuid)
-    .bind(DEFAULT_TENANT_ID)
+    .bind(_actor.tenant_id.as_str())
     .fetch_all(&state.db)
     .await
     .map_err(internal_err)?;
@@ -2848,13 +2850,14 @@ async fn get_lead_detail(
 
 async fn get_site_custom_field_defs(
     pool: &PgPool,
+    tenant_id: &str,
     site_id: &str,
 ) -> Result<(String, Vec<LeadCustomField>), ApiError> {
     let row = sqlx::query(
         "SELECT name, chat_mode, marketing_config_json FROM sites WHERE id = $1::uuid AND tenant_id = $2::uuid",
     )
     .bind(site_id)
-    .bind(DEFAULT_TENANT_ID)
+    .bind(tenant_id)
     .fetch_optional(pool)
     .await
     .map_err(internal_err)?;
@@ -2883,7 +2886,7 @@ async fn parse_preview(
     let mut site_name = "AIChat".to_string();
     let mut custom_field_defs: Vec<LeadCustomField> = Vec::new();
     if let Some(sid) = &d.site_id {
-        let (name, defs) = get_site_custom_field_defs(&state.db, sid).await?;
+        let (name, defs) = get_site_custom_field_defs(&state.db, _actor.tenant_id.as_str(), sid).await?;
         site_name = name;
         custom_field_defs = defs;
     }
@@ -2921,7 +2924,7 @@ async fn parse_preview(
         .collect();
 
     let req = LeadCleanRequest {
-        tenant_id: DEFAULT_TENANT_ID.to_string(),
+        tenant_id: _actor.tenant_id.as_str().to_string(),
         site_id: d.site_id.clone(),
         site_name,
         raw_text: d.raw_text.clone(),
@@ -2958,7 +2961,7 @@ async fn create_lead(
 
     let site = sqlx::query("SELECT id, name FROM sites WHERE id = $1::uuid AND tenant_id = $2::uuid")
         .bind(&d.site_id)
-        .bind(DEFAULT_TENANT_ID)
+        .bind(actor.tenant_id.as_str())
         .fetch_optional(&state.db)
         .await
         .map_err(internal_err)?;
@@ -3004,7 +3007,7 @@ async fn create_lead(
     let item = upsert_lead(
         &state.db,
         &params,
-        DEFAULT_TENANT_ID,
+        actor.tenant_id.as_str(),
         state.ai.clone(),
     )
     .await
@@ -3073,10 +3076,9 @@ async fn public_ingest_lead(
     let d = parse_public_ingest(&body_value).map_err(zod_bad_request)?;
 
     let site = sqlx::query(
-        "SELECT id, name FROM sites WHERE site_key = $1 AND tenant_id = $2::uuid",
+        "SELECT id, name, tenant_id FROM sites WHERE site_key = $1",
     )
     .bind(&d.site_key)
-    .bind(DEFAULT_TENANT_ID)
     .fetch_optional(&state.db)
     .await
     .map_err(internal_err)?;
@@ -3085,6 +3087,9 @@ async fn public_ingest_lead(
     };
     let site_id = opt_uuid_val(&site, "id").unwrap_or_default();
     let site_name = str_col(&site, "name");
+    let site_tenant = opt_uuid_val(&site, "tenant_id")
+        .map(|u| u.to_string())
+        .unwrap_or_default();
 
     let ip = client_ip(&headers, &peer);
     let allowed = check_rate_limit(
@@ -3150,7 +3155,7 @@ async fn public_ingest_lead(
     let item = upsert_lead(
         &state.db,
         &params,
-        DEFAULT_TENANT_ID,
+        &site_tenant,
         state.ai.clone(),
     )
     .await
@@ -3174,7 +3179,7 @@ async fn batch_clean_leads(
     let ids: Vec<String> = if let Some(lead_ids) = d.lead_ids.as_ref().filter(|v| !v.is_empty()) {
         lead_ids.clone()
     } else {
-        let mut params: Vec<String> = vec![DEFAULT_TENANT_ID.to_string()];
+        let mut params: Vec<String> = vec![actor.tenant_id.as_str().to_string()];
         let mut where_parts: Vec<String> = vec!["tenant_id = $1::uuid".to_string()];
         if let Some(sid) = &d.site_id {
             params.push(sid.clone());
@@ -3218,7 +3223,7 @@ async fn batch_clean_leads(
             lead_uuid,
             &actor_label,
             "",
-            DEFAULT_TENANT_ID,
+            actor.tenant_id.as_str(),
         )
         .await
         {
@@ -3283,7 +3288,7 @@ async fn clean_single_lead(
         lead_uuid,
         &actor_label,
         "",
-        DEFAULT_TENANT_ID,
+        actor.tenant_id.as_str(),
     )
     .await
     {
@@ -3341,7 +3346,7 @@ async fn update_lead(
          FROM leads WHERE id = $1 AND tenant_id = $2::uuid",
     )
     .bind(lead_uuid)
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .fetch_optional(&state.db)
     .await
     .map_err(internal_err)?;
@@ -3392,7 +3397,7 @@ async fn update_lead(
         let dup = sqlx::query_scalar::<_, Uuid>(
             "SELECT id FROM leads WHERE tenant_id = $1::uuid AND site_id = $2 AND phone = $3 AND id <> $4 LIMIT 1",
         )
-        .bind(DEFAULT_TENANT_ID)
+        .bind(actor.tenant_id.as_str())
         .bind(cur_site_id)
         .bind(&next_phone)
         .bind(lead_uuid)
@@ -3409,7 +3414,7 @@ async fn update_lead(
         let dup = sqlx::query_scalar::<_, Uuid>(
             "SELECT id FROM leads WHERE tenant_id = $1::uuid AND site_id = $2 AND phone = '' AND wechat = $3 AND id <> $4 LIMIT 1",
         )
-        .bind(DEFAULT_TENANT_ID)
+        .bind(actor.tenant_id.as_str())
         .bind(cur_site_id)
         .bind(&next_wechat)
         .bind(lead_uuid)
@@ -3532,7 +3537,7 @@ async fn update_lead(
     .bind(&next_owner_name)
     .bind(&next_follow_up)
     .bind(lead_uuid)
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .execute(&state.db)
     .await
     .map_err(internal_err)?;
@@ -3569,7 +3574,7 @@ async fn update_lead(
                          OR ($3::uuid IS NOT NULL AND c.visitor_id = $3::uuid AND c.site_id = $4::uuid)
                        )",
                 )
-                .bind(DEFAULT_TENANT_ID)
+                .bind(actor.tenant_id.as_str())
                 .bind(cur_conversation_id)
                 .bind(cur_visitor_id)
                 .bind(cur_site_id)
@@ -3579,7 +3584,7 @@ async fn update_lead(
             }
             crate::leads::log_activity(
                 &state.db,
-                DEFAULT_TENANT_ID,
+                actor.tenant_id.as_str(),
                 lead_uuid,
                 "status_changed",
                 &actor_label,
@@ -3597,7 +3602,7 @@ async fn update_lead(
                 };
                 crate::leads::log_activity(
                     &state.db,
-                    DEFAULT_TENANT_ID,
+                    actor.tenant_id.as_str(),
                     lead_uuid,
                     "note_added",
                     &actor_label,
@@ -3608,7 +3613,7 @@ async fn update_lead(
             } else {
                 crate::leads::log_activity(
                     &state.db,
-                    DEFAULT_TENANT_ID,
+                    actor.tenant_id.as_str(),
                     lead_uuid,
                     "edited",
                     &actor_label,
@@ -3620,7 +3625,7 @@ async fn update_lead(
         } else {
             crate::leads::log_activity(
                 &state.db,
-                DEFAULT_TENANT_ID,
+                actor.tenant_id.as_str(),
                 lead_uuid,
                 "edited",
                 &actor_label,
@@ -3639,7 +3644,7 @@ async fn update_lead(
             };
             crate::leads::log_activity(
                 &state.db,
-                DEFAULT_TENANT_ID,
+                actor.tenant_id.as_str(),
                 lead_uuid,
                 "note_added",
                 &actor_label,
@@ -3650,7 +3655,7 @@ async fn update_lead(
         } else {
             crate::leads::log_activity(
                 &state.db,
-                DEFAULT_TENANT_ID,
+                actor.tenant_id.as_str(),
                 lead_uuid,
                 "edited",
                 &actor_label,
@@ -3662,7 +3667,7 @@ async fn update_lead(
     } else {
         crate::leads::log_activity(
             &state.db,
-            DEFAULT_TENANT_ID,
+            actor.tenant_id.as_str(),
             lead_uuid,
             "edited",
             &actor_label,
@@ -3672,7 +3677,7 @@ async fn update_lead(
         .await;
     }
 
-    let item = get_lead_with_site_row(&state.db, DEFAULT_TENANT_ID, lead_uuid)
+    let item = get_lead_with_site_row(&state.db, actor.tenant_id.as_str(), lead_uuid)
         .await
         .map_err(internal_err)?;
 
@@ -3716,7 +3721,7 @@ async fn delete_lead(
          RETURNING phone, wechat, site_id, conversation_id, visitor_id",
     )
     .bind(lead_uuid)
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .fetch_optional(&state.db)
     .await
     .map_err(internal_err)?;
@@ -3753,7 +3758,7 @@ async fn delete_lead(
                  OR ($3::uuid IS NOT NULL AND c.visitor_id = $3::uuid AND c.site_id = $4::uuid)
                )",
         )
-        .bind(DEFAULT_TENANT_ID)
+        .bind(actor.tenant_id.as_str())
         .bind(del_conversation_id)
         .bind(del_visitor_id)
         .bind(del_site_id)

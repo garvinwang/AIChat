@@ -157,7 +157,7 @@ export function FaqsPage() {
 
   const { data: themesData } = useQuery({
     queryKey: ['faq-portal-themes'],
-    queryFn: () => apiFetch<{ items: FaqPortalThemeItem[] }>('/api/v1/releases/faq-portal/themes'),
+    queryFn: () => apiFetch<{ items: FaqPortalThemeItem[] }>('/api/v1/faq/themes'),
     enabled: showSettingsModal,
   });
 

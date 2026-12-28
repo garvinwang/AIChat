@@ -62,12 +62,17 @@ def main():
         body = open(os.path.join(ROOT, "infra/systemd", unit)).read()
         assert "smart-server" in body and "node " not in body and "uvicorn" not in body, unit
 
+    # SaaS change: product CLI, device pairing and online release endpoints are retired
+    assert not os.path.exists(os.path.join(ROOT, "apps/cli")), "apps/cli must be removed"
+    assert not os.path.exists(os.path.join(ROOT, "skills/smart-admin")), "skills/smart-admin must be removed"
+    assert not any(w == "apps/cli" for w in ws), ws
+    assert "cli" not in scripts and "build:cli" not in scripts, scripts
+    nginx = open(os.path.join(ROOT, "infra/nginx/default.conf.template")).read()
+    assert "/api/v1/releases/deploy" not in nginx and "/api/v1/system/deploy" not in nginx
+    assert os.path.exists(os.path.join(ROOT, "rust/migrations/015_saas_multi_tenant.sql"))
+
     # task 5.3: terminal docs must not advertise the legacy Node/Python stack
-    docs = [
-        "README.md",
-        "skills/smart-admin/SKILL.md",
-        "skills/smart-admin/references/web-iteration-workflow.md",
-    ]
+    docs = ["README.md"]
     legacy_terms = ["NestJS", "FastAPI", "apps/api", "apps/ai-engine", "uvicorn", "Socket.IO", "端口 8100", ":8100"]
     for rel in docs:
         body = open(os.path.join(ROOT, rel)).read()

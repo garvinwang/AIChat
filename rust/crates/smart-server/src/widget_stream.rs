@@ -4,7 +4,6 @@
 use crate::ai_gateway::ProviderGateway;
 use crate::crypto::Crypto;
 use crate::error::ApiError;
-use crate::migrate::DEFAULT_TENANT_ID;
 use crate::realtime;
 use crate::site_origin::RequestInfo;
 use crate::state::AppState;
@@ -73,7 +72,7 @@ fn has_admin_backstage_auth(headers: &HeaderMap) -> bool {
 
 fn build_ai_payload(session: &ChatSession, message: &str, current_url: Option<&str>) -> Value {
     let mut payload = json!({
-        "tenantId": DEFAULT_TENANT_ID,
+        "tenantId": session.tenant_id,
         "siteId": session.site_id,
         "siteName": session.site_name,
         "conversationId": session.conversation_id,
@@ -105,6 +104,7 @@ pub struct PersistResult {
 /// Mirrors WidgetController.persistAiResult().
 pub async fn persist_ai_result(
     pool: &PgPool,
+    tenant_id: &str,
     conversation_id: &str,
     ai_result: &Value,
     already_lead_captured: bool,
@@ -194,6 +194,7 @@ pub async fn persist_ai_result(
 
     realtime::emit_conversation_updated(
         conversation_id,
+        tenant_id,
         json!({
             "event": if js_truthy(ai_result.get("handoff")) { "handoff_pending" } else { "ai_reply" },
             "status": next_status,
@@ -356,7 +357,7 @@ async fn stream_producer(
             .bind(&session.conversation_id)
             .execute(&pool)
             .await;
-        realtime::emit_conversation_updated(&session.conversation_id, json!({"event": "visitor_message"}));
+        realtime::emit_conversation_updated(&session.conversation_id, session.tenant_id.as_str(), json!({"event": "visitor_message"}));
         let text = format!(
             "您的补充消息已同步给正在跟进您的{}，请稍候片刻。",
             session.marketing_config.persona_title
@@ -434,6 +435,7 @@ async fn stream_producer(
 
     match persist_ai_result(
         &pool,
+        session.tenant_id.as_str(),
         &session.conversation_id,
         &final_ai,
         session.lead_captured,

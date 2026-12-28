@@ -2,7 +2,8 @@
 //! audit, jobs, analytics, keywords, users.
 
 use crate::audit::{self, AuditActor};
-use crate::auth::{client_ip, require_auth, role_to_scopes, DEFAULT_TENANT_ID};
+use crate::auth::{client_ip, require_auth, role_to_scopes};
+use crate::tenant::platform_tenant_id;
 use crate::crypto::hash_password;
 use crate::error::ApiError;
 use crate::state::AppState;
@@ -203,6 +204,8 @@ fn role_label(role: &str) -> String {
         "super_admin" => "超级管理员".into(),
         "ops" => "运营管理员".into(),
         "agent" => "普通用户".into(),
+        "tenant_owner" => "客户管理员".into(),
+        "tenant_agent" => "坐席".into(),
         _ => role.to_string(),
     }
 }
@@ -396,7 +399,7 @@ pub async fn audit_list(
     let actor = require_auth(&state, &headers, &["read"], &ip).await?;
     let is_admin = actor.scopes.iter().any(|s| s == "auth:admin");
 
-    let mut binds: Vec<String> = vec![DEFAULT_TENANT_ID.to_string()];
+    let mut binds: Vec<String> = vec![actor.tenant_id.as_str().to_string()];
     let mut wheres: Vec<String> = vec!["tenant_id = $1::uuid".to_string()];
 
     if !is_admin && !actor.actor_id.is_empty() {
@@ -541,7 +544,7 @@ pub async fn jobs_list(
     let rows = sqlx::query(
         "SELECT * FROM async_jobs WHERE tenant_id = $1::uuid ORDER BY created_at DESC LIMIT $2",
     )
-    .bind(DEFAULT_TENANT_ID)
+    .bind(_actor.tenant_id.as_str())
     .bind(limit)
     .fetch_all(&state.db)
     .await
@@ -565,7 +568,7 @@ pub async fn jobs_get(
     let job_uuid = parse_uuid_internal(&id)?;
     let row = sqlx::query("SELECT * FROM async_jobs WHERE id = $1 AND tenant_id = $2::uuid")
         .bind(job_uuid)
-        .bind(DEFAULT_TENANT_ID)
+        .bind(_actor.tenant_id.as_str())
         .fetch_optional(&state.db)
         .await
         .map_err(db_err)?;
@@ -677,9 +680,9 @@ pub async fn analytics_qa(
          LIMIT {limit_ph}"
     );
 
-    let mut sq = sqlx::query(&summary_sql).bind(DEFAULT_TENANT_ID);
-    let mut iq = sqlx::query(&intents_sql).bind(DEFAULT_TENANT_ID);
-    let mut lq = sqlx::query(&list_sql).bind(DEFAULT_TENANT_ID);
+    let mut sq = sqlx::query(&summary_sql).bind(_actor.tenant_id.as_str());
+    let mut iq = sqlx::query(&intents_sql).bind(_actor.tenant_id.as_str());
+    let mut lq = sqlx::query(&list_sql).bind(_actor.tenant_id.as_str());
     if let Some(su) = site_uuid {
         sq = sq.bind(su);
         iq = iq.bind(su);
@@ -890,7 +893,7 @@ pub async fn analytics_gaps(
          ORDER BY occurrences DESC, last_seen_at DESC
          LIMIT 30"
     );
-    let mut query = sqlx::query(&sql).bind(DEFAULT_TENANT_ID);
+    let mut query = sqlx::query(&sql).bind(_actor.tenant_id.as_str());
     if let Some(su) = site_uuid {
         query = query.bind(su);
     }
@@ -935,7 +938,7 @@ fn numeric_text_opt(v: Option<&Value>) -> Option<String> {
     }
 }
 
-async fn run_conversation_analysis(state: &AppState, cid: &Uuid) -> Result<Value, ApiError> {
+async fn run_conversation_analysis(state: &AppState, tenant_id: &str, cid: &Uuid) -> Result<Value, ApiError> {
     let conv_row = sqlx::query(
         "SELECT c.id, c.site_id, s.name AS site_name
          FROM conversations c
@@ -943,7 +946,7 @@ async fn run_conversation_analysis(state: &AppState, cid: &Uuid) -> Result<Value
          WHERE c.id = $1 AND c.tenant_id = $2::uuid",
     )
     .bind(*cid)
-    .bind(DEFAULT_TENANT_ID)
+    .bind(tenant_id)
     .fetch_optional(&state.db)
     .await
     .map_err(db_err)?;
@@ -992,7 +995,7 @@ async fn run_conversation_analysis(state: &AppState, cid: &Uuid) -> Result<Value
     let site_id_str = site_id.to_string();
     let analysis = crate::ai_tools::analyze_conversation(
         &state.ai,
-        DEFAULT_TENANT_ID,
+        tenant_id,
         Some(&site_id_str),
         &site_name,
         &messages,
@@ -1027,7 +1030,7 @@ async fn run_conversation_analysis(state: &AppState, cid: &Uuid) -> Result<Value
          ) VALUES ($1::uuid, $2, $3::text::numeric, $4::text::numeric, $5::text::numeric, $6, $7, $8, $9::jsonb, $10, $11, $12, $13)
          RETURNING id",
     )
-    .bind(DEFAULT_TENANT_ID)
+    .bind(tenant_id)
     .bind(*cid)
     .bind(accuracy_txt)
     .bind(tone_txt)
@@ -1091,7 +1094,7 @@ pub async fn analytics_run_batch(
          VALUES ($1::uuid, $2, 'queued', 0, $3::jsonb, $4)
          RETURNING *",
     )
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .bind("qa_batch")
     .bind(payload_str)
     .bind(&created_by)
@@ -1136,6 +1139,12 @@ pub(crate) async fn execute_qa_batch_job(
     job_id: Uuid,
     payload: &Value,
 ) -> Result<Value, String> {
+    let tenant_id_owned = payload
+        .get("tenantId")
+        .and_then(|v| v.as_str())
+        .map(|s| s.to_string())
+        .unwrap_or_else(|| platform_tenant_id().to_string());
+    let tenant_id = tenant_id_owned.as_str();
     let limit_i = payload
         .get("limit")
         .and_then(|v| {
@@ -1165,7 +1174,7 @@ pub(crate) async fn execute_qa_batch_job(
           ORDER BY COUNT(q.id) ASC, c.updated_at DESC
           LIMIT {limit_ph}"
     ));
-    let mut tq = sqlx::query(&targets_sql).bind(DEFAULT_TENANT_ID);
+    let mut tq = sqlx::query(&targets_sql).bind(tenant_id);
     if let Some(su) = site_uuid {
         tq = tq.bind(su);
     }
@@ -1182,7 +1191,7 @@ pub(crate) async fn execute_qa_batch_job(
     let mut done: i64 = 0;
     let mut gaps_found: i64 = 0;
     for cid in ids {
-        let out = run_conversation_analysis(state, &cid)
+        let out = run_conversation_analysis(state, tenant_id, &cid)
             .await
             .map_err(|e| e.to_string())?;
         if out
@@ -1193,7 +1202,7 @@ pub(crate) async fn execute_qa_batch_job(
             gaps_found += 1;
         }
         done += 1;
-        crate::jobs_queue::set_job_progress(&state.db, job_id, "qa_batch", done, total as i64)
+        crate::jobs_queue::set_job_progress(&state.db, job_id, tenant_id, "qa_batch", done, total as i64)
             .await
             .map_err(|e| e.to_string())?;
     }
@@ -1500,13 +1509,13 @@ pub async fn keywords_list(
          WHERE tenant_id = $1::uuid
          ORDER BY CASE priority WHEN 'high' THEN 0 WHEN 'medium' THEN 1 ELSE 2 END, hit_count DESC, updated_at DESC",
     )
-    .bind(DEFAULT_TENANT_ID)
+    .bind(_actor.tenant_id.as_str())
     .fetch_all(&state.db);
 
     let site_fut = sqlx::query(
         "SELECT id, name, theme_json FROM sites WHERE tenant_id = $1::uuid",
     )
-    .bind(DEFAULT_TENANT_ID)
+    .bind(_actor.tenant_id.as_str())
     .fetch_all(&state.db);
 
     let faq_fut = sqlx::query(
@@ -1514,7 +1523,7 @@ pub async fn keywords_list(
          FROM faq_documents
          WHERE tenant_id = $1::uuid AND status != 'archived'",
     )
-    .bind(DEFAULT_TENANT_ID)
+    .bind(_actor.tenant_id.as_str())
     .fetch_all(&state.db);
 
     let (kw_res, site_res, faq_res) = tokio::join!(kw_fut, site_fut, faq_fut);
@@ -1816,7 +1825,7 @@ pub async fn keywords_create(
          VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8)
          RETURNING *",
     )
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .bind(site_uuid)
     .bind(&d.keyword)
     .bind(&d.category)
@@ -1913,7 +1922,7 @@ pub async fn keywords_batch(
              ON CONFLICT DO NOTHING
              RETURNING id",
         )
-        .bind(DEFAULT_TENANT_ID)
+        .bind(actor.tenant_id.as_str())
         .bind(site_uuid)
         .bind(&keyword)
         .bind(&d.category)
@@ -1969,7 +1978,7 @@ pub async fn keywords_update(
     let keyword_uuid = parse_uuid_internal(&id)?;
     let existing = sqlx::query("SELECT * FROM business_keywords WHERE id = $1 AND tenant_id = $2::uuid")
         .bind(keyword_uuid)
-        .bind(DEFAULT_TENANT_ID)
+        .bind(actor.tenant_id.as_str())
         .fetch_optional(&state.db)
         .await
         .map_err(db_err)?;
@@ -2019,7 +2028,7 @@ pub async fn keywords_update(
     .bind(&next_intent_hint)
     .bind(next_enabled)
     .bind(keyword_uuid)
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .fetch_one(&state.db)
     .await;
 
@@ -2068,7 +2077,7 @@ pub async fn keywords_delete(
         "DELETE FROM business_keywords WHERE id = $1 AND tenant_id = $2::uuid RETURNING id, keyword",
     )
     .bind(keyword_uuid)
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .fetch_optional(&state.db)
     .await
     .map_err(db_err)?;
@@ -2159,7 +2168,7 @@ fn parse_create_user(v: &Value) -> Result<CreateUser, ZodErrors> {
     let role = enum_field(
         obj,
         "role",
-        &["super_admin", "ops", "agent"],
+        &["super_admin", "ops", "agent", "tenant_owner", "tenant_agent"],
         Some("agent"),
         &mut errs,
     );
@@ -2198,7 +2207,7 @@ fn parse_update_user(v: &Value) -> Result<UpdateUser, ZodErrors> {
     let role = enum_field(
         obj,
         "role",
-        &["super_admin", "ops", "agent"],
+        &["super_admin", "ops", "agent", "tenant_owner", "tenant_agent"],
         None,
         &mut errs,
     );
@@ -2241,17 +2250,23 @@ fn parse_reset_password(v: &Value) -> Result<String, ZodErrors> {
     }
 }
 
-async fn count_active_super_admins(state: &AppState, exclude: Option<&str>) -> Result<i64, ApiError> {
+async fn count_active_role_admins(
+    state: &AppState,
+    tenant_id: &str,
+    role: &str,
+    exclude: Option<&str>,
+) -> Result<i64, ApiError> {
     let sql = if exclude.is_some() {
-        "SELECT COUNT(*)::int AS cnt FROM admin_users WHERE tenant_id = $1::uuid AND role = 'super_admin' AND status = 'active' AND id <> $2"
+        "SELECT COUNT(*)::int AS cnt FROM admin_users WHERE tenant_id = $1::uuid AND role = $3 AND status = 'active' AND id <> $2"
     } else {
-        "SELECT COUNT(*)::int AS cnt FROM admin_users WHERE tenant_id = $1::uuid AND role = 'super_admin' AND status = 'active'"
+        "SELECT COUNT(*)::int AS cnt FROM admin_users WHERE tenant_id = $1::uuid AND role = $3 AND status = 'active' AND $2::uuid IS NULL"
     };
-    let mut q = sqlx::query(sql).bind(DEFAULT_TENANT_ID);
-    if let Some(ex) = exclude {
-        let uid = parse_uuid_internal(ex)?;
-        q = q.bind(uid);
+    let mut q = sqlx::query(sql).bind(tenant_id);
+    match exclude {
+        Some(ex) => q = q.bind(parse_uuid_internal(ex)?),
+        None => q = q.bind(None::<Uuid>),
     }
+    q = q.bind(role);
     let row = q.fetch_one(&state.db).await.map_err(db_err)?;
     let cnt: Option<i32> = row.try_get("cnt").ok();
     Ok(cnt.unwrap_or(0) as i64)
@@ -2275,7 +2290,7 @@ pub async fn users_list(
            CASE role WHEN 'super_admin' THEN 0 WHEN 'ops' THEN 1 ELSE 2 END,
            created_at ASC",
     )
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .fetch_all(&state.db);
 
     let stats_fut = sqlx::query(
@@ -2290,7 +2305,7 @@ pub async fn users_list(
          WHERE tenant_id = $1::uuid AND actor_id IS NOT NULL
          GROUP BY actor_id",
     )
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .fetch_all(&state.db);
 
     let actor_for_logs = if actor.actor_id.is_empty() {
@@ -2308,7 +2323,7 @@ pub async fn users_list(
                  FROM audit_logs
                  WHERE tenant_id = $1::uuid",
             )
-            .bind(DEFAULT_TENANT_ID)
+            .bind(actor.tenant_id.as_str())
             .fetch_all(&state.db)
             .await
         } else {
@@ -2320,7 +2335,7 @@ pub async fn users_list(
                  FROM audit_logs
                  WHERE tenant_id = $1::uuid AND actor_id = $2",
             )
-            .bind(DEFAULT_TENANT_ID)
+            .bind(actor.tenant_id.as_str())
             .bind(&actor_for_logs)
             .fetch_all(&state.db)
             .await
@@ -2507,6 +2522,14 @@ pub async fn users_create(
         }
     };
     let username = d.username.to_lowercase();
+    let allowed_roles: &[&str] = if crate::tenant::is_platform_tenant(&actor) {
+        &["super_admin", "ops", "agent"]
+    } else {
+        &["tenant_owner", "tenant_agent"]
+    };
+    if !allowed_roles.contains(&d.role.as_str()) {
+        return Err(ApiError::BadRequest("当前租户不允许创建该角色的用户".into()));
+    }
 
     let dup = sqlx::query("SELECT id FROM admin_users WHERE LOWER(username) = $1")
         .bind(&username)
@@ -2525,7 +2548,7 @@ pub async fn users_create(
          VALUES ($1::uuid, $2, NULL, $3, $4, $5, 'active')
          RETURNING id, username, name, role, status, last_login_at, created_at, updated_at",
     )
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .bind(&username)
     .bind(&d.name)
     .bind(password_hash)
@@ -2602,7 +2625,7 @@ pub async fn users_update(
         "SELECT id, username, name, role, status FROM admin_users WHERE id = $1 AND tenant_id = $2::uuid",
     )
     .bind(user_uuid)
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .fetch_optional(&state.db)
     .await
     .map_err(db_err)?;
@@ -2621,11 +2644,29 @@ pub async fn users_update(
 
     let next_role = d.role.clone().unwrap_or_else(|| cur_role.clone());
     let next_status = d.status.clone().unwrap_or_else(|| cur_status.clone());
-    if cur_role == "super_admin" && (next_role != "super_admin" || next_status != "active") {
-        let remaining = count_active_super_admins(&state, Some(&id)).await?;
+    let allowed_roles: &[&str] = if crate::tenant::is_platform_tenant(&actor) {
+        &["super_admin", "ops", "agent"]
+    } else {
+        &["tenant_owner", "tenant_agent"]
+    };
+    if !allowed_roles.contains(&next_role.as_str()) {
+        return Err(ApiError::BadRequest("当前租户不允许设置该角色".into()));
+    }
+    if id == actor.actor_id && next_role != cur_role {
+        return Err(ApiError::BadRequest("不能修改当前登录账号的角色".into()));
+    }
+    let last_admin_roles = ["super_admin", "tenant_owner"];
+    if last_admin_roles.contains(&cur_role.as_str())
+        && (next_role != cur_role || next_status != "active")
+    {
+        let remaining = count_active_role_admins(&state, &actor.tenant_id, &cur_role, Some(&id)).await?;
         if remaining == 0 {
             return Err(ApiError::BadRequest(
-                "系统必须至少保留一名启用状态的超级管理员".into(),
+                if cur_role == "super_admin" {
+                    "系统必须至少保留一名启用状态的超级管理员".into()
+                } else {
+                    "必须至少保留一名启用状态的客户管理员".to_string()
+                },
             ));
         }
     }
@@ -2641,11 +2682,14 @@ pub async fn users_update(
     .bind(&next_role)
     .bind(&next_status)
     .bind(user_uuid)
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .fetch_one(&state.db)
     .await
     .map_err(db_err)?;
 
+    if next_status != "active" || next_role != cur_role {
+        crate::realtime::disconnect_user(&id);
+    }
     let updated_id: Uuid = row.try_get("id").map_err(db_err)?;
     let updated_username: String = row.try_get("username").unwrap_or_default();
     let updated_name: String = row.try_get("name").unwrap_or_default();
@@ -2724,7 +2768,7 @@ pub async fn users_reset_password(
         "SELECT id, username, name FROM admin_users WHERE id = $1 AND tenant_id = $2::uuid",
     )
     .bind(user_uuid)
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .fetch_optional(&state.db)
     .await
     .map_err(db_err)?;
@@ -2737,7 +2781,7 @@ pub async fn users_reset_password(
     let password_hash = hash_password(&new_password);
     sqlx::query(
         "UPDATE admin_users
-         SET password_hash = $1, password_updated_at = NOW(), updated_at = NOW()
+         SET password_hash = $1, password_updated_at = NOW(), must_change_password = TRUE, updated_at = NOW()
          WHERE id = $2",
     )
     .bind(password_hash)
@@ -2747,6 +2791,7 @@ pub async fn users_reset_password(
     .map_err(db_err)?;
 
     let audit_actor = AuditActor::from_actor(&actor);
+    crate::realtime::disconnect_user(&id);
     audit::log(
         &state.db,
         Some(&audit_actor),
@@ -2787,7 +2832,7 @@ pub async fn users_delete(
         "SELECT id, username, name, role FROM admin_users WHERE id = $1 AND tenant_id = $2::uuid",
     )
     .bind(user_uuid)
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .fetch_optional(&state.db)
     .await
     .map_err(db_err)?;
@@ -2798,21 +2843,26 @@ pub async fn users_delete(
     let cur_name: String = cur.try_get("name").unwrap_or_default();
     let cur_role: String = cur.try_get("role").unwrap_or_default();
 
-    if cur_role == "super_admin" {
-        let remaining = count_active_super_admins(&state, Some(&id)).await?;
+    if cur_role == "super_admin" || cur_role == "tenant_owner" {
+        let remaining = count_active_role_admins(&state, &actor.tenant_id, &cur_role, Some(&id)).await?;
         if remaining == 0 {
             return Err(ApiError::BadRequest(
-                "不能删除系统最后一名超级管理员".into(),
+                if cur_role == "super_admin" {
+                    "不能删除系统最后一名超级管理员".into()
+                } else {
+                    "不能删除最后一名客户管理员".to_string()
+                },
             ));
         }
     }
 
     sqlx::query("DELETE FROM admin_users WHERE id = $1 AND tenant_id = $2::uuid")
         .bind(user_uuid)
-        .bind(DEFAULT_TENANT_ID)
+        .bind(actor.tenant_id.as_str())
         .execute(&state.db)
         .await
         .map_err(db_err)?;
+    crate::realtime::disconnect_user(&id);
 
     let audit_actor = AuditActor::from_actor(&actor);
     audit::log(
@@ -2851,7 +2901,7 @@ pub async fn users_logs(
     }
 
     let limit = clamp_limit_i64(query_number(&q, "limit", 100.0), 1.0, 200.0);
-    let mut binds: Vec<String> = vec![DEFAULT_TENANT_ID.to_string(), id.clone()];
+    let mut binds: Vec<String> = vec![actor.tenant_id.as_str().to_string(), id.clone()];
     let mut wheres: Vec<String> = vec![
         "tenant_id = $1::uuid".to_string(),
         "actor_id = $2".to_string(),

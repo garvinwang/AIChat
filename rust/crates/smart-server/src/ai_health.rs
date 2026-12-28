@@ -1,5 +1,5 @@
 use crate::ai_gateway::ProviderGateway;
-use crate::migrate::DEFAULT_TENANT_ID;
+use crate::tenant::platform_tenant_id;
 
 pub struct AiHealth {
     pub status: String,
@@ -11,7 +11,7 @@ pub async fn local(gateway: &ProviderGateway, db_ok: bool) -> AiHealth {
     let llm_ready = if db_ok {
         gateway
             .resolver
-            .has_any_configured_chat_provider(DEFAULT_TENANT_ID, None)
+            .has_any_configured_chat_provider(platform_tenant_id(), None)
             .await
     } else {
         false

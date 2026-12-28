@@ -2,13 +2,13 @@
 //! JSON/feedback/TLS endpoints from faq-docs.controller.ts.
 
 use crate::error::ApiError;
+use crate::tenant::platform_tenant_id;
 use crate::faq_portal::{
     bind_params, build_disabled_outcome, evaluate_access, get_platform_settings, is_custom_domain_allowed_for_tls,
     load_all_sites, render_detail, render_home, render_list, render_llms_txt, render_robots_txt,
     render_sitemap_xml, resolve_site_by_host, DetailOptions, ListQuery, PortalOutcome, PortalRequestMeta,
     PortalSiteRecord, SqlParam,
 };
-use crate::migrate::DEFAULT_TENANT_ID;
 use crate::state::AppState;
 use crate::util::js_encode_uri_component;
 use crate::widget::check_rate_limit;
@@ -172,7 +172,7 @@ pub async fn render_global_home(
         Ok(p) => p,
         Err(e) => return ApiError::Internal(e).into_response(),
     };
-    let all_sites = match load_all_sites(&state, &platform).await {
+    let all_sites = match load_all_sites(&state, &platform, platform_tenant_id()).await {
         Ok(s) => s,
         Err(e) => return ApiError::Internal(e).into_response(),
     };
@@ -200,7 +200,7 @@ pub async fn render_global_list(
         Ok(p) => p,
         Err(e) => return ApiError::Internal(e).into_response(),
     };
-    let all_sites = match load_all_sites(&state, &platform).await {
+    let all_sites = match load_all_sites(&state, &platform, platform_tenant_id()).await {
         Ok(s) => s,
         Err(e) => return ApiError::Internal(e).into_response(),
     };
@@ -223,7 +223,7 @@ pub async fn render_global_category(
         Ok(p) => p,
         Err(e) => return ApiError::Internal(e).into_response(),
     };
-    let all_sites = match load_all_sites(&state, &platform).await {
+    let all_sites = match load_all_sites(&state, &platform, platform_tenant_id()).await {
         Ok(s) => s,
         Err(e) => return ApiError::Internal(e).into_response(),
     };
@@ -253,7 +253,7 @@ pub async fn render_global_tag(
         Ok(p) => p,
         Err(e) => return ApiError::Internal(e).into_response(),
     };
-    let all_sites = match load_all_sites(&state, &platform).await {
+    let all_sites = match load_all_sites(&state, &platform, platform_tenant_id()).await {
         Ok(s) => s,
         Err(e) => return ApiError::Internal(e).into_response(),
     };
@@ -283,7 +283,7 @@ async fn site_render_home(
         Ok(p) => p,
         Err(e) => return ApiError::Internal(e).into_response(),
     };
-    let all_sites = match load_all_sites(&state, &platform).await {
+    let all_sites = match load_sites_for_site_key(&state, &platform, &site_key).await {
         Ok(s) => s,
         Err(e) => return ApiError::Internal(e).into_response(),
     };
@@ -337,7 +337,7 @@ pub async fn render_site_category(
         Ok(p) => p,
         Err(e) => return ApiError::Internal(e).into_response(),
     };
-    let all_sites = match load_all_sites(&state, &platform).await {
+    let all_sites = match load_sites_for_site_key(&state, &platform, &site_key).await {
         Ok(s) => s,
         Err(e) => return ApiError::Internal(e).into_response(),
     };
@@ -370,7 +370,7 @@ pub async fn render_site_tag(
         Ok(p) => p,
         Err(e) => return ApiError::Internal(e).into_response(),
     };
-    let all_sites = match load_all_sites(&state, &platform).await {
+    let all_sites = match load_sites_for_site_key(&state, &platform, &site_key).await {
         Ok(s) => s,
         Err(e) => return ApiError::Internal(e).into_response(),
     };
@@ -402,7 +402,7 @@ pub async fn render_site_detail(
         Ok(p) => p,
         Err(e) => return ApiError::Internal(e).into_response(),
     };
-    let all_sites = match load_all_sites(&state, &platform).await {
+    let all_sites = match load_sites_for_site_key(&state, &platform, &site_key).await {
         Ok(s) => s,
         Err(e) => return ApiError::Internal(e).into_response(),
     };
@@ -432,7 +432,7 @@ pub async fn render_site_sitemap(
         Ok(p) => p,
         Err(e) => return ApiError::Internal(e).into_response(),
     };
-    let all_sites = match load_all_sites(&state, &platform).await {
+    let all_sites = match load_sites_for_site_key(&state, &platform, &site_key).await {
         Ok(s) => s,
         Err(e) => return ApiError::Internal(e).into_response(),
     };
@@ -457,7 +457,7 @@ pub async fn render_legacy_detail(
         Ok(p) => p,
         Err(e) => return ApiError::Internal(e).into_response(),
     };
-    let all_sites = match load_all_sites(&state, &platform).await {
+    let all_sites = match load_all_sites(&state, &platform, platform_tenant_id()).await {
         Ok(s) => s,
         Err(e) => return ApiError::Internal(e).into_response(),
     };
@@ -522,7 +522,7 @@ async fn resolve_custom_domain(
         Err(e) => return Err(ApiError::Internal(e).into_response()),
     };
     let (site, _matched, platform) = resolved;
-    let all_sites = match load_all_sites(state, &platform).await {
+    let all_sites = match load_all_sites(state, &platform, &site.tenant_id).await {
         Ok(s) => s,
         Err(e) => return Err(ApiError::Internal(e).into_response()),
     };
@@ -717,6 +717,22 @@ pub async fn portal_dispatch(
     send_outcome(PortalOutcome::NotFound { message: "Page not found on FAQ portal".to_string() })
 }
 
+async fn load_sites_for_site_key(
+    state: &AppState,
+    platform: &crate::faq_portal_config::FullFaqSettings,
+    site_key: &str,
+) -> Result<Vec<PortalSiteRecord>, String> {
+    let tenant_id: Option<Uuid> = sqlx::query_scalar("SELECT tenant_id FROM sites WHERE site_key = $1")
+        .bind(site_key)
+        .fetch_optional(&state.db)
+        .await
+        .map_err(|e| e.to_string())?;
+    let Some(tid) = tenant_id else {
+        return Ok(vec![]);
+    };
+    load_all_sites(state, platform, &tid.to_string()).await
+}
+
 // ---- Public JSON / feedback / TLS endpoints ----
 
 pub async fn list_public_faqs(
@@ -727,14 +743,21 @@ pub async fn list_public_faqs(
     if !platform.module_enabled || !platform.public_portal_enabled {
         return Err(ApiError::NotFound("FAQ portal is disabled".into()));
     }
-    let all_sites = load_all_sites(&state, &platform).await.map_err(ApiError::Internal)?;
     let site_key = q.get("siteKey").cloned().filter(|s| !s.is_empty());
-    let target = match &site_key {
-        Some(sk) => match all_sites.iter().find(|s| &s.site_key == sk) {
-            Some(s) => Some(s.clone()),
-            None => return Err(ApiError::NotFound("Site not found".into())),
-        },
-        None => None,
+    let (target, tenant_id) = match &site_key {
+        Some(sk) => {
+            let all = load_sites_for_site_key(&state, &platform, sk)
+                .await
+                .map_err(ApiError::Internal)?;
+            match all.into_iter().find(|s| &s.site_key == sk) {
+                Some(s) => {
+                    let t = s.tenant_id.clone();
+                    (Some(s), t)
+                }
+                None => return Err(ApiError::NotFound("Site not found".into())),
+            }
+        }
+        None => (None, platform_tenant_id().to_string()),
     };
     if target.is_none() && !platform.global_hub_enabled {
         return Err(ApiError::NotFound("Global FAQ hub is disabled".into()));
@@ -750,7 +773,7 @@ pub async fn list_public_faqs(
         "status = 'published'".into(),
         "audience = 'public'".into(),
     ];
-    let mut params: Vec<SqlParam> = vec![SqlParam::S(DEFAULT_TENANT_ID.to_string())];
+    let mut params: Vec<SqlParam> = vec![SqlParam::S(tenant_id)];
     if let Some(t) = &target {
         params.push(SqlParam::U(Uuid::parse_str(&t.id).map_err(|e| ApiError::Internal(e.to_string()))?));
         let n = params.len();
@@ -843,10 +866,20 @@ pub async fn submit_public_feedback(
         _ => return Err(ApiError::BadRequest("Invalid feedback payload".into())),
     };
 
+    let mut req_host = header_first(&headers, "x-forwarded-host");
+    if req_host.is_empty() {
+        req_host = header_first(&headers, "host");
+    }
+    let bound = resolve_site_by_host(&state, &req_host).await.map_err(ApiError::Internal)?;
+    let feedback_tenant = bound
+        .as_ref()
+        .map(|(s, _, _)| s.tenant_id.clone())
+        .unwrap_or_else(|| platform_tenant_id().to_string());
+
     let faq_row = sqlx::query(
         "SELECT id, site_id FROM faq_documents WHERE tenant_id = $1::uuid AND slug = $2 AND status = 'published' AND audience = 'public' LIMIT 1",
     )
-    .bind(DEFAULT_TENANT_ID)
+    .bind(&feedback_tenant)
     .bind(&slug)
     .fetch_optional(&state.db)
     .await
@@ -856,12 +889,6 @@ pub async fn submit_public_feedback(
     };
     let faq_id: Uuid = faq_row.try_get("id").map_err(|e| ApiError::Internal(e.to_string()))?;
     let faq_site_id: Option<Uuid> = faq_row.try_get("site_id").ok().flatten();
-
-    let mut req_host = header_first(&headers, "x-forwarded-host");
-    if req_host.is_empty() {
-        req_host = header_first(&headers, "host");
-    }
-    let bound = resolve_site_by_host(&state, &req_host).await.map_err(ApiError::Internal)?;
     if let Some((bound_site, _matched, _platform)) = bound {
         let belongs = faq_site_id.map(|u| u.to_string()).as_deref() == Some(bound_site.id.as_str())
             || (bound_site.faq_config.include_global_faqs && faq_site_id.is_none());
@@ -875,7 +902,9 @@ pub async fn submit_public_feedback(
             return Err(ApiError::NotFound("FAQ portal is disabled for this site".into()));
         }
     } else if let Some(sid) = faq_site_id {
-        let sites = load_all_sites(&state, &platform).await.map_err(ApiError::Internal)?;
+        let sites = load_all_sites(&state, &platform, &feedback_tenant)
+            .await
+            .map_err(ApiError::Internal)?;
         if let Some(owner) = sites.iter().find(|s| s.id == sid.to_string()) {
             if owner.status == "paused" || !owner.faq_config.faq_enabled || !owner.faq_config.portal_enabled {
                 return Err(ApiError::NotFound("FAQ portal is disabled for this site".into()));

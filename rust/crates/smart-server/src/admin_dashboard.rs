@@ -3,7 +3,6 @@
 use crate::auth::{client_ip, require_auth};
 use crate::error::ApiError;
 use crate::faq_portal_config::normalize_platform_faq_settings;
-use crate::migrate::DEFAULT_TENANT_ID;
 use crate::state::AppState;
 use crate::util::{
     iso_utc, js_num_value, js_number_to_string, js_slice, js_string, js_truthy,
@@ -592,7 +591,7 @@ pub async fn get_overview(
         .filter(|s| !s.is_empty() && s.as_str() != "all" && is_uuid(s))
         .cloned();
     let site_uuid: Option<Uuid> = site_id.as_ref().and_then(|s| Uuid::parse_str(s).ok());
-    let tenant_uuid = Uuid::parse_str(DEFAULT_TENANT_ID).expect("default tenant uuid");
+    let tenant_uuid = Uuid::parse_str(_actor.tenant_id.as_str()).expect("default tenant uuid");
 
     let conv_site_filter = if site_id.is_some() {
         " AND site_id = $2"

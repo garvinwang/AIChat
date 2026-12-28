@@ -5,9 +5,9 @@ use crate::auth::state_crypto;
 use crate::audit::{self, AuditActor};
 use crate::chat_page_config::{normalize_platform_chat_settings, normalize_site_chat_page_config};
 use crate::error::ApiError;
-use crate::migrate::DEFAULT_TENANT_ID;
 use crate::site_origin::{check_origin_allowed, RequestInfo};
 use crate::state::AppState;
+use crate::tenant::platform_tenant_id;
 use crate::util::{js_encode_uri_component, js_or, js_slice, js_string, js_truthy};
 use crate::validation::{parse_object, string_field, type_name, ZodErrors};
 use crate::widget::{prepare_chat_session, ChatInput, SessionInput};
@@ -35,6 +35,8 @@ pub fn router() -> Router<Arc<AppState>> {
 
 struct MiscSite {
     id: Uuid,
+    tenant_id: String,
+    service_status: String,
     site_key: String,
     name: String,
     status: String,
@@ -50,16 +52,15 @@ struct MiscSite {
 
 async fn load_misc_site(state: &AppState, site_key: &str) -> Result<MiscSite, ApiError> {
     let row = sqlx::query(
-        "SELECT s.id, s.site_key, s.name, s.status, s.allowed_domains, s.theme_json,
+        "SELECT s.id, s.tenant_id, s.site_key, s.name, s.status, s.service_status, s.allowed_domains, s.theme_json,
                 s.proactive_rules_json, s.chat_mode, s.marketing_config_json,
                 s.chat_page_config_json,
                 COALESCE((SELECT array_agg(d.domain) FROM site_faq_domains d WHERE d.site_id = s.id), '{}'::text[]) AS bound_faq,
                 COALESCE((SELECT array_agg(cd.domain) FROM site_chat_domains cd WHERE cd.site_id = s.id), '{}'::text[]) AS bound_chat
          FROM sites s
-         WHERE s.site_key = $1 AND s.tenant_id = $2::uuid",
+         WHERE s.site_key = $1",
     )
     .bind(site_key)
-    .bind(DEFAULT_TENANT_ID)
     .fetch_optional(&state.db)
     .await
     .map_err(|e| ApiError::Internal(e.to_string()))?;
@@ -101,7 +102,7 @@ async fn load_misc_site(state: &AppState, site_key: &str) -> Result<MiscSite, Ap
 
     let tenant_policy: Option<Value> =
         sqlx::query_scalar("SELECT model_policy_json FROM tenants WHERE id = $1::uuid")
-            .bind(DEFAULT_TENANT_ID)
+            .bind(platform_tenant_id())
             .fetch_optional(&state.db)
             .await
             .map_err(|e| ApiError::Internal(e.to_string()))?;
@@ -141,6 +142,15 @@ async fn load_misc_site(state: &AppState, site_key: &str) -> Result<MiscSite, Ap
 
     Ok(MiscSite {
         id,
+        tenant_id: row
+            .try_get::<Uuid, _>("tenant_id")
+            .map(|u| u.to_string())
+            .unwrap_or_default(),
+        service_status: row
+            .try_get::<Option<String>, _>("service_status")
+            .ok()
+            .flatten()
+            .unwrap_or_else(|| "ok".to_string()),
         site_key: row.try_get("site_key").unwrap_or_default(),
         name,
         status: row
@@ -286,7 +296,7 @@ async fn resolve_standalone_target_url(
              WHERE tenant_id = $1::uuid AND site_id = $2
              ORDER BY is_primary DESC, created_at ASC LIMIT 1",
         )
-        .bind(DEFAULT_TENANT_ID)
+        .bind(site.tenant_id.as_str())
         .bind(site.id)
         .fetch_optional(&state.db)
         .await
@@ -783,6 +793,7 @@ pub async fn chat(
             .await;
         crate::realtime::emit_conversation_updated(
             &session.conversation_id,
+            session.tenant_id.as_str(),
             json!({ "event": "visitor_message" }),
         );
         let reply = format!(
@@ -805,7 +816,7 @@ pub async fn chat(
     }
 
     let mut payload = json!({
-        "tenantId": DEFAULT_TENANT_ID,
+        "tenantId": session.tenant_id,
         "siteId": session.site_id,
         "siteName": session.site_name,
         "conversationId": session.conversation_id,
@@ -829,6 +840,7 @@ pub async fn chat(
     let ai_result = crate::ai_chat::respond_chat(&state.ai, &state.db, &req).await;
     let persisted = persist_ai_result(
         &state.db,
+        &session.tenant_id,
         &session.conversation_id,
         &ai_result,
         session.lead_captured,
@@ -1112,7 +1124,7 @@ pub async fn upload_brand_asset(
         "SELECT id, name FROM sites WHERE id = $1::uuid AND tenant_id = $2::uuid LIMIT 1",
     )
     .bind(&id)
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .fetch_optional(&state.db)
     .await
     .map_err(|e| ApiError::Internal(e.to_string()))?;

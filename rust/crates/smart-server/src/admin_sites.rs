@@ -13,9 +13,9 @@ use crate::faq_portal_config::{
 use crate::marketing_defaults::{
     build_default_marketing_config, normalize_marketing_config, MarketingConfig,
 };
-use crate::migrate::DEFAULT_TENANT_ID;
 use crate::site_origin::{normalize_allowed_domain_entry, normalize_allowed_domains_list};
 use crate::state::AppState;
+use crate::tenant::platform_tenant_id;
 use crate::util::{
     iso_utc, js_encode_uri_component, js_len, js_num_value, js_or, js_slice, js_truthy,
 };
@@ -1662,7 +1662,7 @@ fn format_site_row(
 async fn get_platform_settings(state: &AppState) -> Result<FullFaqSettings, ApiError> {
     let val: Option<Value> =
         sqlx::query_scalar("SELECT model_policy_json FROM tenants WHERE id = $1::uuid")
-            .bind(DEFAULT_TENANT_ID)
+            .bind(platform_tenant_id())
             .fetch_optional(&state.db)
             .await
             .map_err(internal_err)?;
@@ -1672,7 +1672,7 @@ async fn get_platform_settings(state: &AppState) -> Result<FullFaqSettings, ApiE
 async fn get_platform_chat_settings(state: &AppState) -> Result<Value, ApiError> {
     let val: Option<Value> =
         sqlx::query_scalar("SELECT model_policy_json FROM tenants WHERE id = $1::uuid")
-            .bind(DEFAULT_TENANT_ID)
+            .bind(platform_tenant_id())
             .fetch_optional(&state.db)
             .await
             .map_err(internal_err)?;
@@ -1681,6 +1681,7 @@ async fn get_platform_chat_settings(state: &AppState) -> Result<Value, ApiError>
 
 async fn load_site_domains(
     state: &AppState,
+    tenant_id: &str,
     site_id: &str,
 ) -> Result<Vec<SiteFaqDomainInfo>, ApiError> {
     let rows = sqlx::query(
@@ -1688,7 +1689,7 @@ async fn load_site_domains(
          WHERE tenant_id = $1::uuid AND site_id = $2::uuid
          ORDER BY is_primary DESC, created_at ASC",
     )
-    .bind(DEFAULT_TENANT_ID)
+    .bind(tenant_id)
     .bind(site_id)
     .fetch_all(&state.db)
     .await
@@ -1698,6 +1699,7 @@ async fn load_site_domains(
 
 async fn load_site_chat_domains(
     state: &AppState,
+    tenant_id: &str,
     site_id: &str,
 ) -> Result<Vec<SiteFaqDomainInfo>, ApiError> {
     let rows = sqlx::query(
@@ -1705,7 +1707,7 @@ async fn load_site_chat_domains(
          WHERE tenant_id = $1::uuid AND site_id = $2::uuid
          ORDER BY is_primary DESC, created_at ASC",
     )
-    .bind(DEFAULT_TENANT_ID)
+    .bind(tenant_id)
     .bind(site_id)
     .fetch_all(&state.db)
     .await
@@ -2152,7 +2154,7 @@ pub async fn update_platform_chat_config(
 
     let cur: Option<Value> =
         sqlx::query_scalar("SELECT model_policy_json FROM tenants WHERE id = $1::uuid")
-            .bind(DEFAULT_TENANT_ID)
+            .bind(actor.tenant_id.as_str())
             .fetch_optional(&state.db)
             .await
             .map_err(internal_err)?;
@@ -2215,7 +2217,7 @@ pub async fn update_platform_chat_config(
     let next_policy = Value::Object(root);
     sqlx::query("UPDATE tenants SET model_policy_json = $1::jsonb WHERE id = $2::uuid")
         .bind(next_policy.to_string())
-        .bind(DEFAULT_TENANT_ID)
+        .bind(actor.tenant_id.as_str())
         .execute(&state.db)
         .await
         .map_err(internal_err)?;
@@ -2231,7 +2233,7 @@ pub async fn update_platform_chat_config(
         Some(&AuditActor::from_actor(&actor)),
         "platform.chat_settings.update",
         "tenant",
-        Some(DEFAULT_TENANT_ID),
+        Some(actor.tenant_id.as_str()),
         &format!("更新平台 Agent 客服独立域名设置 ({public_for_summary})"),
         None,
         None,
@@ -2307,7 +2309,7 @@ pub async fn list_sites(
     let sites_rows = sqlx::query(
         "SELECT * FROM sites WHERE tenant_id = $1::uuid ORDER BY is_demo ASC, created_at ASC",
     )
-    .bind(DEFAULT_TENANT_ID)
+    .bind(_actor.tenant_id.as_str())
     .fetch_all(&state.db)
     .await
     .map_err(internal_err)?;
@@ -2315,7 +2317,7 @@ pub async fn list_sites(
     let kb_rows: Vec<Option<Vec<Uuid>>> = sqlx::query_scalar(
         "SELECT site_ids FROM knowledge_sources WHERE tenant_id = $1::uuid",
     )
-    .bind(DEFAULT_TENANT_ID)
+    .bind(_actor.tenant_id.as_str())
     .fetch_all(&state.db)
     .await
     .map_err(internal_err)?;
@@ -2324,7 +2326,7 @@ pub async fn list_sites(
         "SELECT site_id, status FROM faq_documents
          WHERE tenant_id = $1::uuid AND status != 'archived'",
     )
-    .bind(DEFAULT_TENANT_ID)
+    .bind(_actor.tenant_id.as_str())
     .fetch_all(&state.db)
     .await
     .map_err(internal_err)?;
@@ -2342,7 +2344,7 @@ pub async fn list_sites(
         "SELECT site_id FROM business_keywords
          WHERE tenant_id = $1::uuid AND enabled = TRUE",
     )
-    .bind(DEFAULT_TENANT_ID)
+    .bind(_actor.tenant_id.as_str())
     .fetch_all(&state.db)
     .await
     .map_err(internal_err)?;
@@ -2367,7 +2369,7 @@ pub async fn list_sites(
          GROUP BY site_id"
     );
     let conv_rows = sqlx::query(&conv_sql)
-        .bind(DEFAULT_TENANT_ID)
+        .bind(_actor.tenant_id.as_str())
         .fetch_all(&state.db)
         .await
         .map_err(internal_err)?;
@@ -2401,7 +2403,7 @@ pub async fn list_sites(
     let proc_rows: Vec<Option<Vec<Uuid>>> = sqlx::query_scalar(
         "SELECT site_ids FROM procedures WHERE tenant_id = $1::uuid AND enabled = TRUE",
     )
-    .bind(DEFAULT_TENANT_ID)
+    .bind(_actor.tenant_id.as_str())
     .fetch_all(&state.db)
     .await
     .map_err(internal_err)?;
@@ -2409,7 +2411,7 @@ pub async fn list_sites(
     let conn_rows: Vec<Option<Vec<Uuid>>> = sqlx::query_scalar(
         "SELECT site_ids FROM connectors WHERE tenant_id = $1::uuid AND enabled = TRUE",
     )
-    .bind(DEFAULT_TENANT_ID)
+    .bind(_actor.tenant_id.as_str())
     .fetch_all(&state.db)
     .await
     .map_err(internal_err)?;
@@ -2422,7 +2424,7 @@ pub async fn list_sites(
          WHERE tenant_id = $1::uuid
          GROUP BY site_id",
     )
-    .bind(DEFAULT_TENANT_ID)
+    .bind(_actor.tenant_id.as_str())
     .fetch_all(&state.db)
     .await
     .map_err(internal_err)?;
@@ -2453,7 +2455,7 @@ pub async fn list_sites(
          WHERE tenant_id = $1::uuid
          GROUP BY site_id",
     )
-    .bind(DEFAULT_TENANT_ID)
+    .bind(_actor.tenant_id.as_str())
     .fetch_all(&state.db)
     .await
     .map_err(internal_err)?;
@@ -2472,7 +2474,7 @@ pub async fn list_sites(
     let domain_rows = sqlx::query(
         "SELECT * FROM site_faq_domains WHERE tenant_id = $1::uuid ORDER BY is_primary DESC, created_at ASC",
     )
-    .bind(DEFAULT_TENANT_ID)
+    .bind(_actor.tenant_id.as_str())
     .fetch_all(&state.db)
     .await
     .map_err(internal_err)?;
@@ -2488,7 +2490,7 @@ pub async fn list_sites(
     let chat_domain_rows = sqlx::query(
         "SELECT * FROM site_chat_domains WHERE tenant_id = $1::uuid ORDER BY is_primary DESC, created_at ASC",
     )
-    .bind(DEFAULT_TENANT_ID)
+    .bind(_actor.tenant_id.as_str())
     .fetch_all(&state.db)
     .await
     .map_err(internal_err)?;
@@ -2504,7 +2506,7 @@ pub async fn list_sites(
     let prompt_rows = sqlx::query(
         "SELECT id, name, site_ids, is_default, enabled FROM agent_prompts WHERE tenant_id = $1::uuid",
     )
-    .bind(DEFAULT_TENANT_ID)
+    .bind(_actor.tenant_id.as_str())
     .fetch_all(&state.db)
     .await
     .map_err(internal_err)?;
@@ -2657,6 +2659,7 @@ pub async fn create_site(
 ) -> Result<Json<Value>, ApiError> {
     let ip = client_ip(&headers, &peer);
     let actor = require_auth(&state, &headers, &["ops:write"], &ip).await?;
+    crate::tenant::require_tenant_owner_role(&actor)?;
     let value = parse_json_body(&body)?;
     let parsed = match parse_create_site(&value) {
         Ok(v) => v,
@@ -2725,7 +2728,7 @@ pub async fn create_site(
          VALUES ($1::uuid, $2, $3, $4, $5, $6::jsonb, '[]'::jsonb, $7, $8::jsonb, $9::jsonb, $10::jsonb, 'active', FALSE)
          RETURNING *",
     )
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .bind(&site_key)
     .bind(&parsed.name)
     .bind(&allowed_domains)
@@ -2772,6 +2775,7 @@ pub async fn update_site(
 ) -> Result<Json<Value>, ApiError> {
     let ip = client_ip(&headers, &peer);
     let actor = require_auth(&state, &headers, &["ops:write"], &ip).await?;
+    crate::tenant::require_tenant_owner_role(&actor)?;
     let value = parse_json_body(&body)?;
     let parsed = match parse_update_site(&value) {
         Ok(v) => v,
@@ -2780,12 +2784,12 @@ pub async fn update_site(
 
     let existing = sqlx::query("SELECT * FROM sites WHERE id = $1::uuid AND tenant_id = $2::uuid")
         .bind(&id)
-        .bind(DEFAULT_TENANT_ID)
+        .bind(actor.tenant_id.as_str())
         .fetch_optional(&state.db)
         .await
         .map_err(internal_err)?;
-    let bound_domains = load_site_domains(&state, &id).await?;
-    let bound_chat_domains = load_site_chat_domains(&state, &id).await?;
+    let bound_domains = load_site_domains(&state, actor.tenant_id.as_str(), &id).await?;
+    let bound_chat_domains = load_site_chat_domains(&state, actor.tenant_id.as_str(), &id).await?;
     let platform = get_platform_settings(&state).await?;
     let platform_chat = get_platform_chat_settings(&state).await?;
     let Some(cur) = existing else {
@@ -2900,7 +2904,7 @@ pub async fn update_site(
             "SELECT id, name FROM agent_prompts WHERE id = $1::uuid AND tenant_id = $2::uuid LIMIT 1",
         )
         .bind(&pid)
-        .bind(DEFAULT_TENANT_ID)
+        .bind(actor.tenant_id.as_str())
         .fetch_optional(&state.db)
         .await
         .map_err(internal_err)?;
@@ -2938,7 +2942,7 @@ pub async fn update_site(
     .bind(merged_chat_page_config.to_string())
     .bind(next_prompt_id.as_deref())
     .bind(&id)
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .fetch_one(&state.db)
     .await
     .map_err(internal_err)?;
@@ -2997,11 +3001,11 @@ pub async fn get_site_faq_config(
          FROM sites WHERE id = $1::uuid AND tenant_id = $2::uuid",
     )
     .bind(&id)
-    .bind(DEFAULT_TENANT_ID)
+    .bind(_actor.tenant_id.as_str())
     .fetch_optional(&state.db)
     .await
     .map_err(internal_err)?;
-    let domains = load_site_domains(&state, &id).await?;
+    let domains = load_site_domains(&state, _actor.tenant_id.as_str(), &id).await?;
     let platform = get_platform_settings(&state).await?;
     let Some(site) = site_row else {
         return Err(ApiError::NotFound("Site not found".into()));
@@ -3060,11 +3064,11 @@ pub async fn update_site_faq_config(
     };
     let site_row = sqlx::query("SELECT * FROM sites WHERE id = $1::uuid AND tenant_id = $2::uuid")
         .bind(&id)
-        .bind(DEFAULT_TENANT_ID)
+        .bind(actor.tenant_id.as_str())
         .fetch_optional(&state.db)
         .await
         .map_err(internal_err)?;
-    let domains = load_site_domains(&state, &id).await?;
+    let domains = load_site_domains(&state, actor.tenant_id.as_str(), &id).await?;
     let platform = get_platform_settings(&state).await?;
     let Some(site) = site_row else {
         return Err(ApiError::NotFound("Site not found".into()));
@@ -3092,7 +3096,7 @@ pub async fn update_site_faq_config(
     )
     .bind(site_faq_config_to_json(&next_config).to_string())
     .bind(&id)
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .fetch_one(&state.db)
     .await
     .map_err(internal_err)?;
@@ -3146,11 +3150,11 @@ pub async fn list_faq_domains(
     let _actor = require_auth(&state, &headers, &["read"], &ip).await?;
     let site_row = sqlx::query("SELECT id, name FROM sites WHERE id = $1::uuid AND tenant_id = $2::uuid")
         .bind(&id)
-        .bind(DEFAULT_TENANT_ID)
+        .bind(_actor.tenant_id.as_str())
         .fetch_optional(&state.db)
         .await
         .map_err(internal_err)?;
-    let domains = load_site_domains(&state, &id).await?;
+    let domains = load_site_domains(&state, _actor.tenant_id.as_str(), &id).await?;
     let platform = get_platform_settings(&state).await?;
     if site_row.is_none() {
         return Err(ApiError::NotFound("Site not found".into()));
@@ -3173,6 +3177,7 @@ pub async fn add_faq_domain(
 ) -> Result<Json<Value>, ApiError> {
     let ip = client_ip(&headers, &peer);
     let actor = require_auth(&state, &headers, &["ops:write"], &ip).await?;
+    crate::tenant::require_tenant_owner_role(&actor)?;
     let value = parse_json_body(&body)?;
     let parsed = match parse_add_faq_domain(&value) {
         Ok(v) => v,
@@ -3182,7 +3187,7 @@ pub async fn add_faq_domain(
         "SELECT id, name, faq_config_json FROM sites WHERE id = $1::uuid AND tenant_id = $2::uuid",
     )
     .bind(&id)
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .fetch_optional(&state.db)
     .await
     .map_err(internal_err)?;
@@ -3226,7 +3231,7 @@ pub async fn add_faq_domain(
         )));
     }
 
-    let existing_domains = load_site_domains(&state, &id).await?;
+    let existing_domains = load_site_domains(&state, actor.tenant_id.as_str(), &id).await?;
     let should_be_primary = parsed.is_primary == Some(true) || existing_domains.is_empty();
 
     let mut tx = state.db.begin().await.map_err(internal_err)?;
@@ -3243,7 +3248,7 @@ pub async fn add_faq_domain(
          ) VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6, 'pending')
          RETURNING *",
     )
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .bind(&id)
     .bind(&normalized_domain)
     .bind(should_be_primary)
@@ -3285,7 +3290,7 @@ pub async fn verify_faq_domain(
     )
     .bind(&domain_id)
     .bind(&id)
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .fetch_optional(&state.db)
     .await
     .map_err(internal_err)?;
@@ -3381,12 +3386,13 @@ pub async fn set_primary_faq_domain(
 ) -> Result<Json<Value>, ApiError> {
     let ip = client_ip(&headers, &peer);
     let actor = require_auth(&state, &headers, &["ops:write"], &ip).await?;
+    crate::tenant::require_tenant_owner_role(&actor)?;
     let existing = sqlx::query(
         "SELECT id, domain FROM site_faq_domains WHERE id = $1::uuid AND site_id = $2::uuid AND tenant_id = $3::uuid",
     )
     .bind(&domain_id)
     .bind(&id)
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .fetch_optional(&state.db)
     .await
     .map_err(internal_err)?;
@@ -3394,7 +3400,7 @@ pub async fn set_primary_faq_domain(
         return Err(ApiError::NotFound("域名绑定记录不存在".into()));
     };
     let existing_domain = row_opt_string(&existing_row, "domain").unwrap_or_default();
-    let all_domains = load_site_domains(&state, &id).await?;
+    let all_domains = load_site_domains(&state, actor.tenant_id.as_str(), &id).await?;
 
     let mut tx = state.db.begin().await.map_err(internal_err)?;
     sqlx::query("UPDATE site_faq_domains SET is_primary = FALSE, updated_at = NOW() WHERE site_id = $1::uuid")
@@ -3437,12 +3443,13 @@ pub async fn delete_faq_domain(
 ) -> Result<Json<Value>, ApiError> {
     let ip = client_ip(&headers, &peer);
     let actor = require_auth(&state, &headers, &["ops:write"], &ip).await?;
+    crate::tenant::require_tenant_owner_role(&actor)?;
     let del = sqlx::query(
         "DELETE FROM site_faq_domains WHERE id = $1::uuid AND site_id = $2::uuid AND tenant_id = $3::uuid RETURNING domain, is_primary",
     )
     .bind(&domain_id)
     .bind(&id)
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .fetch_optional(&state.db)
     .await
     .map_err(internal_err)?;
@@ -3496,11 +3503,11 @@ pub async fn list_chat_domains(
     let _actor = require_auth(&state, &headers, &["read"], &ip).await?;
     let site_row = sqlx::query("SELECT id, name FROM sites WHERE id = $1::uuid AND tenant_id = $2::uuid")
         .bind(&id)
-        .bind(DEFAULT_TENANT_ID)
+        .bind(_actor.tenant_id.as_str())
         .fetch_optional(&state.db)
         .await
         .map_err(internal_err)?;
-    let domains = load_site_chat_domains(&state, &id).await?;
+    let domains = load_site_chat_domains(&state, _actor.tenant_id.as_str(), &id).await?;
     let platform_chat = get_platform_chat_settings(&state).await?;
     if site_row.is_none() {
         return Err(ApiError::NotFound("Site not found".into()));
@@ -3528,6 +3535,7 @@ pub async fn add_chat_domain(
 ) -> Result<Json<Value>, ApiError> {
     let ip = client_ip(&headers, &peer);
     let actor = require_auth(&state, &headers, &["ops:write"], &ip).await?;
+    crate::tenant::require_tenant_owner_role(&actor)?;
     let value = parse_json_body(&body)?;
     let parsed = match parse_add_faq_domain(&value) {
         Ok(v) => v,
@@ -3537,7 +3545,7 @@ pub async fn add_chat_domain(
         "SELECT id, name, chat_page_config_json FROM sites WHERE id = $1::uuid AND tenant_id = $2::uuid",
     )
     .bind(&id)
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .fetch_optional(&state.db)
     .await
     .map_err(internal_err)?;
@@ -3580,7 +3588,7 @@ pub async fn add_chat_domain(
         )));
     }
 
-    let existing_domains = load_site_chat_domains(&state, &id).await?;
+    let existing_domains = load_site_chat_domains(&state, actor.tenant_id.as_str(), &id).await?;
     let should_be_primary = parsed.is_primary == Some(true) || existing_domains.is_empty();
 
     let mut tx = state.db.begin().await.map_err(internal_err)?;
@@ -3597,7 +3605,7 @@ pub async fn add_chat_domain(
          ) VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6, 'pending')
          RETURNING *",
     )
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .bind(&id)
     .bind(&normalized_domain)
     .bind(should_be_primary)
@@ -3639,7 +3647,7 @@ pub async fn verify_chat_domain(
     )
     .bind(&domain_id)
     .bind(&id)
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .fetch_optional(&state.db)
     .await
     .map_err(internal_err)?;
@@ -3739,12 +3747,13 @@ pub async fn set_primary_chat_domain(
 ) -> Result<Json<Value>, ApiError> {
     let ip = client_ip(&headers, &peer);
     let actor = require_auth(&state, &headers, &["ops:write"], &ip).await?;
+    crate::tenant::require_tenant_owner_role(&actor)?;
     let existing = sqlx::query(
         "SELECT id, domain FROM site_chat_domains WHERE id = $1::uuid AND site_id = $2::uuid AND tenant_id = $3::uuid",
     )
     .bind(&domain_id)
     .bind(&id)
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .fetch_optional(&state.db)
     .await
     .map_err(internal_err)?;
@@ -3752,7 +3761,7 @@ pub async fn set_primary_chat_domain(
         return Err(ApiError::NotFound("独立客服域名记录不存在".into()));
     };
     let existing_domain = row_opt_string(&existing_row, "domain").unwrap_or_default();
-    let all_domains = load_site_chat_domains(&state, &id).await?;
+    let all_domains = load_site_chat_domains(&state, actor.tenant_id.as_str(), &id).await?;
 
     let mut tx = state.db.begin().await.map_err(internal_err)?;
     sqlx::query("UPDATE site_chat_domains SET is_primary = FALSE, updated_at = NOW() WHERE site_id = $1::uuid")
@@ -3795,12 +3804,13 @@ pub async fn delete_chat_domain(
 ) -> Result<Json<Value>, ApiError> {
     let ip = client_ip(&headers, &peer);
     let actor = require_auth(&state, &headers, &["ops:write"], &ip).await?;
+    crate::tenant::require_tenant_owner_role(&actor)?;
     let del = sqlx::query(
         "DELETE FROM site_chat_domains WHERE id = $1::uuid AND site_id = $2::uuid AND tenant_id = $3::uuid RETURNING domain, is_primary",
     )
     .bind(&domain_id)
     .bind(&id)
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .fetch_optional(&state.db)
     .await
     .map_err(internal_err)?;
@@ -3850,13 +3860,14 @@ pub async fn rotate_secret(
 ) -> Result<Json<Value>, ApiError> {
     let ip = client_ip(&headers, &peer);
     let actor = require_auth(&state, &headers, &["ops:write"], &ip).await?;
+    crate::tenant::require_tenant_owner_role(&actor)?;
     let next_secret = format!("whsec_{}", random_hex(12));
     let res = sqlx::query(
         "UPDATE sites SET hmac_secret_enc = $1, updated_at = NOW() WHERE id = $2::uuid AND tenant_id = $3::uuid RETURNING *",
     )
     .bind(&next_secret)
     .bind(&id)
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .fetch_optional(&state.db)
     .await
     .map_err(internal_err)?;
@@ -3889,6 +3900,7 @@ pub async fn delete_site(
 ) -> Result<Json<Value>, ApiError> {
     let ip = client_ip(&headers, &peer);
     let actor = require_auth(&state, &headers, &["ops:write"], &ip).await?;
+    crate::tenant::require_tenant_owner_role(&actor)?;
     let raw = query
         .get("exclusiveAssets")
         .map(|s| s.as_str())
@@ -3945,12 +3957,12 @@ pub async fn get_site_diagnostics(
 
     let site_row = sqlx::query("SELECT * FROM sites WHERE id = $1::uuid AND tenant_id = $2::uuid")
         .bind(&id)
-        .bind(DEFAULT_TENANT_ID)
+        .bind(_actor.tenant_id.as_str())
         .fetch_optional(&state.db)
         .await
         .map_err(internal_err)?;
-    let domains = load_site_domains(&state, &id).await?;
-    let chat_domains = load_site_chat_domains(&state, &id).await?;
+    let domains = load_site_domains(&state, _actor.tenant_id.as_str(), &id).await?;
+    let chat_domains = load_site_chat_domains(&state, _actor.tenant_id.as_str(), &id).await?;
 
     let kb_row = sqlx::query(
         "SELECT COUNT(*)::int AS total,
@@ -3958,7 +3970,7 @@ pub async fn get_site_diagnostics(
          FROM knowledge_sources
          WHERE tenant_id = $1::uuid AND ($2::uuid = ANY(site_ids) OR cardinality(site_ids) = 0)",
     )
-    .bind(DEFAULT_TENANT_ID)
+    .bind(_actor.tenant_id.as_str())
     .bind(&id)
     .fetch_one(&state.db)
     .await
@@ -3969,7 +3981,7 @@ pub async fn get_site_diagnostics(
          FROM faq_documents
          WHERE tenant_id = $1::uuid AND (site_id = $2::uuid OR site_id IS NULL)",
     )
-    .bind(DEFAULT_TENANT_ID)
+    .bind(_actor.tenant_id.as_str())
     .bind(&id)
     .fetch_one(&state.db)
     .await
@@ -3982,7 +3994,7 @@ pub async fn get_site_diagnostics(
          ORDER BY site_id NULLS LAST
          LIMIT 1",
     )
-    .bind(DEFAULT_TENANT_ID)
+    .bind(_actor.tenant_id.as_str())
     .bind(&id)
     .fetch_optional(&state.db)
     .await
@@ -3994,7 +4006,7 @@ pub async fn get_site_diagnostics(
          FROM ai_providers
          WHERE tenant_id = $1::uuid",
     )
-    .bind(DEFAULT_TENANT_ID)
+    .bind(_actor.tenant_id.as_str())
     .fetch_one(&state.db)
     .await
     .map_err(internal_err)?;
@@ -4002,7 +4014,7 @@ pub async fn get_site_diagnostics(
     let conv_row = sqlx::query(
         "SELECT COUNT(*)::int AS total FROM conversations WHERE tenant_id = $1::uuid AND site_id = $2::uuid",
     )
-    .bind(DEFAULT_TENANT_ID)
+    .bind(_actor.tenant_id.as_str())
     .bind(&id)
     .fetch_one(&state.db)
     .await
@@ -4014,7 +4026,7 @@ pub async fn get_site_diagnostics(
          WHERE tenant_id = $1::uuid AND enabled = TRUE
          ORDER BY is_default DESC, updated_at DESC",
     )
-    .bind(DEFAULT_TENANT_ID)
+    .bind(_actor.tenant_id.as_str())
     .fetch_all(&state.db)
     .await
     .map_err(internal_err)?;
@@ -4388,7 +4400,7 @@ async fn delete_site_safely(
         "SELECT id, name, is_demo FROM sites WHERE id = $1::uuid AND tenant_id = $2::uuid",
     )
     .bind(site_id)
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .fetch_optional(&mut *tx)
     .await
     .map_err(internal_err)?;
@@ -4417,7 +4429,7 @@ async fn delete_site_safely(
                 "DELETE FROM {table} WHERE tenant_id = $1::uuid AND site_ids = ARRAY[$2::uuid]"
             );
             let res = sqlx::query(&sql)
-                .bind(DEFAULT_TENANT_ID)
+                .bind(actor.tenant_id.as_str())
                 .bind(site_id)
                 .execute(&mut *tx)
                 .await
@@ -4437,7 +4449,7 @@ async fn delete_site_safely(
                  WHERE tenant_id = $1::uuid AND site_ids = ARRAY[$2::uuid]"
             );
             sqlx::query(&sql)
-                .bind(DEFAULT_TENANT_ID)
+                .bind(actor.tenant_id.as_str())
                 .bind(site_id)
                 .execute(&mut *tx)
                 .await
@@ -4449,7 +4461,7 @@ async fn delete_site_safely(
              WHERE tenant_id = $1::uuid AND $2::uuid = ANY(site_ids) AND cardinality(site_ids) > 1"
         );
         sqlx::query(&sql)
-            .bind(DEFAULT_TENANT_ID)
+            .bind(actor.tenant_id.as_str())
             .bind(site_id)
             .execute(&mut *tx)
             .await
@@ -4462,7 +4474,7 @@ async fn delete_site_safely(
              SET site_ids = '{}'::uuid[]
              WHERE tenant_id = $1::uuid AND site_ids = ARRAY[$2::uuid]",
         )
-        .bind(DEFAULT_TENANT_ID)
+        .bind(actor.tenant_id.as_str())
         .bind(site_id)
         .execute(&mut *tx)
         .await
@@ -4473,7 +4485,7 @@ async fn delete_site_safely(
          SET site_ids = array_remove(site_ids, $2::uuid)
          WHERE tenant_id = $1::uuid AND $2::uuid = ANY(site_ids)",
     )
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .bind(site_id)
     .execute(&mut *tx)
     .await
@@ -4482,7 +4494,7 @@ async fn delete_site_safely(
     let jobs_del = sqlx::query(
         "DELETE FROM faq_generation_jobs WHERE tenant_id = $1::uuid AND site_id = $2::uuid",
     )
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .bind(site_id)
     .execute(&mut *tx)
     .await
@@ -4493,7 +4505,7 @@ async fn delete_site_safely(
         sqlx::query(
             "DELETE FROM ai_usage_logs WHERE tenant_id = $1::uuid AND site_id = $2::uuid",
         )
-        .bind(DEFAULT_TENANT_ID)
+        .bind(actor.tenant_id.as_str())
         .bind(site_id)
         .execute(&mut *tx)
         .await
@@ -4522,7 +4534,7 @@ async fn delete_site_safely(
 
     sqlx::query("DELETE FROM sites WHERE id = $1::uuid AND tenant_id = $2::uuid")
         .bind(site_id)
-        .bind(DEFAULT_TENANT_ID)
+        .bind(actor.tenant_id.as_str())
         .execute(&mut *tx)
         .await
         .map_err(internal_err)?;
@@ -4568,7 +4580,7 @@ async fn clear_demo_site(state: &AppState, actor: &Actor) -> Result<Value, ApiEr
          WHERE tenant_id = $1::uuid
            AND (is_demo = TRUE OR id = $2::uuid OR site_key = $3 OR COALESCE(theme_json->>'isDemo', 'false') = 'true')",
     )
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .bind(DEMO_SITE_ID)
     .bind(DEMO_SITE_KEY)
     .fetch_all(&state.db)
@@ -4789,7 +4801,7 @@ async fn init_demo_site(state: &AppState, actor: &Actor) -> Result<Value, ApiErr
          ) VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6, $7::jsonb, $8::jsonb, 'hybrid', $9::jsonb, $10::jsonb, $11::jsonb, 'active', TRUE)",
     )
     .bind(DEMO_SITE_ID)
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .bind(DEMO_SITE_KEY)
     .bind("科技官网")
     .bind(&allowed_domains)
@@ -4841,7 +4853,7 @@ async fn init_demo_site(state: &AppState, actor: &Actor) -> Result<Value, ApiErr
              ) VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6::uuid[], 'public', 'synced', $7, NOW())",
         )
         .bind(doc_id)
-        .bind(DEFAULT_TENANT_ID)
+        .bind(actor.tenant_id.as_str())
         .bind("file")
         .bind(title)
         .bind(url)
@@ -4862,7 +4874,7 @@ async fn init_demo_site(state: &AppState, actor: &Actor) -> Result<Value, ApiErr
                  ) VALUES ($1::uuid, $2::uuid, $3::uuid[], 'public', $4, $5::jsonb)
                  RETURNING id",
             )
-            .bind(DEFAULT_TENANT_ID)
+            .bind(actor.tenant_id.as_str())
             .bind(doc_id)
             .bind(&vec![demo_site_uuid])
             .bind(*chunk)
@@ -4886,7 +4898,7 @@ async fn init_demo_site(state: &AppState, actor: &Actor) -> Result<Value, ApiErr
          ($8::uuid, $2::uuid, $9, $4::uuid[], TRUE, $10, $11, $12::jsonb, TRUE)",
     )
     .bind(DEMO_PROC_SALES)
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .bind("售前企业版留资与演示预约")
     .bind(&proc_site_ids)
     .bind("当访客咨询企业版定制报价、私有化部署或预约产品演示时触发")
@@ -4916,7 +4928,7 @@ async fn init_demo_site(state: &AppState, actor: &Actor) -> Result<Value, ApiErr
          ) VALUES ($1::uuid, $2::uuid, 'rest', 'gateway_health_probe', $3, 'None (自检健康端点)', $4::jsonb, 5000, TRUE, $5::uuid[])",
     )
     .bind(DEMO_CONN_HEALTH)
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .bind(&self_health_url)
     .bind(json!({
         "description": "示例站点网关连通性自检连接器（指向本系统 /healthz，点击「探活测试」即刻真实返回 HTTP 200）",
@@ -4973,7 +4985,7 @@ async fn init_demo_site(state: &AppState, actor: &Actor) -> Result<Value, ApiErr
              ) VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6, $7, $8, TRUE)
              RETURNING id",
         )
-        .bind(DEFAULT_TENANT_ID)
+        .bind(actor.tenant_id.as_str())
         .bind(DEMO_SITE_ID)
         .bind(*keyword)
         .bind(*category)
@@ -5000,7 +5012,7 @@ async fn init_demo_site(state: &AppState, actor: &Actor) -> Result<Value, ApiErr
          ($11::uuid, $2::uuid, $3::uuid, NULL, 'vid_demo_chen_05', 1, FALSE, '陈书瑶（品牌增长负责）', 'guest@visitor.local', $12::jsonb, 'https://demo.smart.local/solutions')",
     )
     .bind(DEMO_VISITOR_1)
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .bind(DEMO_SITE_ID)
     .bind(json!({ "plan": "专业版客户", "dwellTime": "03分12秒" }).to_string())
     .bind(DEMO_VISITOR_2)
@@ -5043,7 +5055,7 @@ async fn init_demo_site(state: &AppState, actor: &Actor) -> Result<Value, ApiErr
           NOW() - INTERVAL '8 hours', NOW() - INTERVAL '7 hours')",
     )
     .bind(DEMO_CONV_1)
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .bind(DEMO_SITE_ID)
     .bind(DEMO_VISITOR_1)
     .bind(DEMO_CONV_2)
@@ -5078,7 +5090,7 @@ async fn init_demo_site(state: &AppState, actor: &Actor) -> Result<Value, ApiErr
            'new', 1, '示例线索：可体验 AI 重新清洗、字段编辑、原始对比与 CSV 导出', NOW() - INTERVAL '18 hours', NOW() - INTERVAL '18 hours'
          )",
     )
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .bind(DEMO_SITE_ID)
     .bind(DEMO_CONV_3)
     .bind(DEMO_VISITOR_3)
@@ -5183,7 +5195,7 @@ async fn init_demo_site(state: &AppState, actor: &Actor) -> Result<Value, ApiErr
           '私有化交付部分准确，离线更新细节因知识库缺失做了诚实兜底，建议补充标准 FAQ。',
           '企业私有化部署在完全断网机房如何导入离线镜像包与向量模型？', 'ai', NOW() - INTERVAL '17 hours')",
     )
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .bind(DEMO_CONV_1)
     .bind(json!(["一行代码接入", "SPA路由同步"]).to_string())
     .bind(DEMO_CONV_3)
@@ -5290,7 +5302,7 @@ async fn init_demo_site(state: &AppState, actor: &Actor) -> Result<Value, ApiErr
              )
              RETURNING id",
         )
-        .bind(DEFAULT_TENANT_ID)
+        .bind(actor.tenant_id.as_str())
         .bind(DEMO_SITE_ID)
         .bind(f.slug)
         .bind(f.question)
@@ -5316,7 +5328,7 @@ async fn init_demo_site(state: &AppState, actor: &Actor) -> Result<Value, ApiErr
              ) VALUES ($1::uuid, $2::uuid, 1, 'create', 'conversation', $3::uuid, $4, $5, $6, 'applied', 'demo-initializer')
              RETURNING id",
         )
-        .bind(DEFAULT_TENANT_ID)
+        .bind(actor.tenant_id.as_str())
         .bind(faq_id)
         .bind(conv_uuid)
         .bind("示例站点初始化：基于科技官网核心知识与高频对话自动生成")
@@ -5334,7 +5346,7 @@ async fn init_demo_site(state: &AppState, actor: &Actor) -> Result<Value, ApiErr
                decision, decision_reason, target_faq_id, revision_id, confidence, engine_mode, status
              ) VALUES ($1::uuid, 'batch_scan', $2::uuid, $3::uuid, 2, $4, $5, $6, '[]'::jsonb, 'create', $7, $8::uuid, $9::uuid, 0.95, 'demo-seed', 'completed')",
         )
-        .bind(DEFAULT_TENANT_ID)
+        .bind(actor.tenant_id.as_str())
         .bind(conv_uuid)
         .bind(DEMO_SITE_ID)
         .bind(f.question)
@@ -5358,7 +5370,7 @@ async fn init_demo_site(state: &AppState, actor: &Actor) -> Result<Value, ApiErr
          ($8::uuid, $2::uuid, $3::uuid[], 'public', $9, $10::jsonb, $11, 'gap', $12::jsonb, 0.12, 'draft')",
     )
     .bind(DEMO_CAND_1)
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .bind(&vec![demo_site_uuid])
     .bind("测试脚本误触发导致账单超额扣费，如何申请减免？")
     .bind(json!(["超额计费能退吗", "测试脚本跑超了怎么核销"]).to_string())
@@ -5417,7 +5429,7 @@ pub async fn init_demo(
     headers: HeaderMap,
 ) -> Result<Json<Value>, ApiError> {
     let ip = client_ip(&headers, &peer);
-    let actor = require_auth(&state, &headers, &["ops:write"], &ip).await?;
+    let actor = crate::auth::require_platform_ops(&state, &headers, &["ops:write"], &ip).await?;
     let result = init_demo_site(&state, &actor).await?;
     Ok(Json(result))
 }
@@ -5429,7 +5441,7 @@ pub async fn clear_demo(
     headers: HeaderMap,
 ) -> Result<Json<Value>, ApiError> {
     let ip = client_ip(&headers, &peer);
-    let actor = require_auth(&state, &headers, &["ops:write"], &ip).await?;
+    let actor = crate::auth::require_platform_ops(&state, &headers, &["ops:write"], &ip).await?;
     let result = clear_demo_site(&state, &actor).await?;
     Ok(Json(result))
 }

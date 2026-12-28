@@ -140,14 +140,33 @@ impl RuntimeResolver {
     pub fn invalidate(&self, tenant_id: Option<&str>) {
         let mut guard = self.cache.lock().unwrap_or_else(|e| e.into_inner());
         match tenant_id {
-            Some(t) if !t.is_empty() => {
+            Some(t) if !t.is_empty() && t != crate::tenant::platform_tenant_id() => {
                 guard.remove(t);
             }
+            // Platform providers/routes changed: customer tenants inherit them, so clear all.
             _ => guard.clear(),
         }
     }
 
+    /// Load providers/routes for a tenant. Customer tenants without their own enabled
+    /// providers inherit the platform tenant's providers (and default routes when they
+    /// have none of their own). Usage is still logged under the calling tenant.
     async fn load_tenant(&self, tenant_id: &str) -> (Providers, Vec<RouteRow>) {
+        let (mut providers, mut routes) = self.load_tenant_raw(tenant_id).await;
+        let platform = crate::tenant::platform_tenant_id();
+        if tenant_id != platform && !providers.list.iter().any(|p| p.enabled) {
+            let (platform_providers, platform_routes) = self.load_tenant_raw(platform).await;
+            if platform_providers.list.iter().any(|p| p.enabled) {
+                providers = platform_providers;
+                if routes.is_empty() {
+                    routes = platform_routes;
+                }
+            }
+        }
+        (providers, routes)
+    }
+
+    async fn load_tenant_raw(&self, tenant_id: &str) -> (Providers, Vec<RouteRow>) {
         {
             let guard = self.cache.lock().unwrap_or_else(|e| e.into_inner());
             if let Some(c) = guard.get(tenant_id) {

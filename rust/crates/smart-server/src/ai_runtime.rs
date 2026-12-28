@@ -318,7 +318,7 @@ pub async fn ai_health_value(
     let llm_ready = if db_ok {
         gateway
             .resolver
-            .has_any_configured_chat_provider(crate::migrate::DEFAULT_TENANT_ID, None)
+            .has_any_configured_chat_provider(crate::tenant::platform_tenant_id(), None)
             .await
     } else {
         false

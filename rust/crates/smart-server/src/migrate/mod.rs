@@ -41,6 +41,7 @@ const MIGRATIONS: &[(&str, &str, &str)] = &[
     migration!("012", "012_standalone_chat_page.sql"),
     migration!("013", "013_unconverted_chat_diagnostics.sql"),
     migration!("014", "014_knowledge_editor_and_chunking.sql"),
+    migration!("015", "015_saas_multi_tenant.sql"),
 ];
 
 /// FAQ DDL, ported from apps/api/src/db/faq-migrations.ts ensureFaqSchema().

@@ -12,8 +12,6 @@ use std::collections::HashMap;
 use std::net::SocketAddr;
 use uuid::Uuid;
 
-pub const DEFAULT_TENANT_ID: &str = "11111111-1111-4111-8111-111111111111";
-
 #[derive(Debug, Clone)]
 pub struct Actor {
     pub actor_type: String,
@@ -22,6 +20,9 @@ pub struct Actor {
     pub role: String,
     pub scopes: Vec<String>,
     pub tenant_id: String,
+    /// Tenant kind: `platform` or `customer`.
+    pub tenant_kind: String,
+    pub must_change_password: bool,
     pub username: Option<String>,
     pub device_id: Option<String>,
     pub ip: String,
@@ -29,8 +30,11 @@ pub struct Actor {
 
 pub fn role_to_scopes(role: &str) -> Vec<String> {
     let list: &[&str] = match role {
-        "super_admin" => &["read", "ops:write", "web:deploy", "auth:admin"],
-        "ops" => &["read", "ops:write", "web:deploy"],
+        "super_admin" => &["read", "ops:write", "auth:admin"],
+        "ops" => &["read", "ops:write"],
+        "agent" => &["read", "ops:write"],
+        "tenant_owner" => &["read", "ops:write", "auth:admin", "billing"],
+        "tenant_agent" => &["read", "ops:write"],
         _ => &["read", "ops:write"],
     };
     list.iter().map(|s| s.to_string()).collect()
@@ -148,6 +152,23 @@ fn assert_scopes(granted: &[String], required: &[&str]) -> Result<(), ApiError> 
     Ok(())
 }
 
+/// Platform operations authorization: real admin account, active, password already
+/// changed, platform tenant, role `super_admin` or `ops`.
+pub async fn require_platform_ops(
+    state: &AppState,
+    headers: &HeaderMap,
+    required_scopes: &[&str],
+    ip: &str,
+) -> Result<Actor, ApiError> {
+    let actor = require_auth(state, headers, required_scopes, ip).await?;
+    if !crate::tenant::is_platform_ops(&actor) {
+        return Err(ApiError::Forbidden(
+            "该操作仅平台运营管理员可执行".into(),
+        ));
+    }
+    Ok(actor)
+}
+
 /// Mirrors AuthGuard.canActivate() for a route requiring `required_scopes`.
 pub async fn require_auth(
     state: &AppState,
@@ -164,69 +185,11 @@ pub async fn require_auth(
         .map(|s| s.trim().to_string())
         .unwrap_or_default();
 
-    // 1. CLI Device Token (omd_dev_...)
+    // 1. CLI device tokens are retired: they no longer constitute any identity.
     if bearer.starts_with("omd_dev_") {
-        let token_hash = sha256_hex(bearer.as_bytes());
-        if let Some(mut redis) = state.redis.clone() {
-            let revoked: Option<String> = redis::cmd("GET")
-                .arg(format!("cli:revoked:{token_hash}"))
-                .query_async(&mut redis)
-                .await
-                .ok()
-                .flatten();
-            if revoked.is_some() {
-                return Err(ApiError::Unauthorized(
-                    "CLI 设备令牌已被吊销，请重新执行 smart auth login".into(),
-                ));
-            }
-        }
-        let row = sqlx::query(
-            "SELECT id, tenant_id, name, scopes, status FROM cli_devices WHERE token_hash = $1",
-        )
-        .bind(&token_hash)
-        .fetch_optional(&state.db)
-        .await
-        .map_err(|e| ApiError::Internal(e.to_string()))?;
-        let Some(row) = row else {
-            return Err(ApiError::Unauthorized("CLI 设备令牌无效或已吊销".into()));
-        };
-        let status: Option<String> = row.try_get("status").ok();
-        if status.as_deref() != Some("active") {
-            return Err(ApiError::Unauthorized("CLI 设备令牌无效或已吊销".into()));
-        }
-        let scopes: Vec<String> = row
-            .try_get::<Option<Vec<String>>, _>("scopes")
-            .ok()
-            .flatten()
-            .unwrap_or_default();
-        assert_scopes(&scopes, required_scopes)?;
-
-        let id: Uuid = row.try_get("id").map_err(|e| ApiError::Internal(e.to_string()))?;
-        let name: String = row.try_get("name").unwrap_or_default();
-        let tenant_id: Uuid = row
-            .try_get("tenant_id")
-            .map_err(|e| ApiError::Internal(e.to_string()))?;
-        let actor = Actor {
-            actor_type: "cli_device".into(),
-            actor_id: id.to_string(),
-            actor_label: format!("CLI:{name}"),
-            role: "cli".into(),
-            scopes,
-            tenant_id: tenant_id.to_string(),
-            username: None,
-            device_id: Some(id.to_string()),
-            ip: ip.to_string(),
-        };
-        // Update last_used_at before returning so a subsequent request observes it
-        // deterministically (mirrors Node issuing the update query first).
-        let _ = sqlx::query(
-            "UPDATE cli_devices SET last_used_at = NOW(), last_ip = $1 WHERE id = $2",
-        )
-        .bind(&ip)
-        .bind(id)
-        .execute(&state.db)
-        .await;
-        return Ok(actor);
+        return Err(ApiError::Unauthorized(
+            "CLI 设备令牌已停用，请使用管理台账号登录".into(),
+        ));
     }
 
     // 2. Admin JWT (Bearer or HttpOnly cookie smart_session)
@@ -245,7 +208,12 @@ pub async fn require_auth(
         );
         if let Some(payload) = crypto.verify_jwt(&jwt_token) {
             let row = sqlx::query(
-                "SELECT id, tenant_id, username, name, role, status, password_updated_at FROM admin_users WHERE id = $1::uuid",
+                "SELECT u.id, u.tenant_id, u.username, u.name, u.role, u.status,
+                        u.password_updated_at, u.must_change_password,
+                        t.kind AS tenant_kind
+                 FROM admin_users u
+                 JOIN tenants t ON t.id = u.tenant_id
+                 WHERE u.id = $1::uuid",
             )
             .bind(&payload.sub)
             .fetch_optional(&state.db)
@@ -268,6 +236,20 @@ pub async fn require_auth(
                     }
                     let role: String = user.try_get("role").unwrap_or_default();
                     let scopes = role_to_scopes(&role);
+                    let must_change: bool = user
+                        .try_get::<Option<bool>, _>("must_change_password")
+                        .ok()
+                        .flatten()
+                        .unwrap_or(false);
+                    // Forced password change: only routes with no required scope
+                    // (/auth/me, /auth/password) are allowed until the password is changed.
+                    if must_change && !required_scopes.is_empty() {
+                        return Err(ApiError::Coded {
+                            status: axum::http::StatusCode::FORBIDDEN,
+                            code: "PASSWORD_CHANGE_REQUIRED".into(),
+                            message: "首次登录须先修改初始密码".into(),
+                        });
+                    }
                     assert_scopes(&scopes, required_scopes)?;
                     let id: Uuid = user
                         .try_get("id")
@@ -275,6 +257,11 @@ pub async fn require_auth(
                     let tenant_id: Uuid = user
                         .try_get("tenant_id")
                         .map_err(|e| ApiError::Internal(e.to_string()))?;
+                    let tenant_kind: String = user
+                        .try_get::<Option<String>, _>("tenant_kind")
+                        .ok()
+                        .flatten()
+                        .unwrap_or_else(|| "customer".to_string());
                     return Ok(Actor {
                         actor_type: "admin".into(),
                         actor_id: id.to_string(),
@@ -282,6 +269,8 @@ pub async fn require_auth(
                         role,
                         scopes,
                         tenant_id: tenant_id.to_string(),
+                        tenant_kind,
+                        must_change_password: must_change,
                         username: user.try_get::<Option<String>, _>("username").ok().flatten(),
                         device_id: None,
                         ip: ip.to_string(),
@@ -304,7 +293,9 @@ pub async fn require_auth(
             actor_label: "本地开发管理员".into(),
             role: "super_admin".into(),
             scopes: role_to_scopes("super_admin"),
-            tenant_id: DEFAULT_TENANT_ID.into(),
+            tenant_id: crate::tenant::platform_tenant_id().into(),
+            tenant_kind: "platform".into(),
+            must_change_password: false,
             username: Some(
                 std::env::var("ADMIN_INIT_USERNAME").unwrap_or_else(|_| "admin".to_string()),
             ),
@@ -314,6 +305,6 @@ pub async fn require_auth(
     }
 
     Err(ApiError::Unauthorized(
-        "请先登录客服系统（AIChat）管理后台或使用有效的 CLI 设备令牌".into(),
+        "请先登录客服管理后台".into(),
     ))
 }

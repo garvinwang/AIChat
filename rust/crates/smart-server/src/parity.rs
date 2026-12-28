@@ -109,7 +109,7 @@ pub async fn run_session_parity() -> Result<(), Box<dyn std::error::Error>> {
 /// from stdin against the real RuntimeResolver/ProviderGateway and prints the results.
 pub async fn run_gateway_probe() -> Result<(), Box<dyn std::error::Error>> {
     use crate::ai_gateway::{ProviderGateway, RuntimeResolver, StreamEvent};
-    use crate::migrate::DEFAULT_TENANT_ID;
+    use crate::tenant::platform_tenant_id;
     use std::sync::Arc;
 
     let cfg = Config::from_env()?;
@@ -133,7 +133,7 @@ pub async fn run_gateway_probe() -> Result<(), Box<dyn std::error::Error>> {
         let tenant = a
             .get("tenantId")
             .and_then(|v| v.as_str())
-            .unwrap_or(DEFAULT_TENANT_ID);
+            .unwrap_or_else(|| platform_tenant_id());
         let site_id = a.get("siteId").and_then(|v| v.as_str());
         let res: Value = match action {
             "chat_completion" => {

@@ -63,7 +63,7 @@ export function SiteFaqPortalTab({ site, onToast, onRefreshSites }: SiteFaqPorta
 
   const { data: themesData } = useQuery({
     queryKey: ['faq-portal-themes'],
-    queryFn: () => apiFetch<{ items: FaqPortalThemeItem[] }>('/api/v1/releases/faq-portal/themes'),
+    queryFn: () => apiFetch<{ items: FaqPortalThemeItem[] }>('/api/v1/faq/themes'),
   });
 
   const [form, setForm] = useState<SiteFaqConfig | null>(null);

@@ -464,7 +464,7 @@ pub async fn upsert_lead(
     )
     .await;
 
-    crate::realtime::emit_lead_captured(json!({
+    crate::realtime::emit_lead_captured(tenant_id, json!({
         "leadId": lead_id.to_string(),
         "siteId": params.site_id.to_string(),
         "siteName": params.site_name,
@@ -934,7 +934,7 @@ pub async fn clean_lead_by_id(
     } else {
         cur_name.clone()
     };
-    crate::realtime::emit_lead_captured(json!({
+    crate::realtime::emit_lead_captured(tenant_id, json!({
         "leadId": lead_id.to_string(),
         "siteId": site_id.to_string(),
         "siteName": site_name,

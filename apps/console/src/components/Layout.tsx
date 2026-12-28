@@ -89,8 +89,7 @@ export function Layout({ children, toolbarActions, fullHeight }: LayoutProps) {
   const hideFaqMenu = !faqModuleEnabled && Boolean(moduleFlags?.faqHideMenuWhenDisabled);
   const allHealthy = health?.status === 'ok' && health?.dependencies?.aiEngine === 'ok';
   const actorName = meData?.actor?.name || '管理员';
-  const canAccessCli = meData?.actor?.role !== 'agent';
-  const isGlobalPlatformPage = pathname === '/cli' || pathname === '/users';
+  const isGlobalPlatformPage = pathname === '/users';
 
   const buildScopedPath = (targetPath: string, isGlobal = false) => {
     if (isGlobal || selectedSiteId === 'all') return targetPath;
@@ -176,7 +175,7 @@ export function Layout({ children, toolbarActions, fullHeight }: LayoutProps) {
       key: 'system',
       title: '系统运维',
       defaultPath: '/users',
-      matchPaths: ['/users', '/cli'],
+      matchPaths: ['/users'],
       isGlobal: true,
       tabs: [
         {
@@ -184,15 +183,6 @@ export function Layout({ children, toolbarActions, fullHeight }: LayoutProps) {
           label: '用户管理',
           badge: (counts?.totalUsers ?? 0) > 0 ? counts!.totalUsers : undefined,
         },
-        ...(canAccessCli
-          ? [
-              {
-                path: '/cli',
-                label: 'CLI 发布',
-                badge: (counts?.cliDevices ?? 0) > 0 ? counts!.cliDevices : undefined,
-              },
-            ]
-          : []),
       ],
       extraLink: { label: '接口文档', href: '/api/docs' },
     },
@@ -332,7 +322,7 @@ export function Layout({ children, toolbarActions, fullHeight }: LayoutProps) {
           <div className="nav-group">系统管理</div>
           <NavLink
             to="/users"
-            className={() => `nav-link ${pathname === '/users' || pathname === '/cli' ? 'active' : ''}`}
+            className={() => `nav-link ${pathname === '/users' ? 'active' : ''}`}
           >
             <Settings size={16} />
             <span>系统运维</span>

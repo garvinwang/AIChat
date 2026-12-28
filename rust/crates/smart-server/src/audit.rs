@@ -1,6 +1,6 @@
 //! Port of apps/api/src/common/audit.service.ts.
 
-use crate::migrate::DEFAULT_TENANT_ID;
+use crate::tenant::platform_tenant_id;
 use serde_json::{json, Value};
 use sqlx::PgPool;
 
@@ -39,7 +39,7 @@ pub async fn log(
     let tenant_id = actor
         .and_then(|a| a.tenant_id.as_deref())
         .filter(|s| !s.is_empty())
-        .unwrap_or(DEFAULT_TENANT_ID);
+        .unwrap_or_else(|| platform_tenant_id());
     let actor_type = actor
         .and_then(|a| a.actor_type.as_deref())
         .filter(|s| !s.is_empty())

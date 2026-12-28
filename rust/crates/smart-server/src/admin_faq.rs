@@ -13,7 +13,6 @@ use crate::faq_portal_config::{
     is_valid_theme_key, normalize_site_faq_config, sanitize_custom_css, FullFaqSettings,
     SiteFaqConfig, SiteFaqDomainInfo,
 };
-use crate::migrate::DEFAULT_TENANT_ID;
 use crate::state::AppState;
 use crate::util::{
     iso_utc, js_encode_uri_component, js_len, js_number, js_num_value, js_or, js_slice, js_string,
@@ -342,6 +341,7 @@ fn build_slug_candidate(input: &str, preferred_slug: Option<&str>) -> String {
 
 async fn allocate_unique_slug(
     pool: &PgPool,
+    tenant_id: &str,
     base_input: &str,
     preferred_slug: Option<&str>,
     exclude_id: Option<Uuid>,
@@ -357,7 +357,7 @@ async fn allocate_unique_slug(
             sqlx::query_scalar(
                 "SELECT id FROM faq_documents WHERE tenant_id = $1::uuid AND slug = $2 AND id != $3",
             )
-            .bind(DEFAULT_TENANT_ID)
+            .bind(tenant_id)
             .bind(&slug)
             .bind(ex)
             .fetch_optional(pool)
@@ -367,7 +367,7 @@ async fn allocate_unique_slug(
             sqlx::query_scalar(
                 "SELECT id FROM faq_documents WHERE tenant_id = $1::uuid AND slug = $2",
             )
-            .bind(DEFAULT_TENANT_ID)
+            .bind(tenant_id)
             .bind(&slug)
             .fetch_optional(pool)
             .await
@@ -1646,11 +1646,11 @@ fn candidate_to_json(c: &CandidateRow) -> Value {
     })
 }
 
-async fn fetch_candidate(pool: &PgPool, id: Uuid) -> Result<Option<CandidateRow>, ApiError> {
+async fn fetch_candidate(pool: &PgPool, tenant_id: &str, id: Uuid) -> Result<Option<CandidateRow>, ApiError> {
     let sql = format!("{CANDIDATE_SELECT} WHERE id = $1 AND tenant_id = $2::uuid");
     let row = sqlx::query(&sql)
         .bind(id)
-        .bind(DEFAULT_TENANT_ID)
+        .bind(tenant_id)
         .fetch_optional(pool)
         .await
         .map_err(db_err)?;
@@ -1697,12 +1697,12 @@ struct SiteMeta {
     portal_enabled: bool,
 }
 
-async fn load_site_map(pool: &PgPool) -> Result<HashMap<String, SiteMeta>, ApiError> {
+async fn load_site_map(pool: &PgPool, tenant_id: &str) -> Result<HashMap<String, SiteMeta>, ApiError> {
     let site_rows = sqlx::query(
         "SELECT id, site_key, name, allowed_domains, theme_json, faq_config_json
          FROM sites WHERE tenant_id = $1::uuid ORDER BY created_at ASC",
     )
-    .bind(DEFAULT_TENANT_ID)
+    .bind(tenant_id)
     .fetch_all(pool)
     .await
     .map_err(db_err)?;
@@ -1711,7 +1711,7 @@ async fn load_site_map(pool: &PgPool) -> Result<HashMap<String, SiteMeta>, ApiEr
          FROM site_faq_domains WHERE tenant_id = $1::uuid
          ORDER BY is_primary DESC, created_at ASC",
     )
-    .bind(DEFAULT_TENANT_ID)
+    .bind(tenant_id)
     .fetch_all(pool)
     .await
     .map_err(db_err)?;
@@ -1813,9 +1813,9 @@ async fn put_text_object(state: &AppState, key: &str, content: &str) -> Result<S
     Ok(format!("local://{key}"))
 }
 
-async fn render_faq_detail_html(state: &AppState, slug: &str) -> Option<String> {
+async fn render_faq_detail_html(state: &AppState, tenant_id: &str, slug: &str) -> Option<String> {
     let platform = get_platform_settings(state).await.ok()?;
-    let all_sites = load_all_sites(state, &platform).await.ok()?;
+    let all_sites = load_all_sites(state, &platform, tenant_id).await.ok()?;
     let req_meta = PortalRequestMeta {
         mode: "global_hub".to_string(),
         host: "127.0.0.1:8788".to_string(),
@@ -1837,11 +1837,11 @@ async fn render_faq_detail_html(state: &AppState, slug: &str) -> Option<String> 
     }
 }
 
-async fn archive_faq_artifacts(state: &AppState, faq_id: Uuid) -> (Option<String>, Option<String>) {
-    let Ok(Some(faq)) = fetch_faq_doc(&state.db, faq_id, DEFAULT_TENANT_ID).await else {
+async fn archive_faq_artifacts(state: &AppState, tenant_id: &str, faq_id: Uuid) -> (Option<String>, Option<String>) {
+    let Ok(Some(faq)) = fetch_faq_doc(&state.db, faq_id, tenant_id).await else {
         return (None, None);
     };
-    let Ok(site_map) = load_site_map(&state.db).await else {
+    let Ok(site_map) = load_site_map(&state.db, tenant_id,).await else {
         return (None, None);
     };
     let site_segment = faq
@@ -1875,7 +1875,7 @@ async fn archive_faq_artifacts(state: &AppState, faq_id: Uuid) -> (Option<String
         faq.answer_md.clone(),
     ];
     let md_content = md_lines.join("\n");
-    let full_html = render_faq_detail_html(state, &faq.slug).await;
+    let full_html = render_faq_detail_html(state, tenant_id, &faq.slug).await;
 
     let mut md_url: Option<String> = None;
     let mut html_url: Option<String> = None;
@@ -1916,6 +1916,7 @@ async fn archive_faq_artifacts(state: &AppState, faq_id: Uuid) -> (Option<String
 
 async fn remove_faq_from_knowledge_base(
     state: &AppState,
+    tenant_id: &str,
     faq_id: Uuid,
     knowledge_source_id: Option<Uuid>,
 ) -> Result<(), ApiError> {
@@ -1924,7 +1925,7 @@ async fn remove_faq_from_knowledge_base(
     };
     sqlx::query("DELETE FROM knowledge_sources WHERE id = $1 AND tenant_id = $2::uuid")
         .bind(sid)
-        .bind(DEFAULT_TENANT_ID)
+        .bind(tenant_id)
         .execute(&state.db)
         .await
         .map_err(db_err)?;
@@ -1938,13 +1939,14 @@ async fn remove_faq_from_knowledge_base(
 
 async fn sync_faq_to_knowledge_base(
     state: &AppState,
+    tenant_id: &str,
     faq_id: Uuid,
 ) -> Result<Option<String>, ApiError> {
-    let Some(faq) = fetch_faq_doc(&state.db, faq_id, DEFAULT_TENANT_ID).await? else {
+    let Some(faq) = fetch_faq_doc(&state.db, faq_id, tenant_id).await? else {
         return Ok(None);
     };
     if faq.status != "published" {
-        remove_faq_from_knowledge_base(state, faq_id, faq.knowledge_source_id).await?;
+        remove_faq_from_knowledge_base(state, tenant_id, faq_id, faq.knowledge_source_id).await?;
         return Ok(None);
     }
     let site_ids: Vec<Uuid> = faq.site_id.into_iter().collect();
@@ -1962,7 +1964,7 @@ async fn sync_faq_to_knowledge_base(
             "SELECT id FROM knowledge_sources WHERE id = $1 AND tenant_id = $2::uuid",
         )
         .bind(sid)
-        .bind(DEFAULT_TENANT_ID)
+        .bind(tenant_id)
         .fetch_optional(&state.db)
         .await
         .map_err(db_err)?;
@@ -2001,7 +2003,7 @@ async fn sync_faq_to_knowledge_base(
              VALUES ($1::uuid, 'faq', $2, $3, $4, 'program', $5, $6, 'synced', $7)
              RETURNING id",
         )
-        .bind(DEFAULT_TENANT_ID)
+        .bind(tenant_id)
         .bind(&title)
         .bind(&public_url)
         .bind(&combined_content)
@@ -2032,7 +2034,7 @@ async fn sync_faq_to_knowledge_base(
             "INSERT INTO knowledge_chunks (tenant_id, source_id, site_ids, audience, content, metadata_json)
              VALUES ($1::uuid, $2, $3, $4, $5, $6::jsonb)",
         )
-        .bind(DEFAULT_TENANT_ID)
+        .bind(tenant_id)
         .bind(kb_id)
         .bind(&site_ids)
         .bind(&faq.audience)
@@ -2112,6 +2114,7 @@ fn confidence_text_from(topic: &Map<String, Value>) -> Option<String> {
 
 async fn apply_topic_decision(
     state: &AppState,
+    tenant_id: &str,
     topic: Value,
     trigger_type: &str,
     site_id: Option<Uuid>,
@@ -2139,7 +2142,7 @@ async fn apply_topic_decision(
             "UPDATE business_keywords SET hit_count = hit_count + 1, updated_at = NOW()
              WHERE tenant_id = $1::uuid AND id = ANY($2::uuid[])",
         )
-        .bind(DEFAULT_TENANT_ID)
+        .bind(tenant_id)
         .bind(&kw_ids_for_hits)
         .execute(&state.db)
         .await
@@ -2162,7 +2165,7 @@ async fn apply_topic_decision(
         let summary_raw = topic_truthy_str(&obj, "summary")
             .unwrap_or_else(|| js_slice(&answer_md, 150));
         let summary = summary_raw.trim().to_string();
-        let slug = allocate_unique_slug(&state.db, &question, None, None).await?;
+        let slug = allocate_unique_slug(&state.db, tenant_id, &question, None, None).await?;
         let html = render_md_to_html(&answer_md);
 
         let should_auto_publish =
@@ -2189,7 +2192,7 @@ async fn apply_topic_decision(
                $14, $15, 1, $16
              ) RETURNING id",
         )
-        .bind(DEFAULT_TENANT_ID)
+        .bind(tenant_id)
         .bind(site_id)
         .bind(&slug)
         .bind(&question)
@@ -2210,7 +2213,7 @@ async fn apply_topic_decision(
         .map_err(db_err)?;
 
         target_faq_id = Some(created_id);
-        let created_doc = fetch_faq_doc(&state.db, created_id, DEFAULT_TENANT_ID)
+        let created_doc = fetch_faq_doc(&state.db, created_id, tenant_id)
             .await?
             .ok_or_else(|| ApiError::Internal("FAQ not found after insert".into()))?;
         resulting_faq = Some(created_doc);
@@ -2231,7 +2234,7 @@ async fn apply_topic_decision(
              ) VALUES ($1::uuid, $2, 1, 'create', $3, $4, $5, $6, $7, $8::jsonb, $9, 'ai-faq-agent')
              RETURNING id",
         )
-        .bind(DEFAULT_TENANT_ID)
+        .bind(tenant_id)
         .bind(created_id)
         .bind(trigger_source)
         .bind(conversation_id)
@@ -2245,13 +2248,13 @@ async fn apply_topic_decision(
         .map_err(db_err)?;
         revision_id = Some(rev_id);
 
-        archive_faq_artifacts(state, created_id).await;
+        archive_faq_artifacts(state, tenant_id, created_id).await;
         if should_auto_publish && settings.sync_to_knowledge_base {
-            sync_faq_to_knowledge_base(state, created_id).await?;
+            sync_faq_to_knowledge_base(state, tenant_id, created_id).await?;
         }
     } else if decision == "update" && target_faq_id.is_some() {
         let tid = target_faq_id.unwrap();
-        if let Some(existing) = fetch_faq_doc(&state.db, tid, DEFAULT_TENANT_ID).await? {
+        if let Some(existing) = fetch_faq_doc(&state.db, tid, tenant_id).await? {
             let base_version = if existing.version == 0 { 1 } else { existing.version };
             let next_version = base_version + 1;
             let new_question = topic_truthy_str(&obj, "question")
@@ -2351,7 +2354,7 @@ async fn apply_topic_decision(
                  ) VALUES ($1::uuid, $2, $3, 'ai_enrich', $4, $5, $6, $7, $8, $9, $10, $11::jsonb, $12, 'ai-faq-agent')
                  RETURNING id",
             )
-            .bind(DEFAULT_TENANT_ID)
+            .bind(tenant_id)
             .bind(tid)
             .bind(next_version)
             .bind(trigger_source)
@@ -2397,13 +2400,13 @@ async fn apply_topic_decision(
                 .execute(&state.db)
                 .await
                 .map_err(db_err)?;
-                let updated = fetch_faq_doc(&state.db, tid, DEFAULT_TENANT_ID)
+                let updated = fetch_faq_doc(&state.db, tid, tenant_id)
                     .await?
                     .ok_or_else(|| ApiError::Internal("FAQ not found after update".into()))?;
                 resulting_faq = Some(updated);
-                archive_faq_artifacts(state, tid).await;
+                archive_faq_artifacts(state, tenant_id, tid).await;
                 if settings.sync_to_knowledge_base {
-                    sync_faq_to_knowledge_base(state, tid).await?;
+                    sync_faq_to_knowledge_base(state, tenant_id, tid).await?;
                 }
             } else {
                 sqlx::query(
@@ -2416,7 +2419,7 @@ async fn apply_topic_decision(
                 .execute(&state.db)
                 .await
                 .map_err(db_err)?;
-                let touched = fetch_faq_doc(&state.db, tid, DEFAULT_TENANT_ID)
+                let touched = fetch_faq_doc(&state.db, tid, tenant_id)
                     .await?
                     .ok_or_else(|| ApiError::Internal("FAQ not found after touch".into()))?;
                 resulting_faq = Some(touched);
@@ -2428,7 +2431,7 @@ async fn apply_topic_decision(
             "SELECT id, slug, question, source_conversation_ids FROM faq_documents WHERE id = $1 AND tenant_id = $2::uuid",
         )
         .bind(tid)
-        .bind(DEFAULT_TENANT_ID)
+        .bind(tenant_id)
         .fetch_optional(&state.db)
         .await
         .map_err(db_err)?;
@@ -2455,7 +2458,7 @@ async fn apply_topic_decision(
             .execute(&state.db)
             .await
             .map_err(db_err)?;
-            let touched = fetch_faq_doc(&state.db, tid, DEFAULT_TENANT_ID)
+            let touched = fetch_faq_doc(&state.db, tid, tenant_id)
                 .await?
                 .ok_or_else(|| ApiError::Internal("FAQ not found after touch".into()))?;
             resulting_faq = Some(touched);
@@ -2482,7 +2485,7 @@ async fn apply_topic_decision(
          ) VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10, $11, $12, $13, NULLIF($14::text, '')::numeric, $15, 'completed')
          RETURNING id",
     )
-    .bind(DEFAULT_TENANT_ID)
+    .bind(tenant_id)
     .bind(trigger_type)
     .bind(conversation_id)
     .bind(site_id)
@@ -2572,6 +2575,7 @@ async fn release_conv_lock(state: &AppState, key: &str) {
 
 async fn analyze_conversation(
     state: &AppState,
+    tenant_id: &str,
     conversation_id_raw: &str,
     trigger_type: &str,
     force: bool,
@@ -2593,7 +2597,7 @@ async fn analyze_conversation(
              WHERE c.id = $1 AND c.tenant_id = $2::uuid",
         )
         .bind(conversation_id)
-        .bind(DEFAULT_TENANT_ID)
+        .bind(tenant_id)
         .fetch_optional(&state.db)
         .await
         .map_err(db_err)?;
@@ -2646,7 +2650,7 @@ async fn analyze_conversation(
                  FROM faq_generation_jobs
                  WHERE tenant_id = $1::uuid AND conversation_id = $2 AND status = 'completed'",
             )
-            .bind(DEFAULT_TENANT_ID)
+            .bind(tenant_id)
             .bind(conversation_id)
             .fetch_one(&state.db)
             .await
@@ -2674,7 +2678,7 @@ async fn analyze_conversation(
         let input_summary = input_parts.join(" / ");
 
         let ai_req = crate::ai_faq::FaqAnalyzeRequest {
-            tenant_id: DEFAULT_TENANT_ID.to_string(),
+            tenant_id: tenant_id.to_string(),
             site_id: Some(site_id.to_string()),
             site_name: site_name.clone(),
             mode: "conversation".to_string(),
@@ -2702,8 +2706,7 @@ async fn analyze_conversation(
             .unwrap_or_default();
         let mut results: Vec<Value> = Vec::new();
         for topic in items {
-            let applied = apply_topic_decision(
-                state,
+            let applied = apply_topic_decision(state, tenant_id,
                 topic,
                 trigger_type,
                 Some(site_id),
@@ -2728,7 +2731,7 @@ async fn analyze_conversation(
 }
 
 /// Called by ConversationsController.resolve (auto_on_resolve FAQ evolution).
-pub async fn auto_analyze_conversation_on_resolve(state: &AppState, conversation_id: &str) {
+pub async fn auto_analyze_conversation_on_resolve(state: &AppState, tenant_id: &str, conversation_id: &str) {
     let settings = match get_settings(state).await {
         Ok(s) => s,
         Err(err) => {
@@ -2739,14 +2742,14 @@ pub async fn auto_analyze_conversation_on_resolve(state: &AppState, conversation
     if !settings.module_enabled || !settings.auto_trigger_on_resolve {
         return;
     }
-    if let Err(err) = analyze_conversation(state, conversation_id, "auto_on_resolve", false).await {
+    if let Err(err) = analyze_conversation(state, tenant_id, conversation_id, "auto_on_resolve", false).await {
         tracing::warn!(%err, "[smart-faq] Auto FAQ evolution failed");
     }
 }
 
-async fn analyze_direct_question(state: &AppState, input: DirectQuestionInput) -> Result<Value, ApiError> {
+async fn analyze_direct_question(state: &AppState, tenant_id: &str, input: DirectQuestionInput) -> Result<Value, ApiError> {
     let settings = get_settings(state).await?;
-    let site_map = load_site_map(&state.db).await?;
+    let site_map = load_site_map(&state.db, tenant_id,).await?;
     let site_meta = input
         .site_id
         .and_then(|sid| site_map.get(&sid.to_string()).cloned());
@@ -2758,7 +2761,7 @@ async fn analyze_direct_question(state: &AppState, input: DirectQuestionInput) -
     let question_text = input.question_text.trim().to_string();
 
     let ai_req = crate::ai_faq::FaqAnalyzeRequest {
-        tenant_id: DEFAULT_TENANT_ID.to_string(),
+        tenant_id: tenant_id.to_string(),
         site_id: site_id_str.clone(),
         site_name: site_name.clone(),
         mode: "question".to_string(),
@@ -2787,8 +2790,7 @@ async fn analyze_direct_question(state: &AppState, input: DirectQuestionInput) -
         .unwrap_or_default();
     let mut results: Vec<Value> = Vec::new();
     for topic in items {
-        let applied = apply_topic_decision(
-            state,
+        let applied = apply_topic_decision(state, tenant_id,
             topic,
             "manual_question",
             site_uuid,
@@ -2806,13 +2808,13 @@ async fn analyze_direct_question(state: &AppState, input: DirectQuestionInput) -
     }))
 }
 
-async fn analyze_keyword_gap(state: &AppState, keyword_id: Uuid) -> Result<Value, ApiError> {
+async fn analyze_keyword_gap(state: &AppState, tenant_id: &str, keyword_id: Uuid) -> Result<Value, ApiError> {
     let kw_row = sqlx::query(
         "SELECT id, site_id, keyword, category, intent_hint
          FROM business_keywords WHERE id = $1 AND tenant_id = $2::uuid",
     )
     .bind(keyword_id)
-    .bind(DEFAULT_TENANT_ID)
+    .bind(tenant_id)
     .fetch_optional(&state.db)
     .await
     .map_err(db_err)?;
@@ -2826,7 +2828,7 @@ async fn analyze_keyword_gap(state: &AppState, keyword_id: Uuid) -> Result<Value
     let intent_hint = req_string(&kw, "intent_hint");
 
     let settings = get_settings(state).await?;
-    let site_map = load_site_map(&state.db).await?;
+    let site_map = load_site_map(&state.db, tenant_id,).await?;
     let site_meta = kw_site_id.and_then(|sid| site_map.get(&sid.to_string()).cloned());
     let site_id_str = site_meta.as_ref().map(|s| s.id.clone());
     let site_name = site_meta
@@ -2835,7 +2837,7 @@ async fn analyze_keyword_gap(state: &AppState, keyword_id: Uuid) -> Result<Value
         .unwrap_or_else(|| "全部站点".to_string());
 
     let ai_req = crate::ai_faq::FaqAnalyzeRequest {
-        tenant_id: DEFAULT_TENANT_ID.to_string(),
+        tenant_id: tenant_id.to_string(),
         site_id: site_id_str.clone(),
         site_name: site_name.clone(),
         mode: "keyword_gap".to_string(),
@@ -2877,8 +2879,7 @@ async fn analyze_keyword_gap(state: &AppState, keyword_id: Uuid) -> Result<Value
             }
             obj.insert("matchedKeywords".into(), json!(names));
         }
-        let applied = apply_topic_decision(
-            state,
+        let applied = apply_topic_decision(state, tenant_id,
             topic,
             "keyword_gap",
             site_uuid,
@@ -2903,11 +2904,12 @@ fn val_to_i64(row: &PgRow, col: &str, default: i32) -> i64 {
 
 async fn batch_scan_conversations(
     state: &AppState,
+    tenant_id: &str,
     limit: i64,
     force: bool,
     site_id: Option<Uuid>,
 ) -> Result<Value, ApiError> {
-    let mut params: Vec<SqlP> = vec![SqlP::S(DEFAULT_TENANT_ID.to_string())];
+    let mut params: Vec<SqlP> = vec![SqlP::S(tenant_id.to_string())];
     let mut sql = String::from(
         "SELECT c.id,
                 (SELECT COUNT(*)::int FROM messages m WHERE m.conversation_id = c.id AND m.internal_note = FALSE AND m.sender_type IN ('visitor', 'ai', 'agent')) AS msg_cnt,
@@ -2947,7 +2949,7 @@ async fn batch_scan_conversations(
         }
         scanned += 1;
         let conv_id = opt_uuid_row(row, "id").map(|u| u.to_string()).unwrap_or_default();
-        let out = analyze_conversation(state, &conv_id, "batch_scan", force).await?;
+        let out = analyze_conversation(state, tenant_id, &conv_id, "batch_scan", force).await?;
         if let Some(items) = out.get("results").and_then(|v| v.as_array()) {
             for item in items {
                 let decision = item.get("decision").and_then(|v| v.as_str()).unwrap_or("");
@@ -3113,19 +3115,24 @@ fn map_async_job_row(row: &PgRow) -> Value {
 
 async fn insert_async_job(
     pool: &PgPool,
+    tenant_id: &str,
     job_type: &str,
     payload: &Value,
     created_by: &str,
 ) -> Result<(Uuid, Value), ApiError> {
+    let mut payload_with_tenant = payload.clone();
+    if let Some(obj) = payload_with_tenant.as_object_mut() {
+        obj.insert("tenantId".to_string(), json!(tenant_id));
+    }
     let row = sqlx::query(
         "INSERT INTO async_jobs (tenant_id, type, status, progress_pct, payload_json, created_by)
          VALUES ($1::uuid, $2, 'queued', 0, $3::jsonb, $4)
          RETURNING id, type, status, progress_pct, total_items, processed_items, payload_json, result_json,
                    error_message, created_by, started_at, finished_at, created_at",
     )
-    .bind(DEFAULT_TENANT_ID)
+    .bind(tenant_id)
     .bind(job_type)
-    .bind(payload.to_string())
+    .bind(payload_with_tenant.to_string())
     .bind(created_by)
     .fetch_one(pool)
     .await
@@ -3164,7 +3171,7 @@ async fn list_candidates(
         _ => None,
     };
 
-    let mut params: Vec<SqlP> = vec![SqlP::S(DEFAULT_TENANT_ID.to_string())];
+    let mut params: Vec<SqlP> = vec![SqlP::S(_actor.tenant_id.as_str().to_string())];
     let mut where_parts: Vec<String> = vec!["tenant_id = $1::uuid".to_string()];
     if !status.is_empty() && status != "all" {
         params.push(SqlP::S(status.clone()));
@@ -3201,7 +3208,7 @@ async fn list_candidates(
         .map_err(db_err)?;
 
     let site_rows = sqlx::query("SELECT id, name, theme_json FROM sites WHERE tenant_id = $1::uuid")
-        .bind(DEFAULT_TENANT_ID)
+        .bind(_actor.tenant_id.as_str())
         .fetch_all(&state.db)
         .await
         .map_err(db_err)?;
@@ -3257,7 +3264,7 @@ async fn generate_from_source(
         "SELECT id, title, site_ids, audience FROM knowledge_sources WHERE id = $1 AND tenant_id = $2::uuid",
     )
     .bind(input.source_id)
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .fetch_optional(&state.db)
     .await
     .map_err(db_err)?;
@@ -3272,7 +3279,7 @@ async fn generate_from_source(
         "count": input.count,
     });
     let created_by = actor_label_or(&actor, "system");
-    let (job_id, job) = insert_async_job(&state.db, "faq_generate", &payload, &created_by).await?;
+    let (job_id, job) = insert_async_job(&state.db, actor.tenant_id.as_str(), "faq_generate", &payload, &created_by).await?;
 
     let summary = format!(
         "从知识源「{}」触发 AI 生成 FAQ 任务（目标 {} 条）",
@@ -3314,7 +3321,7 @@ async fn mine_from_conversations(
         }
     }
     let created_by = actor_label_or(&actor, "system");
-    let (job_id, job) = insert_async_job(&state.db, "faq_mine", &payload, &created_by).await?;
+    let (job_id, job) = insert_async_job(&state.db, actor.tenant_id.as_str(), "faq_mine", &payload, &created_by).await?;
 
     let summary = format!(
         "触发历史会话/知识缺口挖掘 FAQ 任务（目标 {} 条）",
@@ -3340,6 +3347,8 @@ pub(crate) async fn execute_faq_generate_job(
     job_id: Uuid,
     payload: &Value,
 ) -> Result<Value, String> {
+    let tenant_id_owned = payload.get("tenantId").and_then(|v| v.as_str()).map(|s| s.to_string()).unwrap_or_else(|| crate::tenant::platform_tenant_id().to_string());
+    let tenant_id = tenant_id_owned.as_str();
     let source_id_str = payload
         .get("sourceId")
         .and_then(|v| v.as_str())
@@ -3356,7 +3365,7 @@ pub(crate) async fn execute_faq_generate_job(
         "SELECT id, title, site_ids, audience FROM knowledge_sources WHERE id = $1 AND tenant_id = $2::uuid",
     )
     .bind(source_id)
-    .bind(DEFAULT_TENANT_ID)
+    .bind(tenant_id)
     .fetch_optional(&state.db)
     .await
     .map_err(|e| e.to_string())?;
@@ -3387,20 +3396,20 @@ pub(crate) async fn execute_faq_generate_job(
         .iter()
         .map(|c| c.try_get::<String, _>("content").unwrap_or_default())
         .collect();
-    crate::jobs_queue::set_job_progress(&state.db, job_id, "faq_generate", 1, 3)
+    crate::jobs_queue::set_job_progress(&state.db, job_id, tenant_id, "faq_generate", 1, 3)
         .await
         .map_err(|e| e.to_string())?;
 
     let generated = crate::ai_faq::generate_faq_from_source(
         &state.ai,
         &state.db,
-        DEFAULT_TENANT_ID,
+        tenant_id,
         &src_title,
         &chunks,
         count,
     )
     .await;
-    crate::jobs_queue::set_job_progress(&state.db, job_id, "faq_generate", 2, 3)
+    crate::jobs_queue::set_job_progress(&state.db, job_id, tenant_id, "faq_generate", 2, 3)
         .await
         .map_err(|e| e.to_string())?;
 
@@ -3449,7 +3458,7 @@ pub(crate) async fn execute_faq_generate_job(
                $1::uuid, $2, $3, $4, $5::jsonb, $6, 'source', $7::jsonb, $8, NULLIF($9::text, '')::numeric, 'draft'
              ) RETURNING id",
         )
-        .bind(DEFAULT_TENANT_ID)
+        .bind(tenant_id)
         .bind(&src_site_ids)
         .bind(&src_audience)
         .bind(&question)
@@ -3465,7 +3474,7 @@ pub(crate) async fn execute_faq_generate_job(
             created_ids.push(id.to_string());
         }
     }
-    crate::jobs_queue::set_job_progress(&state.db, job_id, "faq_generate", 3, 3)
+    crate::jobs_queue::set_job_progress(&state.db, job_id, tenant_id, "faq_generate", 3, 3)
         .await
         .map_err(|e| e.to_string())?;
     Ok(json!({
@@ -3481,6 +3490,8 @@ pub(crate) async fn execute_faq_mine_job(
     job_id: Uuid,
     payload: &Value,
 ) -> Result<Value, String> {
+    let tenant_id_owned = payload.get("tenantId").and_then(|v| v.as_str()).map(|s| s.to_string()).unwrap_or_else(|| crate::tenant::platform_tenant_id().to_string());
+    let tenant_id = tenant_id_owned.as_str();
     let days = payload
         .get("days")
         .and_then(|v| {
@@ -3510,7 +3521,7 @@ pub(crate) async fn execute_faq_mine_job(
         })
         .filter(|v| !v.is_empty());
 
-    let mut params: Vec<SqlP> = vec![SqlP::S(DEFAULT_TENANT_ID.to_string())];
+    let mut params: Vec<SqlP> = vec![SqlP::S(tenant_id.to_string())];
     let mut where_parts: Vec<String> = vec!["c.tenant_id = $1::uuid".to_string()];
     let conv_ids_nonempty = conversation_ids.is_some();
     if conv_ids_nonempty {
@@ -3538,7 +3549,7 @@ pub(crate) async fn execute_faq_mine_job(
         .fetch_all(&state.db)
         .await
         .map_err(|e| e.to_string())?;
-    crate::jobs_queue::set_job_progress(&state.db, job_id, "faq_mine", 1, 3)
+    crate::jobs_queue::set_job_progress(&state.db, job_id, tenant_id, "faq_mine", 1, 3)
         .await
         .map_err(|e| e.to_string())?;
 
@@ -3587,12 +3598,12 @@ pub(crate) async fn execute_faq_mine_job(
     let mined = crate::ai_faq::mine_faq_from_conversations(
         &state.ai,
         &state.db,
-        DEFAULT_TENANT_ID,
+        tenant_id,
         &transcripts,
         max_items,
     )
     .await;
-    crate::jobs_queue::set_job_progress(&state.db, job_id, "faq_mine", 2, 3)
+    crate::jobs_queue::set_job_progress(&state.db, job_id, tenant_id, "faq_mine", 2, 3)
         .await
         .map_err(|e| e.to_string())?;
 
@@ -3652,7 +3663,7 @@ pub(crate) async fn execute_faq_mine_job(
                $1::uuid, $2, 'public', $3, $4::jsonb, $5, $6, $7::jsonb, $8, NULLIF($9::text, '')::numeric, 'draft'
              ) RETURNING id",
         )
-        .bind(DEFAULT_TENANT_ID)
+        .bind(tenant_id)
         .bind(&default_site_ids)
         .bind(&question)
         .bind(&similar_json)
@@ -3668,7 +3679,7 @@ pub(crate) async fn execute_faq_mine_job(
             created_ids.push(id.to_string());
         }
     }
-    crate::jobs_queue::set_job_progress(&state.db, job_id, "faq_mine", 3, 3)
+    crate::jobs_queue::set_job_progress(&state.db, job_id, tenant_id, "faq_mine", 3, 3)
         .await
         .map_err(|e| e.to_string())?;
     Ok(json!({
@@ -3689,7 +3700,7 @@ async fn update_candidate(
     let parsed = parse_json_body(&body)?;
     let input = parse_update_candidate(&parsed).map_err(flatten_error)?;
     let id = parse_uuid_param(&id_raw)?;
-    let Some(cur) = fetch_candidate(&state.db, id).await? else {
+    let Some(cur) = fetch_candidate(&state.db, _actor.tenant_id.as_str(), id).await? else {
         return Err(ApiError::NotFound("FAQ candidate not found".into()));
     };
 
@@ -3728,7 +3739,7 @@ async fn update_candidate(
     let Some(_) = updated_id else {
         return Err(ApiError::NotFound("FAQ candidate not found".into()));
     };
-    let row = fetch_candidate(&state.db, id)
+    let row = fetch_candidate(&state.db, _actor.tenant_id.as_str(), id)
         .await?
         .ok_or_else(|| ApiError::NotFound("FAQ candidate not found".into()))?;
     Ok(Json(json!({ "item": candidate_to_json(&row) })))
@@ -3751,14 +3762,14 @@ async fn set_candidate_review_status(
     .bind(status)
     .bind(&label)
     .bind(id)
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .fetch_optional(&state.db)
     .await
     .map_err(db_err)?;
     if updated.is_none() {
         return Err(ApiError::NotFound("FAQ candidate not found".into()));
     }
-    let row = fetch_candidate(&state.db, id)
+    let row = fetch_candidate(&state.db, actor.tenant_id.as_str(), id)
         .await?
         .ok_or_else(|| ApiError::NotFound("FAQ candidate not found".into()))?;
     Ok(Json(json!({ "item": candidate_to_json(&row) })))
@@ -3796,7 +3807,7 @@ async fn delete_candidate(
         "DELETE FROM faq_candidates WHERE id = $1 AND tenant_id = $2::uuid RETURNING id",
     )
     .bind(id)
-    .bind(DEFAULT_TENANT_ID)
+    .bind(_actor.tenant_id.as_str())
     .fetch_optional(&state.db)
     .await
     .map_err(db_err)?;
@@ -3814,10 +3825,11 @@ struct PublishOutcome {
 
 async fn publish_one(
     state: &AppState,
+    tenant_id: &str,
     id: Uuid,
     actor_label: &str,
 ) -> Result<PublishOutcome, ApiError> {
-    let Some(c) = fetch_candidate(&state.db, id).await? else {
+    let Some(c) = fetch_candidate(&state.db, tenant_id, id).await? else {
         return Err(ApiError::NotFound("FAQ candidate not found".into()));
     };
     if c.status == "published" && c.published_source_id.is_some() {
@@ -3855,7 +3867,7 @@ async fn publish_one(
          ) VALUES ($1::uuid, 'faq', $2, $3, $4, 'none', $5, $6, 'synced', 1, NOW())
          RETURNING id",
     )
-    .bind(DEFAULT_TENANT_ID)
+    .bind(tenant_id)
     .bind(&title)
     .bind(&source_url)
     .bind(&faq_text)
@@ -3867,7 +3879,7 @@ async fn publish_one(
 
     let emb = state
         .ai
-        .embed_texts(DEFAULT_TENANT_ID, &[faq_text.clone()], None)
+        .embed_texts(tenant_id, &[faq_text.clone()], None)
         .await;
     let mut embed_info: Option<(Vec<f64>, Option<String>, i32)> = None;
     if let Some(ev) = emb.as_ref() {
@@ -3899,7 +3911,7 @@ async fn publish_one(
                tenant_id, source_id, site_ids, audience, content, embedding, embedding_model, embedding_dim, metadata_json
              ) VALUES ($1::uuid, $2, $3, $4, $5, $6::vector, $7, $8, $9::jsonb)",
         )
-        .bind(DEFAULT_TENANT_ID)
+        .bind(tenant_id)
         .bind(source_id)
         .bind(&site_ids)
         .bind(&c.audience)
@@ -3922,7 +3934,7 @@ async fn publish_one(
             "INSERT INTO knowledge_chunks (tenant_id, source_id, site_ids, audience, content, metadata_json)
              VALUES ($1::uuid, $2, $3, $4, $5, $6::jsonb)",
         )
-        .bind(DEFAULT_TENANT_ID)
+        .bind(tenant_id)
         .bind(source_id)
         .bind(&site_ids)
         .bind(&c.audience)
@@ -3944,7 +3956,7 @@ async fn publish_one(
     .execute(&state.db)
     .await
     .map_err(db_err)?;
-    let updated_candidate = fetch_candidate(&state.db, id)
+    let updated_candidate = fetch_candidate(&state.db, tenant_id, id)
         .await?
         .ok_or_else(|| ApiError::NotFound("FAQ candidate not found".into()))?;
     Ok(PublishOutcome {
@@ -3971,7 +3983,7 @@ async fn publish_candidate(
     let actor = auth(&state, &headers, &peer, &["ops:write"]).await?;
     let id = parse_uuid_param(&id_raw)?;
     let label = actor_label_or(&actor, "admin");
-    let out = publish_one(&state, id, &label).await?;
+    let out = publish_one(&state, actor.tenant_id.as_str(), id, &label).await?;
     let summary = format!(
         "发布 FAQ「{}」进入知识库",
         js_slice(&out.candidate.question, 48)
@@ -4016,7 +4028,7 @@ async fn batch_publish(
             return Err(ApiError::Internal("invalid input syntax for type uuid".into()));
         };
         let id = parse_uuid_param(id_str)?;
-        let out = publish_one(&state, id, &label).await?;
+        let out = publish_one(&state, actor.tenant_id.as_str(), id, &label).await?;
         published.push(out.source_id);
     }
     let summary = format!("批量发布 {} 条 FAQ 至知识库", published.len());
@@ -4072,17 +4084,17 @@ async fn list_faqs(
                 helpful_yes, helpful_no, published_at, updated_at
          FROM faq_documents WHERE tenant_id = $1::uuid ORDER BY updated_at DESC",
     )
-    .bind(DEFAULT_TENANT_ID)
+    .bind(_actor.tenant_id.as_str())
     .fetch_all(&state.db)
     .await
     .map_err(db_err)?;
-    let site_map = load_site_map(&state.db).await?;
+    let site_map = load_site_map(&state.db, _actor.tenant_id.as_str(),).await?;
     let pending_rows = sqlx::query(
         "SELECT faq_id, COUNT(*)::int AS cnt FROM faq_revisions
          WHERE tenant_id = $1::uuid AND status = 'pending_approval' AND action != 'create'
          GROUP BY faq_id",
     )
-    .bind(DEFAULT_TENANT_ID)
+    .bind(_actor.tenant_id.as_str())
     .fetch_all(&state.db)
     .await
     .map_err(db_err)?;
@@ -4429,7 +4441,7 @@ async fn update_faq_settings(
     )
     .bind(faq_automation.to_string())
     .bind(faq_module.to_string())
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .execute(&state.db)
     .await
     .map_err(db_err)?;
@@ -4671,10 +4683,11 @@ fn preview_map_card(
 
 async fn build_preview_snapshot(
     state: &AppState,
+    tenant_id: &str,
     site_query: Option<String>,
 ) -> Result<Value, ApiError> {
     let platform = get_platform_settings(state).await.map_err(ApiError::Internal)?;
-    let all_sites = load_all_sites(state, &platform)
+    let all_sites = load_all_sites(state, &platform, tenant_id)
         .await
         .map_err(ApiError::Internal)?;
     let target_site: Option<PortalSiteRecord> = match site_query.as_deref().filter(|s| !s.is_empty()) {
@@ -4730,7 +4743,7 @@ async fn build_preview_snapshot(
              LIMIT 40"
         );
         sqlx::query(&sql)
-            .bind(DEFAULT_TENANT_ID)
+            .bind(tenant_id)
             .bind(sid)
             .fetch_all(&state.db)
             .await
@@ -4744,7 +4757,7 @@ async fn build_preview_snapshot(
              ORDER BY question_hit_count DESC, updated_at DESC
              LIMIT 40",
         )
-        .bind(DEFAULT_TENANT_ID)
+        .bind(tenant_id)
         .fetch_all(&state.db)
         .await
         .map_err(db_err)?
@@ -5033,7 +5046,7 @@ async fn get_portal_preview_data(
 ) -> Result<Json<Value>, ApiError> {
     let _actor = auth(&state, &headers, &peer, &["read"]).await?;
     let site_id = q.get("siteId").cloned();
-    Ok(Json(build_preview_snapshot(&state, site_id).await?))
+    Ok(Json(build_preview_snapshot(&state, _actor.tenant_id.as_str(), site_id).await?))
 }
 
 async fn list_pending_revisions(
@@ -5065,12 +5078,12 @@ async fn list_pending_revisions(
          ORDER BY r.created_at DESC
          LIMIT 50"
     };
-    let mut query = sqlx::query(sql).bind(DEFAULT_TENANT_ID);
+    let mut query = sqlx::query(sql).bind(_actor.tenant_id.as_str());
     if let Some(sid) = site_id {
         query = query.bind(sid);
     }
     let rows = query.fetch_all(&state.db).await.map_err(db_err)?;
-    let site_map = load_site_map(&state.db).await?;
+    let site_map = load_site_map(&state.db, _actor.tenant_id.as_str(),).await?;
     let mut items: Vec<Value> = Vec::new();
     for r in &rows {
         let site_uuid = opt_uuid_row(r, "site_id");
@@ -5164,13 +5177,13 @@ async fn list_faq_jobs(
         )
     };
     let _ = (site_cond, limit_ph);
-    let mut query = sqlx::query(sql).bind(DEFAULT_TENANT_ID);
+    let mut query = sqlx::query(sql).bind(_actor.tenant_id.as_str());
     if let Some(sid) = site_id {
         query = query.bind(sid);
     }
     query = query.bind(limit);
     let rows = query.fetch_all(&state.db).await.map_err(db_err)?;
-    let site_map = load_site_map(&state.db).await?;
+    let site_map = load_site_map(&state.db, _actor.tenant_id.as_str(),).await?;
     let mut items: Vec<Value> = Vec::new();
     for r in &rows {
         let site_uuid = opt_uuid_row(r, "site_id");
@@ -5263,10 +5276,10 @@ async fn get_faq_detail(
 ) -> Result<Json<Value>, ApiError> {
     let _actor = auth(&state, &headers, &peer, &["read"]).await?;
     let id = parse_uuid_param(&id_raw)?;
-    let Some(f) = fetch_faq_doc(&state.db, id, DEFAULT_TENANT_ID).await? else {
+    let Some(f) = fetch_faq_doc(&state.db, id, _actor.tenant_id.as_str()).await? else {
         return Err(ApiError::NotFound("FAQ not found".into()));
     };
-    let site_map = load_site_map(&state.db).await?;
+    let site_map = load_site_map(&state.db, _actor.tenant_id.as_str(),).await?;
     let site = f
         .site_id
         .and_then(|sid| site_map.get(&sid.to_string()).cloned());
@@ -5274,7 +5287,7 @@ async fn get_faq_detail(
         "SELECT * FROM faq_revisions WHERE faq_id = $1 AND tenant_id = $2::uuid ORDER BY created_at DESC LIMIT 30",
     )
     .bind(id)
-    .bind(DEFAULT_TENANT_ID)
+    .bind(_actor.tenant_id.as_str())
     .fetch_all(&state.db)
     .await
     .map_err(db_err)?;
@@ -5390,7 +5403,7 @@ async fn export_faq(
         "SELECT slug, question, summary, answer_md FROM faq_documents WHERE id = $1 AND tenant_id = $2::uuid",
     )
     .bind(id)
-    .bind(DEFAULT_TENANT_ID)
+    .bind(_actor.tenant_id.as_str())
     .fetch_optional(&state.db)
     .await
     .map_err(db_err)?;
@@ -5431,7 +5444,7 @@ async fn export_faq(
         }
         return Ok(resp);
     }
-    let Some(html) = render_faq_detail_html(&state, &slug).await else {
+    let Some(html) = render_faq_detail_html(&state, _actor.tenant_id.as_str(), &slug).await else {
         return Err(ApiError::NotFound("FAQ render failed".into()));
     };
     let mut resp = Response::new(Body::from(html));
@@ -5456,7 +5469,7 @@ async fn create_faq(
     let input = parse_create_faq(&parsed).map_err(flatten_error)?;
     let actor_label = actor_label_or(&actor, "管理员");
 
-    let slug = allocate_unique_slug(&state.db, &input.question, input.slug.as_deref(), None).await?;
+    let slug = allocate_unique_slug(&state.db, actor.tenant_id.as_str(), &input.question, input.slug.as_deref(), None).await?;
     let html = render_md_to_html(&input.answer_md);
     let summary = {
         let trimmed_summary = input.summary.trim();
@@ -5478,7 +5491,7 @@ async fn create_faq(
          ) VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 1, 0.99, $12)
          RETURNING id",
     )
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .bind(input.site_id)
     .bind(&slug)
     .bind(&input.question)
@@ -5493,7 +5506,7 @@ async fn create_faq(
     .fetch_one(&state.db)
     .await
     .map_err(db_err)?;
-    let faq_json = fetch_faq_doc(&state.db, faq_id, DEFAULT_TENANT_ID)
+    let faq_json = fetch_faq_doc(&state.db, faq_id, actor.tenant_id.as_str())
         .await?
         .ok_or_else(|| ApiError::Internal("FAQ not found after insert".into()))?
         .to_json();
@@ -5504,7 +5517,7 @@ async fn create_faq(
            new_question, new_answer_md, status, created_by
          ) VALUES ($1::uuid, $2, 1, 'create', 'manual', '运营手动创建 FAQ 文档', $3, $4, 'applied', $5)",
     )
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .bind(faq_id)
     .bind(&input.question)
     .bind(&input.answer_md)
@@ -5513,10 +5526,10 @@ async fn create_faq(
     .await
     .map_err(db_err)?;
 
-    archive_faq_artifacts(&state, faq_id).await;
+    archive_faq_artifacts(&state, actor.tenant_id.as_str(), faq_id).await;
     let settings = get_settings(&state).await?;
     if input.status == "published" && settings.sync_to_knowledge_base {
-        sync_faq_to_knowledge_base(&state, faq_id).await?;
+        sync_faq_to_knowledge_base(&state, actor.tenant_id.as_str(), faq_id).await?;
     }
     let summary_audit = format!("新增 FAQ 文档「{}」", js_slice(&input.question, 60));
     let faq_id_str = faq_id.to_string();
@@ -5545,7 +5558,7 @@ async fn update_faq(
     let input = parse_update_faq(&parsed).map_err(flatten_error)?;
     let actor_label = actor_label_or(&actor, "管理员");
     let id = parse_uuid_param(&id_raw)?;
-    let Some(cur) = fetch_faq_doc(&state.db, id, DEFAULT_TENANT_ID).await? else {
+    let Some(cur) = fetch_faq_doc(&state.db, id, actor.tenant_id.as_str()).await? else {
         return Err(ApiError::NotFound("FAQ not found".into()));
     };
 
@@ -5562,7 +5575,7 @@ async fn update_faq(
         NullableUuidField::Value(u) => Some(u),
     };
     let next_slug = if let Some(pref) = input.slug.as_deref().filter(|s| !s.is_empty()) {
-        allocate_unique_slug(&state.db, &next_question, Some(pref), Some(id)).await?
+        allocate_unique_slug(&state.db, actor.tenant_id.as_str(), &next_question, Some(pref), Some(id)).await?
     } else {
         cur.slug.clone()
     };
@@ -5596,14 +5609,14 @@ async fn update_faq(
     .bind(&next_status)
     .bind(next_version)
     .bind(id)
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .fetch_optional(&state.db)
     .await
     .map_err(db_err)?;
     if updated_id.is_none() {
         return Err(ApiError::NotFound("FAQ not found".into()));
     }
-    let updated_doc = fetch_faq_doc(&state.db, id, DEFAULT_TENANT_ID)
+    let updated_doc = fetch_faq_doc(&state.db, id, actor.tenant_id.as_str())
         .await?
         .ok_or_else(|| ApiError::NotFound("FAQ not found".into()))?;
     let updated_json = updated_doc.to_json();
@@ -5620,7 +5633,7 @@ async fn update_faq(
                prev_question, prev_answer_md, new_question, new_answer_md, status, created_by
              ) VALUES ($1::uuid, $2, $3, 'manual_edit', 'manual', $4, $5, $6, $7, $8, 'applied', $9)",
         )
-        .bind(DEFAULT_TENANT_ID)
+        .bind(actor.tenant_id.as_str())
         .bind(id)
         .bind(next_version)
         .bind(&change_summary)
@@ -5634,12 +5647,12 @@ async fn update_faq(
         .map_err(db_err)?;
     }
 
-    archive_faq_artifacts(&state, id).await;
+    archive_faq_artifacts(&state, actor.tenant_id.as_str(), id).await;
     let settings = get_settings(&state).await?;
     if next_status == "published" && settings.sync_to_knowledge_base {
-        sync_faq_to_knowledge_base(&state, id).await?;
+        sync_faq_to_knowledge_base(&state, actor.tenant_id.as_str(), id).await?;
     } else if next_status != "published" {
-        remove_faq_from_knowledge_base(&state, id, updated_knowledge_source_id).await?;
+        remove_faq_from_knowledge_base(&state, actor.tenant_id.as_str(), id, updated_knowledge_source_id).await?;
     }
     let summary_audit = format!("更新 FAQ 文档「{}」", js_slice(&next_question, 60));
     audit_log(
@@ -5667,7 +5680,7 @@ async fn delete_faq(
         "SELECT id, question, knowledge_source_id FROM faq_documents WHERE id = $1 AND tenant_id = $2::uuid",
     )
     .bind(id)
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .fetch_optional(&state.db)
     .await
     .map_err(db_err)?;
@@ -5684,7 +5697,7 @@ async fn delete_faq(
     }
     sqlx::query("DELETE FROM faq_documents WHERE id = $1 AND tenant_id = $2::uuid")
         .bind(id)
-        .bind(DEFAULT_TENANT_ID)
+        .bind(actor.tenant_id.as_str())
         .execute(&state.db)
         .await
         .map_err(db_err)?;
@@ -5717,14 +5730,14 @@ async fn publish_faq(
          RETURNING id",
     )
     .bind(id)
-    .bind(DEFAULT_TENANT_ID)
+    .bind(_actor.tenant_id.as_str())
     .fetch_optional(&state.db)
     .await
     .map_err(db_err)?;
     if updated.is_none() {
         return Err(ApiError::NotFound("FAQ not found".into()));
     }
-    let row_json = fetch_faq_doc(&state.db, id, DEFAULT_TENANT_ID)
+    let row_json = fetch_faq_doc(&state.db, id, _actor.tenant_id.as_str())
         .await?
         .ok_or_else(|| ApiError::NotFound("FAQ not found".into()))?
         .to_json();
@@ -5736,10 +5749,10 @@ async fn publish_faq(
     .execute(&state.db)
     .await
     .map_err(db_err)?;
-    archive_faq_artifacts(&state, id).await;
+    archive_faq_artifacts(&state, _actor.tenant_id.as_str(), id).await;
     let settings = get_settings(&state).await?;
     if settings.sync_to_knowledge_base {
-        sync_faq_to_knowledge_base(&state, id).await?;
+        sync_faq_to_knowledge_base(&state, _actor.tenant_id.as_str(), id).await?;
     }
     Ok(Json(json!({ "item": row_json })))
 }
@@ -5758,18 +5771,18 @@ async fn archive_faq(
          RETURNING id",
     )
     .bind(id)
-    .bind(DEFAULT_TENANT_ID)
+    .bind(_actor.tenant_id.as_str())
     .fetch_optional(&state.db)
     .await
     .map_err(db_err)?;
     if updated.is_none() {
         return Err(ApiError::NotFound("FAQ not found".into()));
     }
-    let doc = fetch_faq_doc(&state.db, id, DEFAULT_TENANT_ID)
+    let doc = fetch_faq_doc(&state.db, id, _actor.tenant_id.as_str())
         .await?
         .ok_or_else(|| ApiError::NotFound("FAQ not found".into()))?;
     let row_json = doc.to_json();
-    remove_faq_from_knowledge_base(&state, id, doc.knowledge_source_id).await?;
+    remove_faq_from_knowledge_base(&state, _actor.tenant_id.as_str(), id, doc.knowledge_source_id).await?;
     Ok(Json(json!({ "item": row_json })))
 }
 
@@ -5782,10 +5795,10 @@ async fn approve_revision(
     let _actor = auth(&state, &headers, &peer, &["ops:write"]).await?;
     let faq_id = parse_uuid_param(&id_raw)?;
     let rev_id = parse_uuid_param(&rev_id_raw)?;
-    let Some(rev) = fetch_revision(&state.db, rev_id, faq_id, DEFAULT_TENANT_ID).await? else {
+    let Some(rev) = fetch_revision(&state.db, rev_id, faq_id, _actor.tenant_id.as_str()).await? else {
         return Err(ApiError::NotFound("Revision not found".into()));
     };
-    let Some(faq) = fetch_faq_doc(&state.db, faq_id, DEFAULT_TENANT_ID).await? else {
+    let Some(faq) = fetch_faq_doc(&state.db, faq_id, _actor.tenant_id.as_str()).await? else {
         return Err(ApiError::NotFound("FAQ not found".into()));
     };
     let diff_meta = if rev.diff_meta_json.is_object() {
@@ -5861,14 +5874,14 @@ async fn approve_revision(
     if updated_id.is_none() {
         return Err(ApiError::NotFound("FAQ not found".into()));
     }
-    let updated_doc = fetch_faq_doc(&state.db, faq_id, DEFAULT_TENANT_ID)
+    let updated_doc = fetch_faq_doc(&state.db, faq_id, _actor.tenant_id.as_str())
         .await?
         .ok_or_else(|| ApiError::NotFound("FAQ not found".into()))?;
     let updated_json = updated_doc.to_json();
     let settings = get_settings(&state).await?;
-    archive_faq_artifacts(&state, faq_id).await;
+    archive_faq_artifacts(&state, _actor.tenant_id.as_str(), faq_id).await;
     if settings.sync_to_knowledge_base {
-        sync_faq_to_knowledge_base(&state, faq_id).await?;
+        sync_faq_to_knowledge_base(&state, _actor.tenant_id.as_str(), faq_id).await?;
     }
     Ok(Json(json!({ "item": updated_json })))
 }
@@ -5889,14 +5902,14 @@ async fn reject_revision(
     )
     .bind(rev_id)
     .bind(faq_id)
-    .bind(DEFAULT_TENANT_ID)
+    .bind(_actor.tenant_id.as_str())
     .fetch_optional(&state.db)
     .await
     .map_err(db_err)?;
     if updated.is_none() {
         return Err(ApiError::NotFound("Revision not found".into()));
     }
-    let rev = fetch_revision(&state.db, rev_id, faq_id, DEFAULT_TENANT_ID)
+    let rev = fetch_revision(&state.db, rev_id, faq_id, _actor.tenant_id.as_str())
         .await?
         .ok_or_else(|| ApiError::NotFound("Revision not found".into()))?;
     if rev.action == "create" {
@@ -5905,7 +5918,7 @@ async fn reject_revision(
              WHERE id = $1 AND tenant_id = $2::uuid AND status = 'pending_review'",
         )
         .bind(faq_id)
-        .bind(DEFAULT_TENANT_ID)
+        .bind(_actor.tenant_id.as_str())
         .execute(&state.db)
         .await
         .map_err(db_err)?;
@@ -5923,10 +5936,10 @@ async fn rollback_revision(
     let faq_id = parse_uuid_param(&id_raw)?;
     let rev_id = parse_uuid_param(&rev_id_raw)?;
     let actor_label = actor_label_or(&actor, "管理员");
-    let Some(rev) = fetch_revision(&state.db, rev_id, faq_id, DEFAULT_TENANT_ID).await? else {
+    let Some(rev) = fetch_revision(&state.db, rev_id, faq_id, actor.tenant_id.as_str()).await? else {
         return Err(ApiError::NotFound("Revision not found".into()));
     };
-    let Some(faq) = fetch_faq_doc(&state.db, faq_id, DEFAULT_TENANT_ID).await? else {
+    let Some(faq) = fetch_faq_doc(&state.db, faq_id, actor.tenant_id.as_str()).await? else {
         return Err(ApiError::NotFound("FAQ not found".into()));
     };
     let base_version = if faq.version == 0 { 1 } else { faq.version };
@@ -5938,7 +5951,7 @@ async fn rollback_revision(
            prev_question, prev_answer_md, new_question, new_answer_md, status, created_by
          ) VALUES ($1::uuid, $2, $3, 'rollback', 'manual', $4, $5, $6, $7, $8, 'applied', $9)",
     )
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .bind(faq_id)
     .bind(next_version)
     .bind(&change_summary)
@@ -5968,15 +5981,15 @@ async fn rollback_revision(
     if updated_id.is_none() {
         return Err(ApiError::NotFound("FAQ not found".into()));
     }
-    let updated_doc = fetch_faq_doc(&state.db, faq_id, DEFAULT_TENANT_ID)
+    let updated_doc = fetch_faq_doc(&state.db, faq_id, actor.tenant_id.as_str())
         .await?
         .ok_or_else(|| ApiError::NotFound("FAQ not found".into()))?;
     let updated_json = updated_doc.to_json();
     let updated_status = updated_doc.status.clone();
     let settings = get_settings(&state).await?;
-    archive_faq_artifacts(&state, faq_id).await;
+    archive_faq_artifacts(&state, actor.tenant_id.as_str(), faq_id).await;
     if updated_status == "published" && settings.sync_to_knowledge_base {
-        sync_faq_to_knowledge_base(&state, faq_id).await?;
+        sync_faq_to_knowledge_base(&state, actor.tenant_id.as_str(), faq_id).await?;
     }
     Ok(Json(json!({ "item": updated_json })))
 }
@@ -5996,7 +6009,7 @@ async fn generate_from_conversation(
             .map_err(|_| ApiError::BadRequest("请求体格式不正确".into()))?
     };
     let force = !matches!(parsed.get("force"), Some(Value::Bool(false)));
-    let out = analyze_conversation(&state, &conversation_id, "manual_conversation", force).await?;
+    let out = analyze_conversation(&state, _actor.tenant_id.as_str(), &conversation_id, "manual_conversation", force).await?;
     Ok(Json(out))
 }
 
@@ -6009,7 +6022,7 @@ async fn generate_from_question(
     let _actor = auth(&state, &headers, &peer, &["ops:write"]).await?;
     let parsed = parse_json_body(&body)?;
     let input = parse_direct_question(&parsed).map_err(flatten_error)?;
-    let out = analyze_direct_question(&state, input).await?;
+    let out = analyze_direct_question(&state, _actor.tenant_id.as_str(), input).await?;
     Ok(Json(out))
 }
 
@@ -6021,7 +6034,7 @@ async fn generate_from_keyword(
 ) -> Result<Json<Value>, ApiError> {
     let _actor = auth(&state, &headers, &peer, &["ops:write"]).await?;
     let keyword_id = parse_uuid_param(&keyword_id_raw)?;
-    let out = analyze_keyword_gap(&state, keyword_id).await?;
+    let out = analyze_keyword_gap(&state, _actor.tenant_id.as_str(), keyword_id).await?;
     Ok(Json(out))
 }
 
@@ -6041,7 +6054,7 @@ async fn generate_batch(
         other => other,
     };
     let input = parse_batch_scan(&value).map_err(flatten_error)?;
-    let out = batch_scan_conversations(&state, input.limit as i64, input.force, input.site_id).await?;
+    let out = batch_scan_conversations(&state, _actor.tenant_id.as_str(), input.limit as i64, input.force, input.site_id).await?;
     Ok(Json(out))
 }
 

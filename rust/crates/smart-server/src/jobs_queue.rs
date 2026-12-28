@@ -16,6 +16,7 @@ use uuid::Uuid;
 #[derive(Debug, Clone)]
 pub struct ClaimedJob {
     pub id: Uuid,
+    pub tenant_id: String,
     pub job_type: String,
     pub payload: Value,
 }
@@ -70,7 +71,7 @@ pub async fn requeue_stale_jobs(pool: &PgPool, stale_secs: i64) -> Result<u64, s
          WHERE status = 'running'
            AND started_at IS NOT NULL
            AND started_at < NOW() - ($1::text || ' seconds')::interval
-         RETURNING id, type",
+         RETURNING id, type, tenant_id",
     )
     .bind(stale_secs.to_string())
     .fetch_all(pool)
@@ -78,8 +79,15 @@ pub async fn requeue_stale_jobs(pool: &PgPool, stale_secs: i64) -> Result<u64, s
     for row in &rows {
         if let Ok(id) = row.try_get::<Uuid, _>("id") {
             let job_type: String = row.try_get("type").unwrap_or_default();
+            let tenant_id: String = row
+                .try_get::<Option<Uuid>, _>("tenant_id")
+                .ok()
+                .flatten()
+                .map(|u| u.to_string())
+                .unwrap_or_else(|| crate::tenant::platform_tenant_id().to_string());
             realtime::emit_job_updated(
                 &id.to_string(),
+                &tenant_id,
                 json!({ "type": job_type, "status": "queued", "progressPct": 0 }),
             );
         }
@@ -105,7 +113,7 @@ pub async fn claim_next_job(pool: &PgPool) -> Result<Option<ClaimedJob>, sqlx::E
            FOR UPDATE SKIP LOCKED
            LIMIT 1
          )
-         RETURNING id, type, payload_json",
+         RETURNING id, type, payload_json, tenant_id",
     )
     .fetch_optional(pool)
     .await?;
@@ -113,6 +121,12 @@ pub async fn claim_next_job(pool: &PgPool) -> Result<Option<ClaimedJob>, sqlx::E
         return Ok(None);
     };
     let id: Uuid = row.try_get("id")?;
+    let tenant_id: String = row
+        .try_get::<Option<Uuid>, _>("tenant_id")
+        .ok()
+        .flatten()
+        .map(|u| u.to_string())
+        .unwrap_or_else(|| crate::tenant::platform_tenant_id().to_string());
     let job_type: String = row.try_get("type").unwrap_or_default();
     let payload: Value = row
         .try_get::<Option<Value>, _>("payload_json")
@@ -121,10 +135,12 @@ pub async fn claim_next_job(pool: &PgPool) -> Result<Option<ClaimedJob>, sqlx::E
         .unwrap_or_else(|| json!({}));
     realtime::emit_job_updated(
         &id.to_string(),
+        &tenant_id,
         json!({ "type": job_type, "status": "running", "progressPct": 5 }),
     );
     Ok(Some(ClaimedJob {
         id,
+        tenant_id,
         job_type,
         payload,
     }))
@@ -134,6 +150,7 @@ pub async fn claim_next_job(pool: &PgPool) -> Result<Option<ClaimedJob>, sqlx::E
 pub async fn set_job_progress(
     pool: &PgPool,
     job_id: Uuid,
+    tenant_id: &str,
     job_type: &str,
     processed: i64,
     total: i64,
@@ -157,6 +174,7 @@ pub async fn set_job_progress(
     if res.rows_affected() > 0 {
         realtime::emit_job_updated(
             &job_id.to_string(),
+            tenant_id,
             json!({
                 "type": job_type,
                 "status": "running",
@@ -172,6 +190,7 @@ pub async fn set_job_progress(
 pub async fn finish_job_success(
     pool: &PgPool,
     job_id: Uuid,
+    tenant_id: &str,
     job_type: &str,
     result: Value,
 ) -> Result<(), sqlx::Error> {
@@ -186,6 +205,7 @@ pub async fn finish_job_success(
     .await?;
     realtime::emit_job_updated(
         &job_id.to_string(),
+        tenant_id,
         json!({
             "type": job_type,
             "status": "succeeded",
@@ -199,6 +219,7 @@ pub async fn finish_job_success(
 pub async fn finish_job_failed(
     pool: &PgPool,
     job_id: Uuid,
+    tenant_id: &str,
     job_type: &str,
     message: &str,
 ) -> Result<(), sqlx::Error> {
@@ -212,6 +233,7 @@ pub async fn finish_job_failed(
     .await?;
     realtime::emit_job_updated(
         &job_id.to_string(),
+        tenant_id,
         json!({
             "type": job_type,
             "status": "failed",
@@ -273,13 +295,13 @@ async fn execute_claimed_job(state: &Arc<AppState>, job: ClaimedJob) {
     heartbeat.abort();
     match result {
         Ok(value) => {
-            if let Err(err) = finish_job_success(&state.db, job.id, &job.job_type, value).await {
+            if let Err(err) = finish_job_success(&state.db, job.id, &job.tenant_id, &job.job_type, value).await {
                 tracing::error!(%err, job_id = %job.id, "finish job success update failed");
             }
         }
         Err(message) => {
             tracing::warn!(job_id = %job.id, job_type = %job.job_type, error = %message, "async job failed");
-            if let Err(err) = finish_job_failed(&state.db, job.id, &job.job_type, &message).await {
+            if let Err(err) = finish_job_failed(&state.db, job.id, &job.tenant_id, &job.job_type, &message).await {
                 tracing::error!(%err, job_id = %job.id, "finish job failed update failed");
             }
         }

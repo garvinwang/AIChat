@@ -5,7 +5,6 @@
 use crate::audit::AuditActor;
 use crate::auth::{client_ip, require_auth, state_crypto, Actor};
 use crate::error::ApiError;
-use crate::migrate::DEFAULT_TENANT_ID;
 use crate::prompts::{normalize_prompt_category, normalize_prompt_variables, to_profile};
 use crate::state::AppState;
 use crate::util::{
@@ -1368,7 +1367,7 @@ async fn resolve_embedding_state(
          WHERE tenant_id = $1::uuid
          ORDER BY created_at ASC",
     )
-    .bind(DEFAULT_TENANT_ID)
+    .bind(crate::tenant::platform_tenant_id())
     .fetch_all(&state.db)
     .await
     .map_err(|e| ApiError::Internal(e.to_string()))?;
@@ -1384,7 +1383,7 @@ async fn resolve_embedding_state(
          ORDER BY CASE WHEN r.site_id IS NOT NULL THEN 0 ELSE 1 END
          LIMIT 2",
     )
-    .bind(DEFAULT_TENANT_ID)
+    .bind(crate::tenant::platform_tenant_id())
     .bind(site_uuid)
     .fetch_all(&state.db)
     .await
@@ -1718,6 +1717,7 @@ fn to_vector_literal(vec: &[f64]) -> String {
 
 async fn build_chunks_for_save(
     state: &AppState,
+    tenant_id: &str,
     raw_text: &str,
     chunk_mode: &str,
     chunk_config: &ChunkConfig,
@@ -1791,7 +1791,7 @@ async fn build_chunks_for_save(
         };
         let res = crate::documents::split_model_semantic_chunks(
             &state.ai,
-            DEFAULT_TENANT_ID,
+            tenant_id,
             raw_text,
             site_id_for_embedding,
             max_len,
@@ -1839,6 +1839,7 @@ async fn build_chunks_for_save(
 
 async fn embed_and_store_chunks(
     state: &AppState,
+    tenant_id: &str,
     source_id: &str,
     title: &str,
     site_ids: &[String],
@@ -1941,7 +1942,7 @@ async fn embed_and_store_chunks(
                 .collect();
             let emb = state
                 .ai
-                .embed_texts(DEFAULT_TENANT_ID, &texts, site_for_emb)
+                .embed_texts(tenant_id, &texts, site_for_emb)
                 .await;
             if let Some(emb_val) = emb {
                 let emb_model = emb_val
@@ -2026,7 +2027,7 @@ async fn embed_and_store_chunks(
                    tenant_id, source_id, site_ids, audience, content, embedding, embedding_model, embedding_dim, metadata_json
                  ) VALUES ($1::uuid, $2::uuid, $3::uuid[], $4, $5, $6::vector, $7, $8, $9::jsonb)",
             )
-            .bind(DEFAULT_TENANT_ID)
+            .bind(tenant_id)
             .bind(source_uuid)
             .bind(&site_uuids)
             .bind(audience)
@@ -2044,7 +2045,7 @@ async fn embed_and_store_chunks(
                    tenant_id, source_id, site_ids, audience, content, metadata_json
                  ) VALUES ($1::uuid, $2::uuid, $3::uuid[], $4, $5, $6::jsonb)",
             )
-            .bind(DEFAULT_TENANT_ID)
+            .bind(tenant_id)
             .bind(source_uuid)
             .bind(&site_uuids)
             .bind(audience)
@@ -2116,6 +2117,7 @@ async fn embed_and_store_chunks(
 
 async fn sanitize_tenant_site_ids(
     state: &AppState,
+    tenant_id: &str,
     raw_site_ids: &[String],
 ) -> Result<Vec<String>, ApiError> {
     let mut seen = HashSet::new();
@@ -2132,7 +2134,7 @@ async fn sanitize_tenant_site_ids(
         return Ok(Vec::new());
     }
     let rows = sqlx::query("SELECT id FROM sites WHERE tenant_id = $1::uuid AND id = ANY($2::uuid[])")
-        .bind(DEFAULT_TENANT_ID)
+        .bind(tenant_id)
         .bind(&candidates)
         .fetch_all(&state.db)
         .await
@@ -2308,7 +2310,7 @@ async fn setup_embedding_config(
                 "SELECT * FROM ai_providers WHERE id = $1::uuid AND tenant_id = $2::uuid",
             )
             .bind(&provider_id)
-            .bind(DEFAULT_TENANT_ID)
+            .bind(actor.tenant_id.as_str())
             .fetch_optional(&state.db)
             .await
             .map_err(|e| ApiError::Internal(e.to_string()))?;
@@ -2383,7 +2385,7 @@ async fn setup_embedding_config(
             .bind(&next_masked)
             .bind(Value::Array(next_models).to_string())
             .bind(&provider_id)
-            .bind(DEFAULT_TENANT_ID)
+            .bind(actor.tenant_id.as_str())
             .execute(&state.db)
             .await
             .map_err(|e| ApiError::Internal(e.to_string()))?;
@@ -2412,7 +2414,7 @@ async fn setup_embedding_config(
                     "SELECT * FROM ai_providers WHERE id = $1::uuid AND tenant_id = $2::uuid",
                 )
                 .bind(pid)
-                .bind(DEFAULT_TENANT_ID)
+                .bind(actor.tenant_id.as_str())
                 .fetch_optional(&state.db)
                 .await
                 .map_err(|e| ApiError::Internal(e.to_string()))?
@@ -2461,7 +2463,7 @@ async fn setup_embedding_config(
                 .bind(next_models.to_string())
                 .bind(timeout_ms as i32)
                 .bind(provider_id.as_deref().unwrap_or(""))
-                .bind(DEFAULT_TENANT_ID)
+                .bind(actor.tenant_id.as_str())
                 .fetch_one(&state.db)
                 .await
                 .map_err(|e| ApiError::Internal(e.to_string()))?;
@@ -2499,7 +2501,7 @@ async fn setup_embedding_config(
                      ) VALUES ($1::uuid, $2, $3, $4, $5, $6, $7::jsonb, $8, 1, $9)
                      RETURNING *",
                 )
-                .bind(DEFAULT_TENANT_ID)
+                .bind(actor.tenant_id.as_str())
                 .bind(name.trim())
                 .bind(&provider_type)
                 .bind(&normalized)
@@ -2520,7 +2522,7 @@ async fn setup_embedding_config(
         }
     }
 
-    state.ai.resolver.invalidate(Some(DEFAULT_TENANT_ID));
+    state.ai.resolver.invalidate(Some(actor.tenant_id.as_str()));
 
     let mut verified = true;
     let mut probe_error: Option<String> = None;
@@ -2531,7 +2533,7 @@ async fn setup_embedding_config(
         let probe = state
             .ai
             .test_embedding(
-                DEFAULT_TENANT_ID,
+                actor.tenant_id.as_str(),
                 Some(&target_provider_id),
                 Some(&clean_model),
                 target_site_id.as_deref(),
@@ -2583,7 +2585,7 @@ async fn setup_embedding_config(
         .map_err(|e| ApiError::Internal(e.to_string()))?;
 
         if !probe_ok {
-            state.ai.resolver.invalidate(Some(DEFAULT_TENANT_ID));
+            state.ai.resolver.invalidate(Some(actor.tenant_id.as_str()));
             let summary = format!(
                 "测试向量化模型「{} / {}」未通过，保留原有路由不变",
                 target_provider_name, clean_model
@@ -2623,7 +2625,7 @@ async fn setup_embedding_config(
         "SELECT id FROM ai_scene_routes
          WHERE tenant_id = $1::uuid AND scene = 'embedding' AND site_id IS NOT DISTINCT FROM $2::uuid",
     )
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .bind(target_site_uuid)
     .fetch_optional(&state.db)
     .await
@@ -2649,7 +2651,7 @@ async fn setup_embedding_config(
                tenant_id, site_id, scene, primary_provider_id, primary_model, temperature, max_tokens, timeout_ms, enabled
              ) VALUES ($1::uuid, $2::uuid, 'embedding', $3::uuid, $4, 0.0, 512, 20000, TRUE)",
         )
-        .bind(DEFAULT_TENANT_ID)
+        .bind(actor.tenant_id.as_str())
         .bind(target_site_uuid)
         .bind(&target_provider_id)
         .bind(&clean_model)
@@ -2658,7 +2660,7 @@ async fn setup_embedding_config(
         .map_err(|e| ApiError::Internal(e.to_string()))?;
     }
 
-    state.ai.resolver.invalidate(Some(DEFAULT_TENANT_ID));
+    state.ai.resolver.invalidate(Some(actor.tenant_id.as_str()));
     let summary = format!(
         "配置知识库向量化模型「{} / {}」并启用",
         target_provider_name, clean_model
@@ -2798,7 +2800,7 @@ async fn preview_chunks(
     };
     let ai_res = crate::documents::split_model_semantic_chunks(
         &state.ai,
-        DEFAULT_TENANT_ID,
+        _actor.tenant_id.as_str(),
         &cleaned,
         site_id,
         max_len,
@@ -2932,7 +2934,7 @@ async fn list_sources(
          WHERE {where_sql}
          ORDER BY updated_at DESC"
     );
-    let mut src_q = sqlx::query(&src_sql).bind(DEFAULT_TENANT_ID);
+    let mut src_q = sqlx::query(&src_sql).bind(_actor.tenant_id.as_str());
     if let Some(u) = bind_site {
         src_q = src_q.bind(u);
     }
@@ -2942,7 +2944,7 @@ async fn list_sources(
         .map_err(|e| ApiError::Internal(e.to_string()))?;
 
     let site_rows = sqlx::query("SELECT id, name, theme_json FROM sites WHERE tenant_id = $1::uuid")
-        .bind(DEFAULT_TENANT_ID)
+        .bind(_actor.tenant_id.as_str())
         .fetch_all(&state.db)
         .await
         .map_err(|e| ApiError::Internal(e.to_string()))?;
@@ -2962,7 +2964,7 @@ async fn list_sources(
          WHERE tenant_id = $1::uuid
          GROUP BY source_id",
     )
-    .bind(DEFAULT_TENANT_ID)
+    .bind(_actor.tenant_id.as_str())
     .fetch_all(&state.db)
     .await
     .map_err(|e| ApiError::Internal(e.to_string()))?;
@@ -3094,7 +3096,7 @@ async fn get_source_detail(
         "SELECT * FROM knowledge_sources WHERE id = $1::uuid AND tenant_id = $2::uuid",
     )
     .bind(&id)
-    .bind(DEFAULT_TENANT_ID)
+    .bind(_actor.tenant_id.as_str())
     .fetch_optional(&state.db)
     .await
     .map_err(|e| ApiError::Internal(e.to_string()))?;
@@ -3116,12 +3118,12 @@ async fn get_source_detail(
            id ASC",
     )
     .bind(&id)
-    .bind(DEFAULT_TENANT_ID)
+    .bind(_actor.tenant_id.as_str())
     .fetch_all(&state.db)
     .await
     .map_err(|e| ApiError::Internal(e.to_string()))?;
     let site_rows = sqlx::query("SELECT id, name, theme_json FROM sites WHERE tenant_id = $1::uuid")
-        .bind(DEFAULT_TENANT_ID)
+        .bind(_actor.tenant_id.as_str())
         .fetch_all(&state.db)
         .await
         .map_err(|e| ApiError::Internal(e.to_string()))?;
@@ -3281,7 +3283,7 @@ async fn create_source(
     let actor = auth_actor(&state, &headers, &peer, &["ops:write"]).await?;
     let val = parse_json_body(&body)?;
     let d = parse_create_knowledge(&val).map_err(flatten_error)?;
-    let site_ids = sanitize_tenant_site_ids(&state, &d.site_ids).await?;
+    let site_ids = sanitize_tenant_site_ids(&state, actor.tenant_id.as_str(), &d.site_ids).await?;
     let chunk_mode = d.chunk_mode.clone();
     let chunk_config = normalize_chunk_config(d.chunk_config.as_ref(), &chunk_mode);
     let has_custom_chunks = d
@@ -3314,8 +3316,7 @@ async fn create_source(
             d.title, d.typ, owner
         ))
     };
-    let mut chunks = build_chunks_for_save(
-        &state,
+    let mut chunks = build_chunks_for_save(&state, actor.tenant_id.as_str(),
         &raw_text,
         &chunk_mode,
         &chunk_config,
@@ -3365,7 +3366,7 @@ async fn create_source(
          ) VALUES ($1::uuid, $2, $3, $4, $5, $6, $7::jsonb, $8::uuid[], $9, 'indexing', $10)
          RETURNING *",
     )
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .bind(&d.typ)
     .bind(&title_trimmed)
     .bind(&stored_url)
@@ -3383,8 +3384,7 @@ async fn create_source(
         .map(|u| u.to_string())
         .unwrap_or_default();
 
-    let stats = embed_and_store_chunks(
-        &state,
+    let stats = embed_and_store_chunks(&state, actor.tenant_id.as_str(),
         &source_id,
         &title_trimmed,
         &site_ids,
@@ -3437,13 +3437,13 @@ async fn update_source(
         "SELECT * FROM knowledge_sources WHERE id = $1::uuid AND tenant_id = $2::uuid",
     )
     .bind(&id)
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .fetch_optional(&state.db)
     .await
     .map_err(|e| ApiError::Internal(e.to_string()))?
     .ok_or_else(|| ApiError::NotFound("知识库不存在或已被删除".into()))?;
     let existing_url = get_opt_string(&existing, "source_url").unwrap_or_default();
-    let site_ids = sanitize_tenant_site_ids(&state, &d.site_ids).await?;
+    let site_ids = sanitize_tenant_site_ids(&state, actor.tenant_id.as_str(), &d.site_ids).await?;
     let chunk_mode = d.chunk_mode.clone();
     let chunk_config = normalize_chunk_config(d.chunk_config.as_ref(), &chunk_mode);
     let has_custom_chunks = d
@@ -3473,8 +3473,7 @@ async fn update_source(
             "知识库正文内容与切片列表不能同时为空".into(),
         ));
     }
-    let mut chunks = build_chunks_for_save(
-        &state,
+    let mut chunks = build_chunks_for_save(&state, actor.tenant_id.as_str(),
         &raw_text,
         &chunk_mode,
         &chunk_config,
@@ -3533,13 +3532,12 @@ async fn update_source(
     .bind(&site_uuids)
     .bind(&d.audience)
     .bind(&id)
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .fetch_one(&state.db)
     .await
     .map_err(|e| ApiError::Internal(e.to_string()))?;
 
-    let stats = embed_and_store_chunks(
-        &state,
+    let stats = embed_and_store_chunks(&state, actor.tenant_id.as_str(),
         &id,
         &title_trimmed,
         &site_ids,
@@ -3621,7 +3619,7 @@ async fn upload_source(
             }
         }
     }
-    let site_ids = sanitize_tenant_site_ids(&state, &raw_site_ids).await?;
+    let site_ids = sanitize_tenant_site_ids(&state, actor.tenant_id.as_str(), &raw_site_ids).await?;
     let chunk_mode = match form.fields.get("chunkMode").map(|s| s.as_str()) {
         Some(m) if ["none", "program", "model"].contains(&m) => m.to_string(),
         _ => "program".to_string(),
@@ -3655,8 +3653,7 @@ async fn upload_source(
             "文档解析为空，请确认文件包含可提取的文本内容".into(),
         ));
     }
-    let mut chunks = build_chunks_for_save(
-        &state,
+    let mut chunks = build_chunks_for_save(&state, actor.tenant_id.as_str(),
         &raw_text,
         &chunk_mode,
         &chunk_config,
@@ -3693,7 +3690,7 @@ async fn upload_source(
          ) VALUES ($1::uuid, 'file', $2, $3, $4, $5, $6::jsonb, $7::uuid[], $8, 'indexing', $9)
          RETURNING *",
     )
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .bind(&title)
     .bind(&stored_url)
     .bind(&raw_text)
@@ -3709,8 +3706,7 @@ async fn upload_source(
         .try_get::<Uuid, _>("id")
         .map(|u| u.to_string())
         .unwrap_or_default();
-    let stats = embed_and_store_chunks(
-        &state,
+    let stats = embed_and_store_chunks(&state, actor.tenant_id.as_str(),
         &source_id,
         &title,
         &site_ids,
@@ -3764,7 +3760,7 @@ async fn resync_source(
         "SELECT * FROM knowledge_sources WHERE id = $1::uuid AND tenant_id = $2::uuid",
     )
     .bind(&id)
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .fetch_optional(&state.db)
     .await
     .map_err(|e| ApiError::Internal(e.to_string()))?
@@ -3794,8 +3790,7 @@ async fn resync_source(
     };
     let mut chunks: Vec<ChunkDraft> = Vec::new();
     if reslice && !raw_content.is_empty() {
-        chunks = build_chunks_for_save(
-            &state,
+        chunks = build_chunks_for_save(&state, actor.tenant_id.as_str(),
             &raw_content,
             &chunk_mode,
             &chunk_config,
@@ -3842,8 +3837,7 @@ async fn resync_source(
                 })
                 .collect();
         } else if !raw_content.is_empty() {
-            chunks = build_chunks_for_save(
-                &state,
+            chunks = build_chunks_for_save(&state, actor.tenant_id.as_str(),
                 &raw_content,
                 &chunk_mode,
                 &chunk_config,
@@ -3855,8 +3849,7 @@ async fn resync_source(
     }
     let title = get_string_or(&row, "title", "");
     let audience = get_string_or(&row, "audience", "public");
-    let stats = embed_and_store_chunks(
-        &state,
+    let stats = embed_and_store_chunks(&state, actor.tenant_id.as_str(),
         &id,
         &title,
         &site_ids,
@@ -3925,7 +3918,7 @@ async fn update_source_scope(
         return Err(flatten_error(errs));
     }
     let verified_site_ids: Option<Vec<String>> = match d_site_ids {
-        Some(list) => Some(sanitize_tenant_site_ids(&state, &list).await?),
+        Some(list) => Some(sanitize_tenant_site_ids(&state, actor.tenant_id.as_str(), &list).await?),
         None => None,
     };
     let mut tx = state
@@ -3937,7 +3930,7 @@ async fn update_source_scope(
         "SELECT * FROM knowledge_sources WHERE id = $1::uuid AND tenant_id = $2::uuid",
     )
     .bind(&id)
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .fetch_optional(&mut *tx)
     .await
     .map_err(|e| ApiError::Internal(e.to_string()))?;
@@ -3965,7 +3958,7 @@ async fn update_source_scope(
     .bind(&next_site_ids)
     .bind(&next_audience)
     .bind(&id)
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .fetch_one(&mut *tx)
     .await
     .map_err(|e| ApiError::Internal(e.to_string()))?;
@@ -3977,7 +3970,7 @@ async fn update_source_scope(
     .bind(&next_site_ids)
     .bind(&next_audience)
     .bind(&id)
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .execute(&mut *tx)
     .await
     .map_err(|e| ApiError::Internal(e.to_string()))?;
@@ -4138,7 +4131,7 @@ async fn reindex_all(
          VALUES ($1::uuid, $2, 'queued', 0, $3::jsonb, $4)
          RETURNING *",
     )
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .bind("kb_reindex")
     .bind(payload.to_string())
     .bind(&created_by)
@@ -4174,6 +4167,8 @@ pub(crate) async fn execute_kb_reindex_job(
     job_id: Uuid,
     payload: &Value,
 ) -> Result<Value, String> {
+    let tenant_id_owned = payload.get("tenantId").and_then(|v| v.as_str()).map(|s| s.to_string()).unwrap_or_else(|| crate::tenant::platform_tenant_id().to_string());
+    let tenant_id = tenant_id_owned.as_str();
     let source_task = payload
         .get("sourceId")
         .and_then(|v| v.as_str())
@@ -4198,7 +4193,7 @@ pub(crate) async fn execute_kb_reindex_job(
     } else {
         None
     };
-    let mut q = sqlx::query(&sql).bind(DEFAULT_TENANT_ID);
+    let mut q = sqlx::query(&sql).bind(tenant_id);
     if let Some(u) = filter_uuid {
         q = q.bind(u);
     }
@@ -4254,8 +4249,7 @@ pub(crate) async fn execute_kb_reindex_job(
             })
             .collect();
         if !drafts.is_empty() {
-            let st = embed_and_store_chunks(
-                state.as_ref(),
+            let st = embed_and_store_chunks(state.as_ref(), tenant_id,
                 &sid.to_string(),
                 &title,
                 &site_ids,
@@ -4277,7 +4271,7 @@ pub(crate) async fn execute_kb_reindex_job(
             }
         }
         processed += 1;
-        crate::jobs_queue::set_job_progress(&pool, job_id, "kb_reindex", processed, total)
+        crate::jobs_queue::set_job_progress(&pool, job_id, tenant_id, "kb_reindex", processed, total)
             .await
             .map_err(|e| e.to_string())?;
     }
@@ -4315,7 +4309,7 @@ async fn batch_delete_sources(
     let cnt_row = sqlx::query(
         "SELECT COUNT(*)::int AS cnt FROM knowledge_chunks WHERE tenant_id = $1::uuid AND source_id = ANY($2::uuid[])",
     )
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .bind(&ids)
     .fetch_one(&mut *tx)
     .await
@@ -4326,7 +4320,7 @@ async fn batch_delete_sources(
          WHERE tenant_id = $1::uuid AND id = ANY($2::uuid[])
          RETURNING id, title",
     )
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .bind(&ids)
     .fetch_all(&mut *tx)
     .await
@@ -4355,7 +4349,7 @@ async fn batch_delete_sources(
              )
              WHERE tenant_id = $1::uuid AND source_kb_ids && $2::uuid[]",
         )
-        .bind(DEFAULT_TENANT_ID)
+        .bind(actor.tenant_id.as_str())
         .bind(&deleted_uuids)
         .execute(&mut *tx)
         .await
@@ -4418,7 +4412,7 @@ async fn delete_source(
     let cnt_row = sqlx::query(
         "SELECT COUNT(*)::int AS cnt FROM knowledge_chunks WHERE tenant_id = $1::uuid AND source_id = $2::uuid",
     )
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .bind(&id)
     .fetch_one(&mut *tx)
     .await
@@ -4428,7 +4422,7 @@ async fn delete_source(
         "DELETE FROM knowledge_sources WHERE id = $1::uuid AND tenant_id = $2::uuid RETURNING id, title",
     )
     .bind(&id)
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .fetch_optional(&mut *tx)
     .await
     .map_err(|e| ApiError::Internal(e.to_string()))?;
@@ -4443,7 +4437,7 @@ async fn delete_source(
          SET source_kb_ids = array_remove(source_kb_ids, $2::uuid)
          WHERE tenant_id = $1::uuid AND $2::uuid = ANY(source_kb_ids)",
     )
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .bind(id_uuid)
     .execute(&mut *tx)
     .await
@@ -4949,6 +4943,7 @@ fn parse_preview_input(v: &Value) -> Result<PreviewInput, ZodErrors> {
 
 async fn load_site_maps(
     pool: &PgPool,
+    tenant_id: &str,
 ) -> Result<
     (
         HashMap<String, String>,
@@ -4959,7 +4954,7 @@ async fn load_site_maps(
     let rows = sqlx::query(
         "SELECT id, name, theme_json, prompt_id FROM sites WHERE tenant_id = $1::uuid ORDER BY created_at ASC",
     )
-    .bind(DEFAULT_TENANT_ID)
+    .bind(tenant_id)
     .fetch_all(pool)
     .await
     .map_err(|e| ApiError::Internal(e.to_string()))?;
@@ -5091,6 +5086,7 @@ fn slugify(name: &str) -> String {
 
 async fn resolve_runtime_readiness(
     pool: &PgPool,
+    tenant_id: &str,
     site_id: Option<Uuid>,
 ) -> Result<Value, ApiError> {
     let provider_rows = sqlx::query(
@@ -5099,7 +5095,7 @@ async fn resolve_runtime_readiness(
          WHERE tenant_id = $1::uuid
          ORDER BY CASE WHEN health_status = 'healthy' THEN 0 ELSE 1 END, created_at ASC",
     )
-    .bind(DEFAULT_TENANT_ID)
+    .bind(crate::tenant::platform_tenant_id())
     .fetch_all(pool)
     .await
     .map_err(|e| ApiError::Internal(e.to_string()))?;
@@ -5112,7 +5108,7 @@ async fn resolve_runtime_readiness(
                AND (site_id IS NULL OR site_id = $2::uuid)
              ORDER BY site_id NULLS LAST",
         )
-        .bind(DEFAULT_TENANT_ID)
+        .bind(crate::tenant::platform_tenant_id())
         .bind(sid)
         .fetch_all(pool)
         .await
@@ -5125,7 +5121,7 @@ async fn resolve_runtime_readiness(
                AND site_id IS NULL
              ORDER BY site_id NULLS LAST",
         )
-        .bind(DEFAULT_TENANT_ID)
+        .bind(crate::tenant::platform_tenant_id())
         .fetch_all(pool)
         .await
         .map_err(|e| ApiError::Internal(e.to_string()))?
@@ -5136,7 +5132,7 @@ async fn resolve_runtime_readiness(
             "SELECT COUNT(*)::int AS cnt FROM knowledge_sources
              WHERE tenant_id = $1::uuid AND ($2::uuid = ANY(site_ids) OR cardinality(site_ids) = 0)",
         )
-        .bind(DEFAULT_TENANT_ID)
+        .bind(tenant_id)
         .bind(sid)
         .fetch_one(pool)
         .await
@@ -5146,7 +5142,7 @@ async fn resolve_runtime_readiness(
         let row = sqlx::query(
             "SELECT COUNT(*)::int AS cnt FROM knowledge_sources WHERE tenant_id = $1::uuid",
         )
-        .bind(DEFAULT_TENANT_ID)
+        .bind(tenant_id)
         .fetch_one(pool)
         .await
         .map_err(|e| ApiError::Internal(e.to_string()))?;
@@ -5158,7 +5154,7 @@ async fn resolve_runtime_readiness(
             "SELECT COUNT(*)::int AS cnt FROM faq_documents
              WHERE tenant_id = $1::uuid AND status = 'published' AND (site_id = $2::uuid OR site_id IS NULL)",
         )
-        .bind(DEFAULT_TENANT_ID)
+        .bind(tenant_id)
         .bind(sid)
         .fetch_one(pool)
         .await
@@ -5168,7 +5164,7 @@ async fn resolve_runtime_readiness(
         let row = sqlx::query(
             "SELECT COUNT(*)::int AS cnt FROM faq_documents WHERE tenant_id = $1::uuid AND status = 'published'",
         )
-        .bind(DEFAULT_TENANT_ID)
+        .bind(tenant_id)
         .fetch_one(pool)
         .await
         .map_err(|e| ApiError::Internal(e.to_string()))?;
@@ -5366,7 +5362,7 @@ async fn get_prompt_meta(
     let site_uuid = raw_site_id
         .filter(|s| !s.is_empty() && *s != "all" && is_uuid(s))
         .and_then(|s| Uuid::parse_str(s).ok());
-    let readiness = resolve_runtime_readiness(&state.db, site_uuid).await?;
+    let readiness = resolve_runtime_readiness(&state.db, _actor.tenant_id.as_str(), site_uuid).await?;
     Ok(Json(json!({
         "variables": supported_prompt_variables(),
         "readiness": readiness,
@@ -5426,7 +5422,7 @@ async fn list_prompts(
          WHERE {where_sql}
          ORDER BY is_default DESC, enabled DESC, updated_at DESC"
     );
-    let mut query = sqlx::query(&sql).bind(DEFAULT_TENANT_ID);
+    let mut query = sqlx::query(&sql).bind(_actor.tenant_id.as_str());
     if let Some(u) = bind_site {
         query = query.bind(u);
     }
@@ -5437,8 +5433,8 @@ async fn list_prompts(
         .fetch_all(&state.db)
         .await
         .map_err(|e| ApiError::Internal(e.to_string()))?;
-    let (site_name_map, bound) = load_site_maps(&state.db).await?;
-    let readiness = resolve_runtime_readiness(&state.db, site_uuid_all).await?;
+    let (site_name_map, bound) = load_site_maps(&state.db, _actor.tenant_id.as_str(),).await?;
+    let readiness = resolve_runtime_readiness(&state.db, _actor.tenant_id.as_str(), site_uuid_all).await?;
     let items: Vec<Value> = rows
         .iter()
         .map(|r| format_prompt_row(r, &site_name_map, &bound))
@@ -5462,7 +5458,7 @@ async fn get_prompt(
     }
     let row = sqlx::query("SELECT * FROM agent_prompts WHERE id = $1::uuid AND tenant_id = $2::uuid")
         .bind(&id)
-        .bind(DEFAULT_TENANT_ID)
+        .bind(_actor.tenant_id.as_str())
         .fetch_optional(&state.db)
         .await
         .map_err(|e| ApiError::Internal(e.to_string()))?;
@@ -5477,11 +5473,11 @@ async fn get_prompt(
          LIMIT 20",
     )
     .bind(&id)
-    .bind(DEFAULT_TENANT_ID)
+    .bind(_actor.tenant_id.as_str())
     .fetch_all(&state.db)
     .await
     .map_err(|e| ApiError::Internal(e.to_string()))?;
-    let (site_name_map, bound) = load_site_maps(&state.db).await?;
+    let (site_name_map, bound) = load_site_maps(&state.db, _actor.tenant_id.as_str(),).await?;
     let revisions: Vec<Value> = rev_rows
         .iter()
         .map(|rv| {
@@ -5565,7 +5561,7 @@ async fn create_prompt(
         sqlx::query(
             "UPDATE agent_prompts SET is_default = FALSE, updated_at = NOW() WHERE tenant_id = $1::uuid",
         )
-        .bind(DEFAULT_TENANT_ID)
+        .bind(actor.tenant_id.as_str())
         .execute(&mut *tx)
         .await
         .map_err(|e| ApiError::Internal(e.to_string()))?;
@@ -5584,7 +5580,7 @@ async fn create_prompt(
          )
          RETURNING *",
     )
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .bind(d.name.trim())
     .bind(&slug)
     .bind(&category)
@@ -5645,7 +5641,7 @@ async fn create_prompt(
            tenant_id, prompt_id, version, change_note, snapshot_json, created_by
          ) VALUES ($1::uuid, $2::uuid, 1, $3, $4::jsonb, $5)",
     )
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .bind(row_id)
     .bind(&change_note)
     .bind(snapshot.to_string())
@@ -5656,7 +5652,7 @@ async fn create_prompt(
     tx.commit()
         .await
         .map_err(|e| ApiError::Internal(e.to_string()))?;
-    let (site_name_map, bound) = load_site_maps(&state.db).await?;
+    let (site_name_map, bound) = load_site_maps(&state.db, actor.tenant_id.as_str(),).await?;
     let summary = format!("新增提示词模板「{}」", row_name);
     write_audit(
         &state,
@@ -5693,7 +5689,7 @@ async fn update_prompt(
     };
     let cur = sqlx::query("SELECT * FROM agent_prompts WHERE id = $1::uuid AND tenant_id = $2::uuid")
         .bind(&id)
-        .bind(DEFAULT_TENANT_ID)
+        .bind(actor.tenant_id.as_str())
         .fetch_optional(&state.db)
         .await
         .map_err(|e| ApiError::Internal(e.to_string()))?
@@ -5820,7 +5816,7 @@ async fn update_prompt(
             "UPDATE agent_prompts SET is_default = FALSE, updated_at = NOW()
              WHERE tenant_id = $1::uuid AND id != $2::uuid",
         )
-        .bind(DEFAULT_TENANT_ID)
+        .bind(actor.tenant_id.as_str())
         .bind(&id)
         .execute(&mut *tx)
         .await
@@ -5851,7 +5847,7 @@ async fn update_prompt(
     .bind(next_variables_val.to_string())
     .bind(&actor_label)
     .bind(&id)
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .fetch_one(&mut *tx)
     .await
     .map_err(|e| ApiError::Internal(e.to_string()))?;
@@ -5879,7 +5875,7 @@ async fn update_prompt(
                tenant_id, prompt_id, version, change_note, snapshot_json, created_by
              ) VALUES ($1::uuid, $2::uuid, $3, $4, $5::jsonb, $6)",
         )
-        .bind(DEFAULT_TENANT_ID)
+        .bind(actor.tenant_id.as_str())
         .bind(&id)
         .bind(next_version as i32)
         .bind(&change_note)
@@ -5892,7 +5888,7 @@ async fn update_prompt(
     tx.commit()
         .await
         .map_err(|e| ApiError::Internal(e.to_string()))?;
-    let (site_name_map, bound) = load_site_maps(&state.db).await?;
+    let (site_name_map, bound) = load_site_maps(&state.db, actor.tenant_id.as_str(),).await?;
     let summary = format!("更新提示词模板「{}」至 v{}", next_name, next_version);
     write_audit(
         &state,
@@ -5921,7 +5917,7 @@ async fn duplicate_prompt(
     }
     let cur = sqlx::query("SELECT * FROM agent_prompts WHERE id = $1::uuid AND tenant_id = $2::uuid")
         .bind(&id)
-        .bind(DEFAULT_TENANT_ID)
+        .bind(actor.tenant_id.as_str())
         .fetch_optional(&state.db)
         .await
         .map_err(|e| ApiError::Internal(e.to_string()))?
@@ -5952,7 +5948,7 @@ async fn duplicate_prompt(
          )
          RETURNING *",
     )
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .bind(&copy_name)
     .bind(slugify(&copy_name))
     .bind(get_string_or(&cur, "category", "hybrid"))
@@ -5991,7 +5987,7 @@ async fn duplicate_prompt(
            tenant_id, prompt_id, version, change_note, snapshot_json, created_by
          ) VALUES ($1::uuid, $2::uuid, 1, $3, $4::jsonb, $5)",
     )
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .bind(row_id)
     .bind(format!("复制自「{}」", cur_name))
     .bind(snapshot.to_string())
@@ -5999,7 +5995,7 @@ async fn duplicate_prompt(
     .execute(&state.db)
     .await
     .map_err(|e| ApiError::Internal(e.to_string()))?;
-    let (site_name_map, bound) = load_site_maps(&state.db).await?;
+    let (site_name_map, bound) = load_site_maps(&state.db, actor.tenant_id.as_str(),).await?;
     let summary = format!("复制提示词模板「{}」→「{}」", cur_name, copy_name);
     write_audit(
         &state,
@@ -6041,7 +6037,7 @@ async fn bind_sites(
     }
     let cur = sqlx::query("SELECT * FROM agent_prompts WHERE id = $1::uuid AND tenant_id = $2::uuid")
         .bind(&id)
-        .bind(DEFAULT_TENANT_ID)
+        .bind(actor.tenant_id.as_str())
         .fetch_optional(&state.db)
         .await
         .map_err(|e| ApiError::Internal(e.to_string()))?
@@ -6065,7 +6061,7 @@ async fn bind_sites(
             "UPDATE sites SET prompt_id = NULL, updated_at = NOW()
              WHERE tenant_id = $1::uuid AND prompt_id = $2::uuid AND NOT (id = ANY($3::uuid[]))",
         )
-        .bind(DEFAULT_TENANT_ID)
+        .bind(actor.tenant_id.as_str())
         .bind(&id)
         .bind(&target_ids)
         .execute(&mut *tx)
@@ -6075,7 +6071,7 @@ async fn bind_sites(
             "UPDATE sites SET prompt_id = $2::uuid, updated_at = NOW()
              WHERE tenant_id = $1::uuid AND id = ANY($3::uuid[])",
         )
-        .bind(DEFAULT_TENANT_ID)
+        .bind(actor.tenant_id.as_str())
         .bind(&id)
         .bind(&target_ids)
         .execute(&mut *tx)
@@ -6086,7 +6082,7 @@ async fn bind_sites(
             "UPDATE sites SET prompt_id = NULL, updated_at = NOW()
              WHERE tenant_id = $1::uuid AND prompt_id = $2::uuid",
         )
-        .bind(DEFAULT_TENANT_ID)
+        .bind(actor.tenant_id.as_str())
         .bind(&id)
         .execute(&mut *tx)
         .await
@@ -6095,7 +6091,7 @@ async fn bind_sites(
     tx.commit()
         .await
         .map_err(|e| ApiError::Internal(e.to_string()))?;
-    let (site_name_map, bound) = load_site_maps(&state.db).await?;
+    let (site_name_map, bound) = load_site_maps(&state.db, actor.tenant_id.as_str(),).await?;
     let cur_name = get_string_or(&cur, "name", "");
     let summary = format!(
         "更新提示词「{}」绑定站点（共 {} 个站点）",
@@ -6146,7 +6142,7 @@ async fn rollback_prompt(
     };
     let cur = sqlx::query("SELECT * FROM agent_prompts WHERE id = $1::uuid AND tenant_id = $2::uuid")
         .bind(&id)
-        .bind(DEFAULT_TENANT_ID)
+        .bind(actor.tenant_id.as_str())
         .fetch_optional(&state.db)
         .await
         .map_err(|e| ApiError::Internal(e.to_string()))?
@@ -6156,7 +6152,7 @@ async fn rollback_prompt(
     )
     .bind(&revision_id)
     .bind(&id)
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .fetch_optional(&state.db)
     .await
     .map_err(|e| ApiError::Internal(e.to_string()))?
@@ -6243,7 +6239,7 @@ async fn rollback_prompt(
     .bind(variables_val.to_string())
     .bind(&actor_label)
     .bind(&id)
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .fetch_one(&mut *tx)
     .await
     .map_err(|e| ApiError::Internal(e.to_string()))?;
@@ -6263,7 +6259,7 @@ async fn rollback_prompt(
            tenant_id, prompt_id, version, change_note, snapshot_json, created_by
          ) VALUES ($1::uuid, $2::uuid, $3, $4, $5::jsonb, $6)",
     )
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .bind(&id)
     .bind(next_version as i32)
     .bind(format!("回滚至 v{}", rev_version))
@@ -6275,7 +6271,7 @@ async fn rollback_prompt(
     tx.commit()
         .await
         .map_err(|e| ApiError::Internal(e.to_string()))?;
-    let (site_name_map, bound) = load_site_maps(&state.db).await?;
+    let (site_name_map, bound) = load_site_maps(&state.db, actor.tenant_id.as_str(),).await?;
     let upd_name = get_string_or(&upd_row, "name", "");
     let summary = format!(
         "将提示词「{}」回滚至 v{}（生成 v{}）",
@@ -6310,7 +6306,7 @@ async fn delete_prompt(
         "DELETE FROM agent_prompts WHERE id = $1::uuid AND tenant_id = $2::uuid RETURNING id, name, is_default",
     )
     .bind(&id)
-    .bind(DEFAULT_TENANT_ID)
+    .bind(actor.tenant_id.as_str())
     .fetch_optional(&state.db)
     .await
     .map_err(|e| ApiError::Internal(e.to_string()))?
@@ -6328,7 +6324,7 @@ async fn delete_prompt(
                LIMIT 1
              )",
         )
-        .bind(DEFAULT_TENANT_ID)
+        .bind(actor.tenant_id.as_str())
         .execute(&state.db)
         .await
         .map_err(|e| ApiError::Internal(e.to_string()))?;
@@ -6364,7 +6360,7 @@ async fn preview_and_test(
             "SELECT * FROM sites WHERE id = $1::uuid AND tenant_id = $2::uuid LIMIT 1",
         )
         .bind(sid)
-        .bind(DEFAULT_TENANT_ID)
+        .bind(_actor.tenant_id.as_str())
         .fetch_optional(&state.db)
         .await
         .map_err(|e| ApiError::Internal(e.to_string()))?;
@@ -6373,7 +6369,7 @@ async fn preview_and_test(
         site_row = sqlx::query(
             "SELECT * FROM sites WHERE tenant_id = $1::uuid ORDER BY is_demo ASC, created_at ASC LIMIT 1",
         )
-        .bind(DEFAULT_TENANT_ID)
+        .bind(_actor.tenant_id.as_str())
         .fetch_optional(&state.db)
         .await
         .map_err(|e| ApiError::Internal(e.to_string()))?;
@@ -6437,7 +6433,7 @@ async fn preview_and_test(
             "SELECT * FROM agent_prompts WHERE id = $1::uuid AND tenant_id = $2::uuid LIMIT 1",
         )
         .bind(pid)
-        .bind(DEFAULT_TENANT_ID)
+        .bind(_actor.tenant_id.as_str())
         .fetch_optional(&state.db)
         .await
         .map_err(|e| ApiError::Internal(e.to_string()))?;
@@ -6447,7 +6443,7 @@ async fn preview_and_test(
     } else if let Some(su) = site_uuid_opt {
         profile = crate::prompts::resolve_effective_prompt_for_site(
             &state.db,
-            DEFAULT_TENANT_ID,
+            _actor.tenant_id.as_str(),
             su,
             site_prompt_id,
         )
@@ -6542,7 +6538,7 @@ async fn preview_and_test(
 
     // Tenant policy
     let tenant_row = sqlx::query("SELECT model_policy_json FROM tenants WHERE id = $1::uuid")
-        .bind(DEFAULT_TENANT_ID)
+        .bind(_actor.tenant_id.as_str())
         .fetch_optional(&state.db)
         .await
         .map_err(|e| ApiError::Internal(e.to_string()))?;
@@ -6583,7 +6579,7 @@ async fn preview_and_test(
                AND ($2::uuid = ANY(site_ids) OR cardinality(site_ids) = 0)
              ORDER BY created_at ASC",
         )
-        .bind(DEFAULT_TENANT_ID)
+        .bind(_actor.tenant_id.as_str())
         .bind(su)
         .fetch_all(&state.db)
         .await
@@ -6614,7 +6610,7 @@ async fn preview_and_test(
         Vec::new()
     };
 
-    let readiness = resolve_runtime_readiness(&state.db, site_uuid_opt).await?;
+    let readiness = resolve_runtime_readiness(&state.db, _actor.tenant_id.as_str(), site_uuid_opt).await?;
 
     let current_url = match d.current_url.as_deref().filter(|s| !s.is_empty()) {
         Some(u) => u.to_string(),
@@ -6638,7 +6634,7 @@ async fn preview_and_test(
         .collect();
 
     let chat_val = json!({
-        "tenantId": DEFAULT_TENANT_ID,
+        "tenantId": _actor.tenant_id.as_str(),
         "siteId": site_id_str,
         "siteName": site_name,
         "conversationId": "prompt-playground",

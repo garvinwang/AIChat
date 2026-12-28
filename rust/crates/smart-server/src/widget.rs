@@ -9,7 +9,7 @@ use crate::crypto::{hmac_sha256_hex, Crypto};
 use crate::error::ApiError;
 use crate::leads::{upsert_lead, UpsertLeadParams};
 use crate::marketing_defaults::{normalize_chat_mode, normalize_marketing_config, MarketingConfig};
-use crate::migrate::DEFAULT_TENANT_ID;
+use crate::tenant::platform_tenant_id;
 use crate::prompts::{resolve_effective_prompt_for_site, AgentPromptProfile};
 use crate::site_origin::{check_origin_allowed, RequestInfo};
 use crate::unconverted::{
@@ -176,6 +176,8 @@ pub struct DetectedLead {
 #[serde(rename_all = "camelCase")]
 pub struct ChatSession {
     pub site_id: String,
+    pub tenant_id: String,
+    pub service_status: String,
     pub site_key: String,
     pub site_name: String,
     pub chat_mode: String,
@@ -314,6 +316,8 @@ pub async fn check_rate_limit(
 
 pub(crate) struct SiteRow {
     pub(crate) id: Uuid,
+    pub(crate) tenant_id: Uuid,
+    pub(crate) service_status: String,
     pub(crate) site_key: String,
     pub(crate) name: String,
     allowed_domains: Vec<String>,
@@ -335,15 +339,14 @@ pub(crate) struct LoadedSite {
 
 pub(crate) async fn load_site_by_key(pool: &PgPool, site_key: &str) -> Result<LoadedSite, ApiError> {
     let row = sqlx::query(
-        "SELECT s.id, s.site_key, s.name, s.allowed_domains, s.hmac_secret_enc, s.theme_json,
-                s.status, s.chat_mode, s.marketing_config_json, s.prompt_id,
+        "SELECT s.id, s.tenant_id, s.site_key, s.name, s.allowed_domains, s.hmac_secret_enc, s.theme_json,
+                s.status, s.service_status, s.chat_mode, s.marketing_config_json, s.prompt_id,
                 COALESCE((SELECT array_agg(d.domain) FROM site_faq_domains d WHERE d.site_id = s.id), '{}'::text[]) AS bound_faq_domains,
                 COALESCE((SELECT array_agg(cd.domain) FROM site_chat_domains cd WHERE cd.site_id = s.id), '{}'::text[]) AS bound_chat_domains
          FROM sites s
-         WHERE s.site_key = $1 AND s.tenant_id = $2::uuid",
+         WHERE s.site_key = $1",
     )
     .bind(site_key)
-    .bind(DEFAULT_TENANT_ID)
     .fetch_optional(pool)
     .await
     .map_err(|e| ApiError::Internal(e.to_string()))?;
@@ -372,7 +375,7 @@ pub(crate) async fn load_site_by_key(pool: &PgPool, site_key: &str) -> Result<Lo
     // Platform chat settings (publicBaseUrl host).
     let platform_policy: Option<Value> =
         sqlx::query_scalar("SELECT model_policy_json FROM tenants WHERE id = $1::uuid")
-            .bind(DEFAULT_TENANT_ID)
+            .bind(platform_tenant_id())
             .fetch_optional(pool)
             .await
             .map_err(|e| ApiError::Internal(e.to_string()))?;
@@ -397,6 +400,14 @@ pub(crate) async fn load_site_by_key(pool: &PgPool, site_key: &str) -> Result<Lo
 
     let site = SiteRow {
         id: row.try_get("id").map_err(|e| ApiError::Internal(e.to_string()))?,
+        tenant_id: row
+            .try_get::<Uuid, _>("tenant_id")
+            .map_err(|e| ApiError::Internal(e.to_string()))?,
+        service_status: row
+            .try_get::<Option<String>, _>("service_status")
+            .ok()
+            .flatten()
+            .unwrap_or_else(|| "ok".to_string()),
         site_key: row.try_get("site_key").unwrap_or_default(),
         name,
         allowed_domains: row.try_get("allowed_domains").unwrap_or_default(),
@@ -586,7 +597,7 @@ pub async fn prepare_chat_session(
                  WHERE tenant_id = $1::uuid AND site_id = $2 AND visitor_uid = $3
                  LIMIT 1",
             )
-            .bind(DEFAULT_TENANT_ID)
+            .bind(site.tenant_id)
             .bind(site.id)
             .bind(vuid)
             .fetch_optional(pool)
@@ -627,7 +638,7 @@ pub async fn prepare_chat_session(
                  ) VALUES ($1::uuid, $2, $3, $4, 1, $5, $6, $7, $8::jsonb, $9)
                  RETURNING id",
             )
-            .bind(DEFAULT_TENANT_ID)
+            .bind(site.tenant_id)
             .bind(site.id)
             .bind(effective_external_user_id.clone())
             .bind(visitor_uid)
@@ -650,7 +661,7 @@ pub async fn prepare_chat_session(
                    AND status != 'invalid' AND updated_at >= NOW() - INTERVAL '2 hours'
                  LIMIT 1",
             )
-            .bind(DEFAULT_TENANT_ID)
+            .bind(site.tenant_id)
             .bind(site.id)
             .bind(vid)
             .fetch_optional(pool)
@@ -668,7 +679,7 @@ pub async fn prepare_chat_session(
              VALUES ($1::uuid, $2, $3, 'ai_active', '平和', $4, $5, $6)
              RETURNING id",
         )
-        .bind(DEFAULT_TENANT_ID)
+        .bind(site.tenant_id)
         .bind(site.id)
         .bind(visitor_id.ok_or_else(|| ApiError::Internal("visitor missing".into()))?)
         .bind(summary)
@@ -732,7 +743,7 @@ pub async fn prepare_chat_session(
             match upsert_lead(
                 pool,
                 &params,
-                DEFAULT_TENANT_ID,
+                site.tenant_id.to_string().as_str(),
                 gateway.clone(),
             )
             .await
@@ -750,7 +761,7 @@ pub async fn prepare_chat_session(
     // Load policy, history, procedures, turn count, effective prompt.
     let tenant_policy: Option<Value> =
         sqlx::query_scalar("SELECT model_policy_json FROM tenants WHERE id = $1::uuid")
-            .bind(DEFAULT_TENANT_ID)
+            .bind(site.tenant_id)
             .fetch_optional(pool)
             .await
             .map_err(|e| ApiError::Internal(e.to_string()))?;
@@ -796,7 +807,7 @@ pub async fn prepare_chat_session(
            AND ($2::uuid = ANY(site_ids) OR cardinality(site_ids) = 0)
          ORDER BY created_at ASC",
     )
-    .bind(DEFAULT_TENANT_ID)
+    .bind(site.tenant_id)
     .bind(site.id)
     .fetch_all(pool)
     .await
@@ -832,7 +843,7 @@ pub async fn prepare_chat_session(
             .map_err(|e| ApiError::Internal(e.to_string()))?;
 
     let prompt_profile =
-        resolve_effective_prompt_for_site(pool, DEFAULT_TENANT_ID, site.id, site.prompt_id)
+        resolve_effective_prompt_for_site(pool, site.tenant_id.to_string().as_str(), site.id, site.prompt_id)
             .await
             .map_err(|e| ApiError::Internal(e.to_string()))?;
 
@@ -843,6 +854,8 @@ pub async fn prepare_chat_session(
 
     Ok(ChatSession {
         site_id: site.id.to_string(),
+        tenant_id: site.tenant_id.to_string(),
+        service_status: site.service_status.clone(),
         // NOTE: keep field order aligned with SessionInput / Node session object.
         site_key: site.site_key.clone(),
         site_name: site.name.clone(),

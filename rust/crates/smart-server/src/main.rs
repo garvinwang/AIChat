@@ -5,7 +5,7 @@ mod admin_dashboard;
 mod admin_knowledge;
 mod admin_faq;
 mod admin_conversations;
-mod admin_releases;
+mod release_assets;
 mod admin_misc;
 mod ai_chat;
 mod ai_faq;
@@ -21,7 +21,6 @@ mod auth_api;
 mod chat_page;
 mod chat_page_config;
 mod chat_page_render;
-mod cli_auth;
 mod config;
 mod crypto;
 mod crypto_gate;
@@ -48,6 +47,7 @@ mod site_origin;
 mod state;
 mod storage;
 mod supervisor;
+mod tenant;
 mod unconverted;
 mod util;
 mod validation;
@@ -215,7 +215,7 @@ fn build_router(state: Arc<AppState>) -> Router {
         .merge(admin_knowledge::router())
         .merge(admin_faq::router())
         .merge(admin_conversations::router())
-        .merge(admin_releases::router())
+        .merge(release_assets::router())
         .merge(admin_misc::router())
         .route("/healthz", get(healthz))
         .route("/health", get(ai_runtime::ai_engine_health))
@@ -225,14 +225,6 @@ fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/v1/auth/logout", post(auth_api::logout))
         .route("/api/v1/auth/me", get(auth_api::me))
         .route("/api/v1/auth/password", patch(auth_api::change_password))
-        .route("/api/v1/cli/pair/start", post(cli_auth::pair_start))
-        .route("/api/v1/cli/pair/poll", post(cli_auth::pair_poll))
-        .route("/api/v1/cli/pair/pending", get(cli_auth::pair_pending))
-        .route("/api/v1/cli/pair/{code}", get(cli_auth::pair_get))
-        .route("/api/v1/cli/pair/{code}/approve", post(cli_auth::pair_approve))
-        .route("/api/v1/cli/pair/{code}/reject", post(cli_auth::pair_reject))
-        .route("/api/v1/cli/devices", get(cli_auth::list_devices))
-        .route("/api/v1/cli/devices/{id}/revoke", post(cli_auth::revoke_device))
         .route("/api/v1/widget/chat/stream", post(widget_stream::chat_stream_handler))
         .route("/api/v1/widget/lead", post(widget_lead::submit_lead_handler))
         .route("/api/v1/knowledge/search", post(knowledge::knowledge_search_handler))
@@ -353,26 +345,8 @@ async fn run_serve(cfg: Config) -> Result<(), Box<dyn std::error::Error>> {
 
     // Start realtime hub (native WS + Redis Pub/Sub fan-out).
     realtime::start(&cfg.redis_url);
-    // Mirror ReleasesController.onModuleInit(): seed default release directories.
-    admin_releases::initialize_default_release_dirs(&state).await;
-    // Materialize active static releases from shared storage (multi-instance consistency).
-    admin_releases::sync_active_web_releases(&state).await;
-    let sync_state = state.clone();
-    tokio::spawn(async move {
-        let secs = std::env::var("RELEASES_SYNC_INTERVAL_SEC")
-            .ok()
-            .and_then(|s| s.parse::<u64>().ok())
-            .unwrap_or(2);
-        if secs == 0 {
-            return;
-        }
-        let mut ticker = tokio::time::interval(Duration::from_secs(secs));
-        ticker.tick().await;
-        loop {
-            ticker.tick().await;
-            admin_releases::sync_active_web_releases(&sync_state).await;
-        }
-    });
+    // Materialize bundled default artifacts when the releases dir is empty (empty-volume first start).
+    release_assets::initialize_default_release_dirs(&state).await;
     let app = build_router(state);
     let addr = format!("{}:{}", cfg.api_host, cfg.api_port);
     let listener = bind_api_listener(&addr)?;

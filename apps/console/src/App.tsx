@@ -13,7 +13,6 @@ import { AiOpsPage } from './pages/AiOpsPage';
 import { KnowledgePage } from './pages/KnowledgePage';
 import { FaqsPage } from './pages/FaqsPage';
 import { KeywordsPage } from './pages/KeywordsPage';
-import { CliReleasePage } from './pages/CliReleasePage';
 import { UsersPage } from './pages/UsersPage';
 import { LoginPage } from './pages/LoginPage';
 
@@ -34,7 +33,6 @@ export function App() {
         <Route path="/knowledge" element={<KnowledgePage />} />
         <Route path="/faqs" element={<FaqsPage />} />
         <Route path="/keywords" element={<KeywordsPage />} />
-        <Route path="/cli" element={<CliReleasePage />} />
         <Route path="/users" element={<UsersPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
