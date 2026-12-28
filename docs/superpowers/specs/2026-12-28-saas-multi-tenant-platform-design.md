@@ -1,7 +1,7 @@
 # SaaS 多租户平台化改造设计
 
 > 日期：2026-12-28
-> 状态：待批准
+> 状态：评审修订版，待批准；本设计不保留产品 CLI。
 > 关联请求：把现有「单管理员管多站点」的系统改造成可对外销售的 SaaS 平台——客户在平台官网聊天窗申请开通、后台电话确认后填写免费次数与年费并开通、客户自助配置并嵌入脚本、按会话计次、免费次数用尽自动暂停并引导续费（支付宝静态收款码 + 后台确认到账）、平台管理员实时掌握客户使用情况。
 > 基线分支：`feat/rust-backend-migration-2`（单一 Rust 后端终态）。建议实施分支 `feat/saas-platform`。
 > 方案：三条路径已在前置讨论中对比（见第 5 节），本设计按选定的 **方案一：真多租户 + 单 Console 双视角** 展开。
@@ -30,7 +30,7 @@
 - **计次与暂停**：一个会话计 1 次，在 AI 首次成功回复时扣减；免费额度用尽或服务到期 → AI 停、挂件转"留言留电"模式、客户后台顶部出现续费横幅。
 - **续费**：客户在续费页看到金额 + 支付宝收款码 → 扫码付款 → 点"我已完成付款" → 平台"待确认到账"队列实时提醒 → 管理员核对支付宝账单后点"确认到账" → 自动续期并恢复服务。
 - **平台客户运营**：客户列表（实时用量、状态、预警）、客户详情（订阅、订单、用量趋势、接入状态、成员、操作）、开通申请队列、平台设置（收款码、默认定价、文案）。
-- **零停机上线**：迁移纯增量；现有数据全部归入"平台租户"；平台管理员的日常工作流零变化。
+- **零停机上线**：现有数据归入平台租户；保留业务工作流。唯一主动退役的工作流是 CLI 与在线发布，发布转由部署环境完成。
 
 ### 非目标（v1 明确不做）
 
@@ -40,14 +40,14 @@
 - 一个客户多站点的界面引导（数据模型天然支持，不主动引导、不额外收费策略）。
 - 客户自带模型密钥（BYOK）。
 - "以客户身份登录"（impersonation）、客户数据导出 / 销毁自动化、PostgreSQL 行级安全（RLS）。
-- CLI `customers` 子命令与 `skills/smart-admin` 更新（v1.1 候选）。
-- Nginx 变更（现有分流已满足：客户登录同一管理台域名；新增公开接口均在既有放行前缀下）。
+- SaaS 不提供 CLI，包括平台内部使用；不分发客户端或管理技能包，不提供配对、设备令牌、源码导出或在线部署。不是延后到 v1.1。数据库运维、CI 和容器工具不属于产品 CLI。
+- 不改变公开业务域名分流；网关须移除旧部署代理，保留挂件、FAQ 静态资源和 Console 的读取路径。
 
 ### 反目标（做成这样就算失败）
 
 - 任何形式的跨租户数据可见：列表、详情、聚合、导出、文件、**WebSocket 推送**。
 - 免费额度可被绕过（沙盒、非流式接口、旧版缓存 SDK、并发）。
-- 平台管理员原有页面任何功能倒退。
+- 除明确退役的发布功能外，平台管理员原有业务页面功能倒退。
 - 钱没到账服务就被恢复。
 - 迁移破坏现有单租户数据或公开接口契约。
 
@@ -88,7 +88,7 @@
 
 | 方案 | 做法 | 取舍 | 结论 |
 | :-- | :-- | :-- | :-- |
-| **一 · 真多租户 + 单 Console 双视角** | 每客户一租户（复用 `tenants`）；所有管理端查询绑定"登录者所属租户"；平台级功能（模型供应商、发布、CLI）仅平台角色；同一 Console 按角色渲染两套导航 | 改动面最大但以机械替换为主；必须配越权测试与 `DEFAULT_TENANT_ID` 残留门禁；零重复、天然可扩展（多站点、BYOK） | **选定** |
+| **一 · 真多租户 + 单 Console 双视角** | 每客户一租户；业务查询绑定登录者租户；供应商与客户运营按平台运营权限授权；同一 Console 按角色渲染导航 | 改动面最大，必须配越权测试与租户常量门禁；可扩展到多站点 | **选定** |
 | 二 · 轻量站点归属 | 不动租户，`sites` 加归属字段，按"可见站点列表"过滤 | 数组型"空数组 = 全局通用"资产会全平台可见；按租户建的索引用不上；AI 网关按租户解析要另起一套；半吊子模型 | 否决 |
 | 三 · 独立客户门户 | 新建客户门户应用 + 租户隔离接口面，现有后台原样留给平台 | 隔离最硬、零回归；但 11 个页面与接口重复实现，长期双份维护 | 否决 |
 
@@ -101,6 +101,7 @@
 - **D1 计费口径**：按会话。一个访客的一次会话 = 1 次，在 AI 首次成功回复时扣减；欢迎语、留电卡、人工坐席回复不计。
 - **D2 付款**：支付宝静态收款码 + 后台人工确认到账；订单 / 订阅数据结构为将来接入"当面付"预留。
 - **D3 架构**：方案一。
+- **D18 产品边界**：平台和客户均不保留 CLI；已有设备不享有兼容期或隐藏管理通道。退役顺序及部署替代方案见 11.7、16。
 
 ### 我的裁定（可改，交付时请一并核对）
 
@@ -115,8 +116,8 @@
 - **D12** 订单三种：`renewal`（续 12 个月）、`quota_pack`（加购会话量）、`trial_extension`（延长试用期）；另有免费的"调整次数"操作（必填原因，审计）。
 - **D13** 平台手动暂停客户（`tenants.status = 'suspended'`）与计费暂停分离，都能让 AI 停，但原因码不同、文案不同。
 - **D14** 平台设置集中存收款码、默认免费次数、默认年费、各类文案、客服电话；登录页展示"忘记密码请联系平台客服"。
-- **D15** 谈定的年费条款（年费、每年包含会话量）在开通时写入订阅，每次续费确认按该条款起算新年度。**首次由试用转正式时，未用完的免费次数结转为赠送**加进首年额度；之后的续费不结转。试用未到期就付费的，正式期自确认到账起算（试用即刻结束）。
-- **D16** 客户处于非 ok 状态时，除"已计费会话的续聊"外，**所有消耗平台模型的 AI 功能一并暂停**（知识向量化 / 重建、FAQ 生成、线索清洗、坐席副驾、会话质检、提示词联调）。平台设置 `blockBackendAiWhenSuspended`（默认开）可放开。
+- **D15** 开通时保存年费条款，下单时冻结报价，到账时按该订单快照创建账期。试用转正式从到账时起算，未用试用次数赠入首年；正式期提前续费排到当前已付期限之后，不改本期，后续年度不结转。
+- **D16** 计费暂停时默认关闭后台模型功能，`blockBackendAiWhenSuspended` 只可放开计费原因导致的后台限制。手动暂停始终关闭模型；旧会话例外仅适用于 D9 的计费暂停。
 - **D17** 客户可以自助绑定自己的 FAQ / 独立对话域名（沿用现有功能）；按 Host 分流改为全平台按域名查站点再取租户，域名全局唯一，客户只能管理自己站点的域名。
 
 ---
@@ -132,7 +133,7 @@ flowchart LR
 
   subgraph Console["管理台 Console（同一 React 应用，按角色两种视角）"]
     CVIEW["客户视角<br/>总览 / 会话 / 线索 / 站点接入 / 知识 / 提示词 / 流程 / 团队 / 用量续费"]
-    PVIEW["平台视角<br/>现有全部页面 + 客户运营（申请 / 客户 / 设置）"]
+    PVIEW["平台视角<br/>保留的业务页面 + 客户运营（申请 / 客户 / 设置）"]
   end
 
   subgraph Rust["Rust 后端"]
@@ -165,20 +166,20 @@ flowchart LR
 
 | 角色 | 所属租户类型 | 可见页面 | 说明 |
 | :-- | :-- | :-- | :-- |
-| `super_admin` | 平台 | 现有全部 + 客户运营（客户列表 / 开通申请 / 平台设置） | 唯一能管理超管 |
+| `super_admin` | 平台 | 保留的业务页 + 客户运营（客户列表 / 开通申请 / 平台设置） | 唯一能管理超管 |
 | `ops` | 平台 | 同上 | 不能管理超管 |
-| `agent` | 平台 | 现有非 CLI 页面 | 不见客户运营 |
-| `tenant_owner` | 客户 | 总览 / 质检、会话协同、线索、站点接入 / 沙盒、知识中心（知识 / FAQ / 关键词）、提示词、流程护栏、团队成员、用量与续费 | **不见**：模型配置、CLI 发布、平台用户管理、客户运营 |
+| `agent` | 平台 | 现有坐席业务页 | 仅平台自身业务，不见客户运营 |
+| `tenant_owner` | 客户 | 总览 / 质检、会话协同、线索、站点接入 / 沙盒、知识中心（知识 / FAQ / 关键词）、提示词、流程护栏、团队成员、用量与续费 | **不见**：模型配置、平台用户管理、客户运营 |
 | `tenant_agent` | 客户 | 总览、会话协同、线索 | 坐席 |
 
 规则：
 
 - `admin_users.role` CHECK 放宽为五值；新增不变量：**平台角色只能存在于平台租户，客户角色只能存在于客户租户**（`users_create` / `users_update` 校验，DB 层以触发器兜底可选）。
-- 权限域：平台角色保持 `read / ops:write / web:deploy / auth:admin`；`tenant_owner = read, ops:write, auth:admin, billing`；`tenant_agent = read, ops:write`（坐席的回复 / 接管 / 交还 / 线索处理都在 `ops:write` 下）。
-- 新增 `require_platform(...)`：要求 `is_platform_staff(actor)`，其中 `actor_type = 'cli_device'` 的设备必须属于平台租户、`actor_type = 'admin'` 必须是平台角色且 `tenants.kind = 'platform'`。所有 `/api/v1/platform/*` 使用它。
+- 保留各平台角色原有业务权限，不再签发或消费 `web:deploy`。客户权限按 D8。
+- `require_platform` 是运营授权，不仅是租户判断：所有 `/api/v1/platform/*`（含只读、确认到账、重置密码、收款码与平台设置）均要求已改初始密码、启用的真实管理员账号，`tenants.kind = 'platform'` 且 `role IN ('super_admin','ops')`。平台 `agent` 与所有客户均禁止，设备凭据不构成任何 SaaS 身份。WS 的运营事件使用同一谓词。
 - 新增 `require_tenant_owner(...)`：客户租户内要求角色为 `tenant_owner`，用于租户敏感操作（D8 列表）。平台角色对自己的租户不受此限。
 - `/api/v1/users*`：按登录者租户过滤；平台角色只能授予平台角色，`tenant_owner` 只能授予客户角色（`auth:admin` 已授予 owner）；不能停用 / 降级自己；不能降级 / 停用最后一个 owner。
-- `/api/v1/cli/*`、`/api/v1/releases*`、`/api/v1/system/*`、`/api/v1/ai/providers*`、`/api/v1/ai/routes*`、`/api/v1/ai/policy`、`/api/v1/cli/skill-*`：要求平台角色（`ops` 以上保持现状）。
+- 模型配置和示例站初始化要求 `require_platform`；旧发布与配对 API 下线（11.7）。
 - `/api/v1/ai/usage`：客户角色可见，但只看自己租户的用量（只展示 Token 与调用次数，不展示供应商密钥信息）。
 
 ---
@@ -225,7 +226,7 @@ ALTER TABLE conversations
 CREATE INDEX IF NOT EXISTS idx_conversations_subscription_billed
   ON conversations(subscription_id, billed_at) WHERE subscription_id IS NOT NULL;
 
--- 5. 订阅（每客户一行，当前状态；历史由订单表承载）
+-- 5. 订阅：每客户一行。条款用于报价，当前用量与状态字段仅为投影。
 CREATE TABLE IF NOT EXISTS subscriptions (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
@@ -283,6 +284,8 @@ CREATE INDEX IF NOT EXISTS idx_payment_orders_tenant_created
   ON payment_orders(tenant_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_payment_orders_status_reported
   ON payment_orders(status, paid_reported_at DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_open_renewal ON payment_orders(tenant_id)
+  WHERE kind = 'renewal' AND status IN ('pending_payment','paid_reported');
 
 -- 7. 开通申请
 CREATE TABLE IF NOT EXISTS saas_applications (
@@ -348,7 +351,39 @@ CREATE TABLE IF NOT EXISTS platform_settings (
 | `maxAiTurnsWhenSuspended` | `50` | 非 ok 状态下已计费会话允许的 AI 回复总数上限（D9） |
 | `renewalGuideText` | 见第 18 节 | 续费页说明 |
 
-**计费口径的权威来源**：`subscriptions` 的计数器是闸门的快路径；`conversations.billed_at / subscription_id` 是可审计的明细；两者不一致时以明细重算（提供 `reconcile` 管理动作，见 11.6）。
+**账期与用量（同一迁移 015 的必建表）**：
+
+| 表 | 关键字段与约束 | 用途 |
+| :-- | :-- | :-- |
+| `billing_periods` | `id` 主键、`tenant_id`、`kind`（trial/annual）、`starts_at`、`ends_at`（仅试用可为空）、`quota_total`（空为不限）、`source_order_id`（正式期唯一且非空）；`UNIQUE(tenant_id,id)` | 每个客户一条初始试用期，之后每笔续费一条独立正式期。时间为左闭右开；锁订阅行后排期，禁止同租户区间重叠。额度调整只改指定期，保留订单或调整审计。 |
+| `billing_usage` | `conversation_id` 全局唯一、`tenant_id`、`period_id`、`billed_at`；`(tenant_id,period_id)` 外键指向账期；索引 `(tenant_id,period_id,billed_at)` | 首次成功回复产生一条不可变流水。不引用可级联删除的站点、访客或会话，不保存消息正文。删站不删流水。 |
+
+账期表决定权益，流水决定已用；`conversations.billed_at` 是续聊标记，不是账本。`reconcile` 在订阅锁内按租户及账期汇总流水，修复缓存计数和站点投影，不改订单、不补造消费。
+
+```sql
+CREATE TABLE billing_periods (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id UUID NOT NULL REFERENCES subscriptions(tenant_id),
+  kind TEXT NOT NULL CHECK (kind IN ('trial','annual')),
+  starts_at TIMESTAMPTZ NOT NULL, ends_at TIMESTAMPTZ,
+  quota_total INTEGER CHECK (quota_total >= 0),
+  source_order_id UUID UNIQUE REFERENCES payment_orders(id),
+  UNIQUE (tenant_id,id),
+  CHECK (ends_at IS NULL OR ends_at > starts_at),
+  CHECK ((kind='trial' AND source_order_id IS NULL) OR
+         (kind='annual' AND ends_at IS NOT NULL AND source_order_id IS NOT NULL))
+);
+CREATE UNIQUE INDEX uq_initial_trial ON billing_periods(tenant_id) WHERE kind='trial';
+CREATE INDEX idx_period_start ON billing_periods(tenant_id,starts_at);
+ALTER TABLE payment_orders ADD COLUMN target_period_id UUID,
+  ADD FOREIGN KEY (tenant_id,target_period_id) REFERENCES billing_periods(tenant_id,id);
+CREATE TABLE billing_usage (
+  conversation_id UUID PRIMARY KEY, tenant_id UUID NOT NULL, period_id UUID NOT NULL,
+  billed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  FOREIGN KEY (tenant_id,period_id) REFERENCES billing_periods(tenant_id,id)
+);
+CREATE INDEX idx_billing_usage_period ON billing_usage(tenant_id,period_id,billed_at);
+```
 
 ---
 
@@ -362,7 +397,7 @@ CREATE TABLE IF NOT EXISTS platform_settings (
    - 内置字段：`name` 显示为"联系人"、`phone` 显示为"手机号"；该表单隐藏微信号输入。
 2. 该站点的快捷按钮新增 `open_lead_card` 类型动作"申请开通"（既有机制）；官网站点的人设 / AOP 流程可在访客表达开通意向时触发同一张卡片（既有机制）。
 3. 访客提交 → `POST /api/v1/widget/lead`，`captureChannel = 'saas_apply'`。
-4. 后端：仅当 `site.tenant_id` 为平台租户时才按申请处理；否则降级为普通 `inline_card`。流程：
+4. `saas_apply` 是请求动作，不是落库的 `leads.capture_channel`。请求解析器先接受它，再按站点和来源校验；仅 `site.tenant_id` 为平台且 `site.id = applySiteId` 才建申请；其他站点降级为普通 `inline_card`。两条路径的线索都保存为现有合法值 `inline_card`，申请来源由 `saas_applications.lead_id` 关联，不扩展线索表 CHECK。流程：
    - 手机号规范化（既有 `normalize_china_phone`），企业名称 / 站点名称 / 联系人去空格、限长（60 / 60 / 40）。
    - Redis 限流：同一手机号 10 分钟 1 次（新增，键 `saas:apply:phone:{phone}`）；站点 + IP 限流沿用既有 10 次 / 分钟。
    - 若该手机号已存在 `status = 'activated'` 的申请 → 不新建，返回确认文案"该手机号已开通账号，请直接登录管理台"。
@@ -405,12 +440,12 @@ CREATE TABLE IF NOT EXISTS platform_settings (
 ```
 
   点"确认开通"→ **单个事务**：
-  1. `INSERT tenants(kind='customer', company_name, contact_name, contact_phone, source_application_id, activated_at=NOW())`
+  1. `INSERT tenants(name=企业名称, kind='customer', company_name=企业名称, contact_name, contact_phone, source_application_id, activated_at=NOW())`；既有 `name NOT NULL` 不变。
   2. `INSERT subscriptions(status='trial', trial_quota_total, trial_expires_at, renewal_price_cents = 年费, included_conversations_per_period = 年费每年包含会话量, included_conversations = NULL)`——谈定的年费条款在开通时就落库，后续每次续费按它起算（D15）。
   3. 创建站点：复用 `admin_sites.rs::create_site` 的默认值逻辑抽成 `provision_site(tx, tenant_id, input)`：`name = 站点名称`、`site_key = 'sk_' + 12 位随机小写字母数字`、`allowed_domains = [站点域名]`（为空则留空）、默认主题 / 营销 / FAQ / 独立页配置、`chat_mode = 'hybrid'`、`service_status = 'ok'`。
   4. 复制内置提示词模板到客户租户（`is_builtin = false`，可编辑），站点 `prompt_id` 绑定默认模板。
   5. `INSERT admin_users(tenant_id, username = 登录名, name = 联系人, role = 'tenant_owner', must_change_password = true, password_hash)`。
-  6. `UPDATE saas_applications(status = 'activated', activated_tenant_id, activated_username, free_quota, annual_price_cents, ..., handled_by, activated_at)`
+  6. 同事务建首个试用账期并按 10.4 计算站点状态（零额度不得显示 ok）；官网来源更新申请为 `activated`，手动开通无此更新。
   7. `audit_logs`：`saas.application_activated`（resource_type = `tenant`）。
 
   **幂等**：以申请 ID 为锁（`SELECT ... FOR UPDATE`），已 `activated` 的再次提交直接返回已开通信息；登录名冲突（极小概率）→ 返回错误并允许管理员修改企业名称部分。
@@ -429,7 +464,7 @@ CREATE TABLE IF NOT EXISTS platform_settings (
 
 ### 10.3 客户首次登录与自助上线
 
-1. 登录（现有页面）→ `must_change_password = true` → 强制跳到改密界面（复用 `PATCH /api/v1/auth/password`）。
+1. 登录后 `must_change_password = true` 时仅允许读取本人身份、改密及退出，其他管理 API 和 WS 均由服务端拒绝。Console 跳改密页；成功后失效旧会话，再进入工作台。
 2. 进入总览：`tenant_owner` 且站点接入状态 ≠ `connected` 或知识源为 0 时，顶部显示「三步上线」清单卡：① 在「站点接入」添加网站域名白名单 → ② 上传知识库 / 编写 FAQ → ③ 复制脚本嵌入网站（按钮直达站点接入页的脚本区块）。
 3. 站点接入页（现有）：域名白名单、外观、欢迎语、留电表单、脚本代码（`<script src=".../widget/smart.js" data-site-key="sk_...">`）、直链 / 二维码。客户自助完成。
 4. 站点切换器：客户只有一个站点时默认选中该站点（而不是"全部站点"）。
@@ -454,11 +489,11 @@ stateDiagram-v2
   suspended --> expired: 平台恢复（仍过期）
 ```
 
-**唯一写入函数** `recompute_service_status(tx, tenant_id)`：`tenants.status ≠ active → suspended`；否则 `subscriptions.status = suspended → quota_exhausted`；`= expired → expired`；否则 `ok`。对租户全部站点 `UPDATE sites SET service_status = ...`。任何订阅 / 租户状态变更后调用。
+**唯一判定规则**：客户先取数据库当前时间与覆盖该时刻的账期。按优先级判断：租户非 active → `suspended`；无有效账期（含到期且无接续期）→ `expired`；有限额度且本期已用 ≥ 额度 → `quota_exhausted`；否则 `ok`。平台注册站点免计费。客户缺少订阅是数据异常，拒绝模型请求并告警，不当成免费。`recompute_service_status(tx, tenant_id)` 同步订阅与全部站点投影，不读取旧状态作判定依据；建站、权益变更、跨账期、暂停和恢复均复算。`sites.status = paused` 始终独立生效。
 
 **检查（软限额）**：`assert_chat_available(pool, &site, conversation: Option<&ExistingConversation>)`，其中 `ExistingConversation { id, billed_at, ai_turn_count }` 是请求携带的已有会话（新建会话时为 `None`）：
 1. `site.status = 'paused'` → 403 `SITE_PAUSED`（既有）。
-2. 惰性到期评估：若 `subscriptions.status ∈ {trial, active}` 且已过期 → 翻转为 `expired`（写事务）+ `recompute_service_status`。
+2. 每次准入按上述规则评估（包括先耗尽再到期及预约账期生效），使用本次评估结果而非请求开始时的站点行；定时扫描只用于无流量租户的展示。
 3. `site.service_status = 'suspended'`（平台手动暂停，熔断）→ 新旧会话一律 403 `TENANT_SUSPENDED`。
 4. `site.service_status ∈ {quota_exhausted, expired}`：
    - 新建会话（`conversation = None`）或已有会话**尚未计费**（`billed_at IS NULL`）→ 403 `QUOTA_EXHAUSTED` / `SUBSCRIPTION_EXPIRED`。
@@ -469,20 +504,16 @@ stateDiagram-v2
 
 调用点：`prepare_chat_session`（覆盖流式与非流式对话入口）、`admin_misc.rs` 非流式 `chat` 的既有 paused 检查处、`chat_page_render.rs`（渲染为留言模式而非 503）、`bootstrap`（返回完整配置 + `aiEnabled: false`）、`ping`。
 
-**扣减（首次成功 AI 回复）**：在 `persist_ai_result` 成功路径后调用 `try_bill_conversation(pool, conversation_id, is_sandbox)`，单事务：
-1. `SELECT c.billed_at, c.is_sandbox, s.tenant_id, s.service_status, sub.* FROM conversations c JOIN sites s ... LEFT JOIN subscriptions sub ...`。
-2. 满足任一则跳过：`billed_at IS NOT NULL`、`is_sandbox`、租户为平台、无订阅行。
-3. `UPDATE conversations SET billed_at = NOW(), subscription_id = $sub WHERE id = $1 AND billed_at IS NULL` → 影响行数为 0 则跳过（并发幂等）。
-4. `UPDATE subscriptions SET trial_quota_used = trial_quota_used + 1`（trial）或 `included_used = included_used + 1`（active）。
-5. 若达到上限 → `status = 'suspended', suspension_reason = 'quota_exhausted'`。
-6. `recompute_service_status`。
-7. 发实时事件 `billing:updated` 到该客户租户频道。
+**扣减（首次成功 AI 回复）**：在准入时记录租户及账期 ID，跨期返回仍归准入期。模型调用不持有数据库锁。流式与非流式共用 `persist_ai_result(tx, ...)`：
+1. 回复结果显式区分成功、降级与失败，不以 `sender_type='ai'` 推断。开启事务，按订阅、会话的固定顺序加锁，写消息并更新会话。平台、沙盒、非模型回复和降级结果不产生流水。
+2. 可计费结果执行 `INSERT billing_usage ... ON CONFLICT (conversation_id) DO NOTHING RETURNING period_id`。仅首次插入时写会话计费标记，并按被记账期更新用量；晚到的上一期回复不得增加新一期用量。试用转正时有在途请求的结转见 10.5。
+3. 同事务复算当前期投影并提交；任一步失败全部回滚。提交后才发 WS、流式 `done` 或非流式成功响应；流式片段不是结算成功信号。
 
-**沙盒判定**：`is_sandbox = 请求带后台鉴权 && 解析出的 Actor 属于该站点的租户`。平台角色不触发沙盒标记（平台租户本就不计费）。实现时须核实跨站请求是否会携带控制台 Cookie；若 CORS 未放行凭据，则仅在控制台同源页面（嵌入沙盒）下成立。
+**沙盒判定**：只由已鉴权的 Console 同源预览入口创建，校验账号、站点所属租户及有效服务状态，服务端写 `is_sandbox`。普通公开请求即便携带后台 Cookie 也不免计费；公开路径不得接续沙盒会话，预览路径不得把普通会话改成沙盒。
 
 **并发说明**：两个首条消息同时到达可能各自创建会话并都通过"检查"，随后都扣减——最多超额并发数个会话，接受（D9）。
 
-**后台 AI 功能闸门（D16）**：`assert_ai_features_available(pool, tenant_id)`——当 `blockBackendAiWhenSuspended = true` 且该租户任一站点 `service_status ≠ ok`（或 `tenants.status ≠ active`）时，以下入口返回 403 `SUBSCRIPTION_REQUIRED`（文案见第 18 节），**不入队、不调模型**：知识源上传后的向量化与重建（`knowledge/sources/upload`、`knowledge/reindex`）、FAQ 生成与挖掘（单篇 / 批量 / 从会话）、候选发布入库时的向量化、线索 AI 清洗（单条 / 批量 / 提交时自动清洗）、坐席副驾（copilot）、会话即时质检与批量质检、提示词联调（`prompts/preview-and-test`）。沙盒预览对话走上面的会话闸门（沙盒会话未计费 → 非 ok 状态下会被拦，这是预期的：暂停期间不提供任何模型消耗）。
+**后台 AI 闸门（D16）**：入口及 worker 实际调用模型前均按租户实时评估，不能依赖任一站点的缓存值。手动暂停始终拒绝；计费到期/耗尽且 `blockBackendAiWhenSuspended=true` 时也拒绝（403 `SUBSCRIPTION_REQUIRED`）。覆盖向量化、重建、FAQ 生成/挖掘/发布向量化、线索清洗、副驾、质检和提示词联调；不阻止普通留电落库。沙盒走会话闸门，无旧会话续聊豁免。
 
 ### 10.5 续费（静态码 + 确认到账）
 
@@ -510,23 +541,20 @@ stateDiagram-v2
 └───────────────────────────────────────────────────┘
 ```
 
-- `POST /api/v1/billing/orders`（`tenant_owner`）：只允许 `kind = renewal`。金额 = `renewal_price_cents`、`period_months = 12`、`included_conversations = included_conversations_per_period`（快照）；`quota_pack` / `trial_extension` 仅平台可创建（客户侧只展示"联系平台加购"）。同一租户已存在 `pending_payment / paid_reported` 订单时直接返回该订单，不重复创建。
+- `POST /api/v1/billing/orders`（`tenant_owner`）：只允许 `kind = renewal`。金额、12 个月期限与年度额度在下单时快照；平台代客加购/延期不是续费。同租户有待付/待确认的**续费单**则返回该单，并发由部分唯一索引兜底，不误返回其他类型订单。
 - `POST /api/v1/billing/orders/{id}/report-paid`（`tenant_owner`）：`status → paid_reported`，记录 `payer_note`、`paid_reported_at`；发实时事件 `order:paid_reported` 到平台租户频道（客户运营导航角标 + 列表"待确认到账"筛选）。
 - 二维码图片：`GET /api/v1/billing/alipay-qr`（`tenant_owner`），返回平台设置里的收款码图片。
 
 **平台侧**「客户运营 → 客户详情 → 订单」：
 - 待确认订单醒目展示：订单号、金额、类型、客户、申请时间、付款备注、联系方式。
-- **确认到账** `POST /api/v1/platform/orders/{id}/confirm { note }`（事务）：
-  - `payment_orders.status = 'paid'`，`confirmed_at / confirmed_by / confirm_note`。
-  - 按 `kind` 生效（D15）：
-    - `renewal` → `period_start = max(NOW(), period_end)`（试用期 `period_end` 为空即从现在起算），`period_end = period_start + 12 个月`，`included_conversations = included_conversations_per_period`，`included_used = 0`，`status = 'active'`。**若此前从未正式过（旧 `period_start IS NULL`）**：`included_conversations += GREATEST(trial_quota_total - trial_quota_used, 0)`（未用完的免费次数结转为首年赠送，仅此一次）。之后的续费不结转。
-    - `quota_pack` → 试用中加 `trial_quota_total`，正式期加本期 `included_conversations`；若原因为 `quota_exhausted` 则 `status` 回到 `trial / active`。加购只影响本期，不改 `included_conversations_per_period`。
-    - `trial_extension` → `trial_expires_at += extend_days`；若原因为 `trial_expired` 则 `status = 'trial'`。
-  - `recompute_service_status`；发 `billing:updated` 到客户租户；审计 `billing.order_confirmed`。
+- **确认到账** `POST /api/v1/platform/orders/{id}/confirm { note }`：锁订阅及订单，只允许 `paid_reported → paid`（代客订单也先登记付款报告）。已 paid 返回原结果，不再生效；已取消返回冲突。确认、权益变更、审计一次提交，提交后发 `billing:updated`。报告付款只允许 pending → reported，重复报告幂等；取消和确认互斥。
+  - `renewal`：只用该订单的金额、月份和额度快照。首次转正式在到账时结束试用并建首年账期，有限额度加上当时未用试用次数（不限仍为不限）；在途试用消费提交时，锁订阅并据最终试用流水校正首年赠送，不重复结转。后续续费以 `max(到账时刻, 已付款正式账期的最晚结束时间)` 起算；未到生效日只显示“已付款、待生效”，不动本期用量、余量或加购额度。到边界再切换，之后各年不结转。
+  - `quota_pack`：下单时绑定目标账期；只增加该期额度，不改期限和未来条款。`trial_extension` 只延长绑定的有限期试用；已转正式或不适用时不确认，交运营核对。订单增加 `target_period_id` 外键供这两类使用，禁止跨租户关联。
+  - 所有权益操作只改对应事实，随后按 10.4 重新计算状态，不直接写“恢复”。过期后的加次数不延长时间；暂停中的客户到账不解除手动暂停。
 - 客户自己创建的续费订单只允许 `kind = renewal`，金额与每年包含会话量取订阅上的条款快照；条款本身由平台在客户详情里修改（改的是"以后每次续费"，不影响本期）。
 - **取消订单** `POST /api/v1/platform/orders/{id}/cancel { reason }`。
 - **平台代客下单** `POST /api/v1/platform/customers/{tenantId}/orders`（任意 `kind` 与金额）。
-- **调整次数** `POST /api/v1/platform/customers/{tenantId}/quota-adjust { delta, reason }`：免费增减额度，必填原因，审计；若客户正在计费暂停中且调整后有余量 → 恢复。
+- **调整次数** `POST /api/v1/platform/customers/{tenantId}/quota-adjust { delta, reason }`：锁订阅、变更指定账期额度、记录原因并复算；只有该期有效且无其他停服原因时才恢复。
 
 **到期提醒（无短信 / 邮件，全在控制台内）**：
 - 客户后台全局横幅：用量 ≥ 80%（或剩余 ≤ 20 次）显示黄色"即将用尽"；≤ 7 天到期显示黄色"即将到期"；已暂停显示红色 + "去续费"。
@@ -563,8 +591,8 @@ stateDiagram-v2
 ### 11.1 租户绑定（核心、机械）
 
 - `auth.rs`：`role_to_scopes` 增加客户角色；新增 `is_platform_staff(&Actor)`、`require_platform()`。
-- 新增 `tenant.rs`：`PLATFORM_TENANT_ID`（= 现默认租户，来自配置或常量）、`fn tenant_of(actor) -> Uuid`、`recompute_service_status`、`assert_chat_available`、`try_bill_conversation`。
-- **全部管理端控制器**（`admin_core / admin_sites / admin_conversations / admin_dashboard / admin_knowledge / admin_faq / admin_aiops / admin_misc / admin_releases / cli_auth`）：把 `DEFAULT_TENANT_ID` 绑定替换为 `actor.tenant_id`；INSERT 的 `tenant_id` 同理。平台角色操作时 `actor.tenant_id` 就是平台租户，行为与现状完全一致。
+- 新增 `tenant.rs`：`PLATFORM_TENANT_ID`、`tenant_of(actor)`；计费函数归 `billing.rs`。
+- 所有保留的管理控制器按 `actor.tenant_id` 读写；发布与配对控制器按 11.7 退役，不为设备增加多租户适配。
 - **公开路径**（`widget*.rs / chat_page*.rs / faq_public.rs / faq_portal.rs / site_assets.rs`）：租户取自 `sites.tenant_id`（随站点行一起读出），不再使用常量。`widget_stream.rs::build_ai_payload` 的 `tenantId` 改为站点租户。**按 Host 分流**（`resolve_site_by_host` 等 FAQ / 对话自定义域名查找）：改为全平台按域名查 `site_faq_domains`（域名全局唯一）再取站点所属租户，不依赖任何登录者；`allow-tls` 对任何已绑定域名照常放行（这正是该功能的目的），既有"禁止绑定管理台域名"校验保留（D17）。
 - **异步任务**：入队时把 `tenantId` 写入 `payload_json`；`jobs_queue.rs` 分发与各 `dispatch_*` 从 payload 取租户（用于供应商解析、日志、审计）。
 - **AI 网关**：`RuntimeResolver::load_tenant(tenant_id)` 增加回退——若该租户无启用的供应商，则加载平台租户的供应商与默认路由（缓存键区分）。`ai_usage_logs` 仍记调用方租户（客户），成本归属清晰。`invalidate(Some(tenant_id))` 同时失效回退缓存。
@@ -573,21 +601,21 @@ stateDiagram-v2
 ### 11.2 WebSocket 租户过滤（必须）
 
 - `RealtimeEnvelope` 新增 `tenant_id: String`；所有 `emit_*` 要求传入租户 ID（会话 → 站点租户；线索 → 站点租户；任务 → 任务租户；新增 `billing` / `platform` 事件显式指定）。
-- `ws_handler`：解析 JWT 后查 `admin_users` 得到 `tenant_id`、`role`、`status`，随连接传递；`handle_socket` 只转发 `env.tenant_id == 连接租户` 的 envelope。
+- `ws_handler` 校验有效管理会话、账号状态及改密要求。投递必须同时符合租户和事件受众：普通业务事件限本租户；`application:created`、`order:paid_reported`、`tenant:suspended` 还要求第 8 节平台运营资格；客户账单事件仅含状态刷新提示，订单详情另验 owner。禁用、重置密码或降权时失效已有连接，不得继续接收原权限事件。
 - `conversation:join` 校验会话属于连接租户。
 - 客户端 `realtime.ts` 无需改动（服务端过滤）。
 
 ### 11.3 计费与闸门
 
-- 新增 `billing.rs`：`recompute_service_status`、`assert_chat_available`、`try_bill_conversation`、`billing_summary(tenant_id)`、`create_order`、`report_paid`、`confirm_order`（含三种 `kind` 的生效逻辑）、`cancel_order`、`quota_adjust`、`reconcile_subscription(tenant_id)`（按 `conversations.billed_at` 重算计数器并修正状态）。
+- 新增 `billing.rs`：统一状态判定、会话准入、事务内首次消费、订单状态转换、用量汇总及 `reconcile_subscription(tenant_id)`（按 `billing_usage.period_id` 重算）。
 - 接入点：`prepare_chat_session`、`admin_misc.rs::chat`、`persist_ai_result`（调用 `try_bill_conversation`）、`bootstrap`、`ping`、`chat_page_render`。
 - 到期扫描：`jobs_queue.rs::run_worker_loop` 已有周期 sweep，新增每日一次 `billing_expiry_sweep`（惰性评估已覆盖线上请求，扫描用于无流量的客户也能正确翻转与出现在"预警"里）。
 - `is_sandbox` 标记：`prepare_chat_session` 新建会话时按 10.4 的判定写入。
-- 后台 AI 功能闸门：`assert_ai_features_available(pool, tenant_id)`（见 10.4）在 11.6 / 11.7 列出的 AI 入口处调用；实现者按 `ai_gateway` 的调用点枚举齐全，以"非 ok 租户调用网关必须为 0 次"为验收。
+- 后台 AI 功能闸门按 10.4 覆盖请求及任务执行；对被拒绝的操作断言网关调用为零，另测允许的旧会话续聊。
 
 ### 11.4 申请与开通
 
-- 新增 `saas.rs`：`handle_saas_apply`（被 `widget_lead.rs` 在 `capture_channel = 'saas_apply'` 且站点属平台租户时调用）、`list_applications`、`get_application`、`update_application`（联系记录 / 状态）、`activate_application`、`reject_application`、`create_customer_manual`、`apply_recommended_lead_form(site_id)`。
+- 新增 `saas.rs`：`handle_saas_apply`（仅 10.1 指定官网入口调用）、`list_applications`、`get_application`、`update_application`、`activate_application`、`reject_application`、`create_customer_manual`、`apply_recommended_lead_form(site_id)`。
 - `provision_site(tx, tenant_id, input)`：从 `admin_sites.rs::create_site` 抽取默认值与 INSERT 逻辑复用。
 - `copy_builtin_prompts(tx, tenant_id)`：复用 `migrate/prompts.rs::builtin_prompt_seeds()` 的结构体，按租户 INSERT（`is_builtin = false`）。
 
@@ -618,7 +646,7 @@ stateDiagram-v2
 
 | 方法 | 路径 | 角色 | 说明 |
 | :-- | :-- | :-- | :-- |
-| GET | `/api/v1/billing/summary` | owner / agent | 订阅状态、额度、剩余、到期、预警级别、最近待付订单、Token 用量、近 30 日趋势 |
+| GET | `/api/v1/billing/summary` | owner | 订阅状态、额度、到期、预警、待付订单、Token 用量与趋势；坐席只从 `/auth/me` 获取工作台提示 |
 | GET | `/api/v1/billing/orders` | owner | 订单记录 |
 | POST | `/api/v1/billing/orders` | owner | 创建续费订单（已存在待付订单则返回之） |
 | POST | `/api/v1/billing/orders/{id}/report-paid` | owner | "我已完成付款" + 备注 |
@@ -627,9 +655,12 @@ stateDiagram-v2
 | GET | `/api/v1/public/platform-profile` | 公开 | `serviceName`、`servicePhone`（登录页用） |
 | `/api/v1/users*`（既有） | — | — | 按登录者租户过滤；角色授予规则见第 8 节 |
 
-### 11.7 平台角色限定的既有接口
+### 11.7 平台权限与 CLI 退役
 
-在路由层加 `require_platform`（接受平台租户的 `cli_device` 与平台角色，见第 8 节）：`/api/v1/cli/*`（配对审批在 CLI 发布页，整体平台限定）、`/api/v1/releases*`、`/api/v1/system/*`、`/api/v1/ai/providers*`、`/api/v1/ai/routes*`、`/api/v1/ai/policy`、`/api/v1/cli/skill-*`、`/api/v1/sites/demo*`（示例站初始化是平台行为）。
+- 保留的模型供应商、路由、策略及示例站初始化接口使用 `require_platform`。FAQ 主题目录是业务读取能力：改用 `GET /api/v1/faq/themes`（已认证、`read`；仅展示可选主题元数据），迁移 `SiteFaqPortalTab` 和 `FaqsPage`，保留 FAQ 主题选择与渲染。
+- SaaS 服务端不注册 `/api/v1/cli/*`（包括公开配对、设备、技能下载）、`/api/v1/releases` 及其子路径、旧 `/api/v1/system/*` 源码/部署/回滚及发布状态接口；网关同步去掉专用部署代理。移除 `/cli` 页面、设备角标、客户端及管理技能包发行入口。下线路由返回 404，无隐藏管理员例外。
+- 管理 API/WS 不再接受 CLI 设备凭据；切换时统一撤销设备、使待配对记录失效，旧设备令牌即使访问保留的业务 API 也返回 401。历史发布和设备审计不删，不以删除历史表作为退役条件。
+- 部署改由受控 CI/运维发布版本化 Rust 镜像和匹配的 Console、widget、FAQ 主题制品；先暂存并校验，再切换到对应只读静态目录，保持 `/widget/`、`/faq-assets/` 与 Console URL 不变。回滚使用相容镜像和制品，不通过 SaaS HTTP API；空卷首次部署也必须能提供资源。
 
 ### 11.8 客户租户内要求 `tenant_owner` 的既有接口
 
@@ -657,13 +688,13 @@ stateDiagram-v2
 ### 12.2 挂件（`apps/widget/src/smart.js`）
 
 - `leadFormConfig` 新增 `channel / requirePhone / title` 支持；`channel = 'saas_apply'` 时隐藏微信号、手机号必填、卡片标题与按钮文案用配置。
-- **留言模式**：bootstrap 返回 `aiEnabled: false` 时照常挂载，但：顶部显示 `noticeText`；隐藏快捷提问与主动迎宾；输入框禁用，占位"AI 客服暂停服务，请留下联系方式"；主按钮"留下联系方式"打开留电卡片（既有 `openInlineLeadCard`）。`leadCaptureWhenSuspended = false` 时退回现有 `paused` 行为（不挂载）。
-- 对话请求返回 403 且 `code ∈ { QUOTA_EXHAUSTED, SUBSCRIPTION_EXPIRED, TENANT_SUSPENDED, DAILY_LIMIT_REACHED }` → 切换到留言模式并展示提示。
-- 版本号与 SDK 版本字符串提升；通过既有 CLI 热发布 `widget` 目标。旧版缓存 SDK（`max-age=300`）在后端返回 `aiEnabled: false` 时仍会挂载并发起对话 → 收到 403 文案，属可接受的降级。
+- **按会话恢复**：bootstrap 的 `aiEnabled` 表示可否新开 AI 对话，不授权续聊。挂件有本地会话时，用既有同步令牌读取消息；服务端验证站点、会话、访客凭据后，按 10.4 返回新增字段 `canContinue`。为 true 时恢复该会话输入，不显示新建入口；否则显示 `noticeText` 与留电卡。无有效会话且不允许新建时直接留言；关闭留电时不展示卡片，但不能阻止获准的旧会话续聊。平台暂停和站点暂停均不允许续聊。
+- 对话请求返回计费/暂停 403 时，禁用本次被拒会话的输入并按 `leadCaptureEnabled` 展示留电；不把本次拒绝缓存为其他会话的续聊决定。
+- 更新 SDK 版本，通过 11.7 的部署流程发布。旧版缓存 SDK（`max-age=300`）即使尝试新对话也由服务端闸门裁决。
 
 ### 12.3 独立对话页（`chat-page.js` + `chat_page_render.rs`）
 
-- SSR 在 `service_status ≠ ok` 时渲染"留言模式"：标题区提示、隐藏输入框、突出常驻留电条（既有 `showInlinePhoneBar`）、隐藏快捷提问；页面配置注入 `aiEnabled: false`。既有 `paused` 仍渲染 503 暂休页不变。
+- SSR 无访客会话凭据，禁止新建时首屏显示留言提示；`chat-page.js` 与挂件共用上述同步校验语义，刷新后 `canContinue=true` 才恢复旧会话输入，不能仅凭 URL 或本地会话 ID 放行。既有站点 `paused` 仍返回 503。
 - FAQ 门户不变。
 
 ---
@@ -677,7 +708,7 @@ stateDiagram-v2
 | `POST /api/v1/widget/chat/stream` · 已计费旧会话 | 403 `SITE_PAUSED` | **放行不扣减**；`ai_turn_count ≥ 50` 后 403 同上 | 403 `TENANT_SUSPENDED` |
 | `POST /api/v1/widget/chat`（非流式） | 403 `SITE_PAUSED` | 同上两行 | 同上 |
 | `POST /api/v1/widget/lead` | 403 `SITE_PAUSED` | **允许**（线索进客户线索池，D4） | **允许**（仍可留电；全局开关 `leadCaptureWhenSuspended = false` 时退回不挂载） |
-| `GET /api/v1/widget/conversations/{id}/messages` | 既有行为 | 允许（只读同步） | 允许（只读同步） |
+| `GET /api/v1/widget/conversations/{id}/messages` | 既有读取行为，不可续聊 | 验证同步凭据；已计费且未达上限才返回 `canContinue: true` | 允许只读同步，`canContinue: false` |
 | `POST /api/v1/widget/ping` | `{ status: 'paused' }` | `{ status, serviceStatus }`，照常记录遥测 | 同左 |
 | `GET /chat/:siteKey` | 503 暂休页 | 200 留言模式页（已计费旧会话续聊规则同流式接口） | 200 留言模式页（仅留电） |
 | FAQ 公开读取 / 门户 | 既有行为（暂停则不可用） | **不受影响**（D5） | **不受影响** |
@@ -692,8 +723,8 @@ stateDiagram-v2
 1. **租户过滤**：所有管理端查询以 `actor.tenant_id` 为硬条件；公开路径以 `sites.tenant_id` 为准；跨租户只存在于 `require_platform` 保护的 `/api/v1/platform/*`。
 2. **越权测试套件（CI 必跑）**：`rust/scripts/e2e-tenant-isolation.sh`——种两个客户租户 A / B（各含站点、知识源、FAQ、关键词、提示词、流程、连接器、会话、线索、任务、用户、自定义域名），枚举所有带 ID 的管理接口，以 A 的身份访问 B 的资源 → 必须 404 / 403；列表接口以 A 身份 → 不得出现 B 的任何 ID；以 A 身份创建资源时引用 B 的 ID（如 `siteId`、`promptId`、`sourceId`）→ 必须 400 / 404；以 A 身份用 B 的域名做 Host 访问公开接口 → 只能看到 B 站点的公开内容、绝不能触发任何 A 的管理操作；A 尝试绑定已被 B 绑定的自定义域名 → 400；WS 以 A 连接 → 收不到 B 的事件；客户角色访问 `/api/v1/platform/*` 与平台限定接口 → 403；`tenant_agent` 访问 11.8 的 owner 限定接口 → 403；客户角色不能授予平台角色。
 3. **残留门禁**：`check-tenant-constant.sh`（见 11.1）。
-4. **申请入口**：`saas_apply` 只对平台租户站点生效；手机号 10 分钟 1 次；站点点 IP 限流沿用。
-5. **收款码**：仅 PNG / JPEG；Magic Bytes 校验；仅 `tenant_owner` 与平台角色可读。
+4. **申请入口**：仅指定的平台官网 `applySiteId` 受理；手机号 10 分钟 1 次；沿用站点 + IP 限流。
+5. **收款码**：仅 PNG / JPEG；Magic Bytes 校验；仅 `tenant_owner` 与授权平台运营人员可读。
 6. **密码**：初始 / 重置密码 10 位随机（去除易混字符）、只显示一次；`must_change_password` 首次登录强制改；沿用既有改密后旧 JWT 失效机制。
 7. **手机号展示**：平台 `super_admin / ops` 可见完整号码；`agent` 不可访问客户运营。
 8. **审计**：开通、拒绝、暂停 / 恢复、调整次数、下单、确认到账、取消、重置密码、设置变更全部写 `audit_logs`（平台租户，`resource_type ∈ { tenant, application, order }`，`meta_json` 带目标租户 ID）；客户侧下单、报告付款写客户租户。
@@ -721,7 +752,7 @@ stateDiagram-v2
 4. 对话至免费额度用尽 → 第 N+1 次新会话被拒 → 挂件留言模式 → 留言进线索池 → 客户后台红色横幅。
 5. 客户续费下单 → 二维码可见 → 点"我已完成付款" → 平台角标 → 确认到账 → 客户后台横幅消失（WS）→ 对话恢复。
 6. 平台暂停客户 → AI 停且文案为"平台暂停" → 恢复。
-7. 平台管理员原有页面逐页回归（总览 / 会话 / 线索 / 站点 / 知识 / FAQ / 关键词 / 提示词 / 流程 / 模型 / 质检 / 用户 / CLI 发布）。
+7. 平台原有业务页逐页回归，含站点与 FAQ 页主题选择；确认所有角色都没有 CLI 页面、配对入口和在线发布入口。
 8. 旧版缓存 SDK 在暂停站点的降级表现。
 
 ### 验收标准
@@ -729,18 +760,23 @@ stateDiagram-v2
 - 越权套件与残留门禁在 CI 通过。
 - 上述 8 条端到端全部通过。
 - 迁移在现有生产库副本上执行成功且平台管理员数据可见性不变。
+- 权限矩阵覆盖平台超管、运营、平台坐席、客户两角色、首次改密账号及旧设备。平台坐席不可读运营数据、确认到账、重置客户密码或订阅运营 WS；已连接时降权同样生效。
+- 用真实 015 库跑“官网申请 → 线索 → 开通 → 登录”；同平台非指定站点不得产生申请。删站后对账不减账，写回复或流水任一步失败均整体回滚，同一会话并发只计一次。
+- 可控时钟验证：提前续费及修改报价不影响本期，按订单快照到点切换；双击/并发确认只生效一次；先耗尽再到期、只加次数不恢复，手动暂停后到账不解封。
+- 挂件与独立页均覆盖刷新：有效旧会话可续，新会话、无效凭据、达到上限或平台暂停均不可续。开关关闭留言不影响合法续聊。
+- 从 014 原地升级到 Step 1，再用同库升 Step 2，结构与全新安装一致；检验 CLI 路由 404、旧凭据 401、空卷部署、静态资源和 FAQ 主题加载、不依赖 CLI 的发布与回滚。
 
 ---
 
 ## 16. 分步实施与上线
 
-每步独立可发布、可回滚。
+迁移 **015 一次完整交付并登记**（含本设计全部表、索引、约束），后续只发应用行为；已登记的 015 永不追加，后续 DDL 使用新版本号。客户开通默认关闭。回滚以租户隔离能力为界，不承诺回滚到任意历史版本。
 
-1. **Step 1 · 租户绑定与 WS 过滤（纯重构，零界面变化）**
-   - 11.1、11.2、角色 CHECK 放宽、`tenant.rs`、残留门禁、越权套件骨架。
-   - 验收：平台管理员所有页面行为不变；越权套件通过。
+1. **Step 1 · 完整扩表、隔离与 CLI 退役**
+   - 完整 015、11.1/11.2/11.7、权限矩阵、CI 制品部署。先验证替代发布及主题目录，再移除在线发布、撤销设备并切换网关。摘除旧 API、WS 与 worker 实例，关闭遗留连接；开通开关保持关闭。
+   - 验收：平台业务可用；新系统无 CLI；隔离、旧凭据拒绝与无 CLI 部署演练通过。
 2. **Step 2 · 订阅数据模型与计费闸门**
-   - 迁移 015 其余部分、`billing.rs` 核心（状态机、检查含旧会话续聊规则、扣减、`recompute`）、`assert_ai_features_available` 及其在各后台 AI 入口的接入、公开接口接入、惰性到期、worker sweep。
+   - 直接使用已完整登记的 015；接入账期、流水、统一状态判定、公开会话及后台 AI 闸门、worker 扫描。
    - 验收：15 节计费自动化测试通过。
 3. **Step 3 · 申请与开通 + 平台客户运营**
    - `saas.rs`、`/api/v1/platform/*`、挂件卡片字段、平台设置、客户列表 / 详情 / 申请三个页面、收款码上传、WS 平台事件。
@@ -750,7 +786,7 @@ stateDiagram-v2
    - 验收：手工 3、4、5（客户侧）。
 5. **Step 5 · 挂件留言模式与独立页留言模式、收尾**
    - 12.2、12.3；契约快照更新；全量回归；README / `docs/13-系统运行使用手册.md` 增补"客户开通与续费"章节；本文档纳入 README 文档索引。
-   - 验收：15 节全部。
+   - 验收：15 节全部。确认运行中的 API、WS、worker 全部支持多租户、账期和新版授权后，才启用生产客户开通。首个客户创建后，回滚仅限满足这些条件且不会重新启用 CLI 的版本；无相容版本则关闭开通及相关写入、保留账本并前向修复。禁止把流量切回旧单租户服务。
 
 ---
 
