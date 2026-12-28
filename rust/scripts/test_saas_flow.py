@@ -250,6 +250,11 @@ def run():
         st, body = http("GET", "/api/v1/auth/me", token=tok, base=base)
         check("me billingStatus ok", st == 200 and body.get("actor", {}).get("billingStatus") == "ok", str(body.get("actor", {}).get("billingStatus")))
 
+        print("=== async job carries tenant (payload + row) ===")
+        st, body = http("POST", "/api/v1/knowledge/reindex", {}, token=tok, base=base)
+        job_row = psql(f"SELECT j.tenant_id, j.payload_json->>'tenantId' FROM async_jobs j JOIN tenants t ON t.id = j.tenant_id WHERE t.kind='customer' ORDER BY j.created_at DESC LIMIT 1")
+        check("reindex job enqueued for customer tenant with payload tenantId", st in (200, 201) and job_row.split("\t")[0] == tenant_id and job_row.split("\t")[-1] == tenant_id, f"{st} {job_row}")
+
         print("=== renewal order -> report paid -> confirm ===")
         st, body = http("POST", "/api/v1/billing/orders", {}, token=tok, base=base)
         order = body.get("item", {}) if isinstance(body, dict) else {}

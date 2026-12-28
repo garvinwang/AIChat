@@ -1079,10 +1079,13 @@ pub async fn analytics_run_batch(
         _ => None,
     };
 
-    let payload = json!({
+    let mut payload = json!({
         "limit": js_num_value(limit_f),
         "siteId": site_id.clone().unwrap_or_else(|| "all".to_string()),
     });
+    if let Some(o) = payload.as_object_mut() {
+        o.insert("tenantId".into(), json!(actor.tenant_id));
+    }
     let payload_str = serde_json::to_string(&payload).unwrap_or_else(|_| "{}".into());
     let created_by = if actor.actor_label.is_empty() {
         "system".to_string()

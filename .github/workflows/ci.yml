@@ -176,3 +176,6 @@ jobs:
 
       - name: SaaS flow suite (apply -> activate -> login -> renewal -> platform ops)
         run: python3 rust/scripts/test_saas_flow.py
+
+      - name: Public + auth contract snapshot
+        run: python3 rust/scripts/test_public_contract_snapshot.py

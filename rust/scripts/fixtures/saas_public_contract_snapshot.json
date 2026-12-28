@@ -1,0 +1,99 @@
+{
+  "auth_me_customer_owner": {
+    "billingStatus": "quota_exhausted",
+    "billingWarning": "critical",
+    "mustChangePassword": false,
+    "role": "tenant_owner",
+    "status": 200,
+    "tenantKind": "customer"
+  },
+  "auth_me_platform": {
+    "hasBillingStatus": false,
+    "mustChangePassword": false,
+    "role": "super_admin",
+    "status": 200,
+    "tenantKind": "platform"
+  },
+  "bootstrap_ok": {
+    "body": {
+      "aiEnabled": true,
+      "leadCaptureEnabled": true,
+      "name": "契约平台站点",
+      "noticeText": "",
+      "serviceStatus": "ok",
+      "siteId": "f0000000-0000-4000-8000-000000000001",
+      "siteKey": "sk_contract",
+      "status": "active"
+    },
+    "status": 200
+  },
+  "bootstrap_quota_exhausted": {
+    "body": {
+      "aiEnabled": false,
+      "leadCaptureEnabled": true,
+      "noticeText": "智能客服暂时停服，您可以留下联系方式，我们会尽快与您联系。",
+      "serviceStatus": "quota_exhausted",
+      "status": "active"
+    },
+    "status": 200
+  },
+  "chat_quota_exhausted": {
+    "code": "QUOTA_EXHAUSTED",
+    "status": 403
+  },
+  "faq_themes": {
+    "firstKeys": [
+      "activeReleaseNo",
+      "boundSites",
+      "description",
+      "lastDeployedAt",
+      "lastNote",
+      "name",
+      "releaseCount",
+      "themeKey",
+      "version"
+    ],
+    "hasItems": true,
+    "status": 200
+  },
+  "meta": {
+    "source": "rust-only saas contract snapshot (no CLI)"
+  },
+  "ping_quota_exhausted": {
+    "serviceStatus": "quota_exhausted",
+    "status": 201,
+    "status_field": "active"
+  },
+  "retired_routes": {
+    "/api/v1/cli/pair/pending": 404,
+    "/api/v1/releases": 404,
+    "/api/v1/system/status": 404
+  },
+  "stream_quota_exhausted": {
+    "code": "QUOTA_EXHAUSTED",
+    "status": 403
+  },
+  "stream_subscription_expired": {
+    "code": "SUBSCRIPTION_EXPIRED",
+    "status": 403
+  },
+  "stream_tenant_suspended": {
+    "code": "TENANT_SUSPENDED",
+    "status": 403
+  },
+  "sync_billed": {
+    "canContinue": true,
+    "serviceStatus": "quota_exhausted",
+    "status": 200
+  },
+  "sync_billed_suspended": {
+    "canContinue": false,
+    "serviceStatus": "suspended",
+    "status": 200
+  },
+  "sync_unbilled": {
+    "canContinue": false,
+    "serviceStatus": "quota_exhausted",
+    "status": 200
+  }
+}

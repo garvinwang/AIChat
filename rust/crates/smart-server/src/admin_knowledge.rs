@@ -4132,6 +4132,10 @@ async fn reindex_all(
     } else {
         actor.actor_label.clone()
     };
+    let mut payload_with_tenant = payload.clone();
+    if let Some(o) = payload_with_tenant.as_object_mut() {
+        o.insert("tenantId".into(), json!(actor.tenant_id));
+    }
     let job_row = sqlx::query(
         "INSERT INTO async_jobs (tenant_id, type, status, progress_pct, payload_json, created_by)
          VALUES ($1::uuid, $2, 'queued', 0, $3::jsonb, $4)
@@ -4139,7 +4143,7 @@ async fn reindex_all(
     )
     .bind(actor.tenant_id.as_str())
     .bind("kb_reindex")
-    .bind(payload.to_string())
+    .bind(payload_with_tenant.to_string())
     .bind(&created_by)
     .fetch_one(&state.db)
     .await

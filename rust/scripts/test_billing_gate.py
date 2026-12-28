@@ -251,6 +251,8 @@ def run():
         check("usage row for period = 1", usage_count() == 1, f"usage={usage_count()}")
         billed = psql(f"SELECT billed_at IS NOT NULL FROM conversations WHERE id='{conv1}'")
         check("conversation marked billed", billed == "t", billed)
+        usage_tenant = psql(f"SELECT tenant_id FROM ai_usage_logs WHERE scene='chat_reply' ORDER BY created_at DESC LIMIT 1")
+        check("provider inherited from platform, usage logged under customer tenant", usage_tenant == TENANT, usage_tenant)
 
         st, _, done, raw = chat(base, "继续", conversation_id=conv1)
         time.sleep(0.2)
@@ -274,6 +276,13 @@ def run():
         st, _, done, raw = chat(base, "续聊旧会话", conversation_id=conv1)
         check("already-billed conversation still allowed", st == 200, f"{st} {raw[:200]}")
         check("continuation does not bill", usage_count() == 2, f"usage={usage_count()}")
+
+        # Suspended-period lead capture still works (visitor can leave contact info).
+        st, body = http("POST", "/api/v1/widget/lead",
+                        {"siteKey": "sk_bill_t", "phone": "13800009999", "name": "暂停期访客"},
+                        headers={"Origin": "http://127.0.0.1"}, base=base)
+        lead_cnt = psql(f"SELECT COUNT(*) FROM leads WHERE phone='13800009999'")
+        check("lead capture allowed while quota_exhausted", st in (200, 201) and lead_cnt == "1", f"{st} cnt={lead_cnt}")
 
         print("=== turn cap while suspended ===")
         psql(f"INSERT INTO platform_settings (tenant_id, settings_json) VALUES ('{PLATFORM}', '{{\"maxAiTurnsWhenSuspended\": 0}}'::jsonb)")
