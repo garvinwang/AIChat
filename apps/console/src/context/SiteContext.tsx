@@ -37,7 +37,8 @@ export function SiteProvider({ children }: { children: React.ReactNode }) {
   const location = useLocation();
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const isLoginPage = location.pathname.startsWith('/login');
+  const isLoginPage =
+    location.pathname.startsWith('/login') || location.pathname.startsWith('/apply');
 
   const [selectedSiteId, setSelectedSiteIdState] = useState<string>(() =>
     readInitialSiteId(location.search),

@@ -212,9 +212,16 @@ export function PlatformSettingsPage() {
           >
             应用推荐表单配置
           </button>
+          <a className="btn" href="/apply" target="_blank" rel="noreferrer" style={{ textDecoration: 'none' }}>
+            打开平台申请页 /apply
+          </a>
           {form.activationEnabled === false && (
             <span style={{ fontSize: 12, color: '#B45309' }}>客户开通当前处于关闭状态（需服务端开启 SAAS_ACTIVATION_ENABLED）</span>
           )}
+          <div style={{ width: '100%', fontSize: 12, color: 'var(--color-faint)', lineHeight: 1.6 }}>
+            平台内置公开申请页 <code>/apply</code> 无需额外官网即可提交开通申请；也可把所选官网站点的聊天窗（如
+            <code>/chat/&lt;siteKey&gt;</code>）作为申请入口。
+          </div>
         </div>
       </div>
 

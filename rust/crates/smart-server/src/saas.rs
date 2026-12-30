@@ -28,6 +28,7 @@ use uuid::Uuid;
 pub fn router() -> Router<Arc<AppState>> {
     Router::new()
         .route("/api/v1/public/platform-profile", get(public_platform_profile))
+        .route("/api/v1/public/saas/apply-config", get(public_apply_config))
         .route("/api/v1/platform/settings", get(get_settings).patch(patch_settings))
         .route("/api/v1/platform/settings/alipay-qr", post(upload_alipay_qr))
         .route("/api/v1/platform/settings/apply-lead-form", post(apply_lead_form))
@@ -152,6 +153,39 @@ async fn public_platform_profile(State(state): State<Arc<AppState>>) -> Json<Val
     Json(json!({
         "serviceName": billing::setting_str(&s, "serviceName", "AIChat 智能客服"),
         "servicePhone": billing::setting_str(&s, "servicePhone", ""),
+    }))
+}
+
+/// Public configuration for the built-in platform application page (`/apply`).
+/// Only exposes non-sensitive fields needed to submit a SaaS application.
+async fn public_apply_config(State(state): State<Arc<AppState>>) -> Json<Value> {
+    let s = billing::platform_settings(&state.db).await;
+    let apply_site_id = billing::setting_str(&s, "applySiteId", "");
+    let mut apply_site_key: Option<String> = None;
+    let mut apply_site_paused = false;
+    if let Ok(site_uuid) = Uuid::parse_str(apply_site_id.trim()) {
+        if let Ok(Some(row)) = sqlx::query(
+            "SELECT site_key, status FROM sites WHERE id = $1::uuid AND tenant_id = $2::uuid",
+        )
+        .bind(site_uuid)
+        .bind(platform_tenant_id())
+        .fetch_optional(&state.db)
+        .await
+        {
+            let status: String = row.try_get("status").unwrap_or_default();
+            apply_site_paused = status == "paused";
+            apply_site_key = row.try_get::<String, _>("site_key").ok();
+        }
+    }
+    let enabled = activation_enabled();
+    Json(json!({
+        "serviceName": billing::setting_str(&s, "serviceName", "AIChat 智能客服"),
+        "servicePhone": billing::setting_str(&s, "servicePhone", ""),
+        "activationEnabled": enabled,
+        "applySiteKey": apply_site_key,
+        "applySitePaused": apply_site_paused,
+        "available": enabled && apply_site_key.is_some() && !apply_site_paused,
+        "applyConfirmText": billing::setting_str(&s, "applyConfirmText", ""),
     }))
 }
 
@@ -342,7 +376,7 @@ async fn apply_lead_form(
         .map(|s| s.to_string())
         .ok_or_else(|| ApiError::BadRequest("请选择承载申请表单的官网站点".into()))?;
     let site_uuid = Uuid::parse_str(&site_id).map_err(|_| ApiError::BadRequest("站点 ID 无效".into()))?;
-    let row = sqlx::query("SELECT id, tenant_id FROM sites WHERE id = $1::uuid")
+    let row = sqlx::query("SELECT id, tenant_id, marketing_config_json FROM sites WHERE id = $1::uuid")
         .bind(site_uuid)
         .fetch_optional(&state.db)
         .await
@@ -354,24 +388,76 @@ async fn apply_lead_form(
     if tenant.to_string() != platform_tenant_id() {
         return Err(ApiError::BadRequest("申请表单只能配置在平台租户的官网站点".into()));
     }
-    let lead_form = json!({
-        "channel": "saas_apply",
-        "requirePhone": true,
-        "title": "申请开通账号",
-        "submitText": "提交申请",
-        "customFields": [
+    let mut mc = row
+        .try_get::<Value, _>("marketing_config_json")
+        .ok()
+        .and_then(|v| v.as_object().cloned())
+        .unwrap_or_default();
+    let mut lead_form = mc
+        .get("leadFormConfig")
+        .and_then(|v| v.as_object().cloned())
+        .unwrap_or_default();
+    lead_form.insert("enabled".into(), json!(true));
+    lead_form.insert("channel".into(), json!("saas_apply"));
+    lead_form.insert("requirePhone".into(), json!(true));
+    lead_form.insert("askName".into(), json!(true));
+    lead_form.insert("askWechat".into(), json!(false));
+    lead_form.insert("title".into(), json!("申请开通账号"));
+    lead_form.insert("submitText".into(), json!("提交申请"));
+    if !lead_form.contains_key("subtitle") {
+        lead_form.insert(
+            "subtitle".into(),
+            json!("提交后平台顾问将电话联系您，确认开通方案与免费使用次数"),
+        );
+    }
+    if !lead_form.contains_key("privacyNote") {
+        lead_form.insert("privacyNote".into(), json!("仅用于本次开通申请回访，信息严格保密"));
+    }
+    lead_form.insert(
+        "customFields".into(),
+        json!([
             {"key": "company", "label": "企业名称", "required": true},
             {"key": "siteName", "label": "站点名称", "required": true}
-        ]
-    });
+        ]),
+    );
+    mc.insert("leadFormConfig".into(), Value::Object(lead_form));
+
+    let mut actions = mc
+        .get("quickActions")
+        .and_then(|v| v.as_array().cloned())
+        .unwrap_or_default();
+    let mut found_apply_action = false;
+    for action in actions.iter_mut() {
+        if let Some(obj) = action.as_object_mut() {
+            if obj.get("actionType").and_then(|v| v.as_str()) == Some("open_lead_card") {
+                obj.insert("label".into(), json!("申请开通"));
+                obj.insert("icon".into(), json!("spark"));
+                obj.insert("payload".into(), json!(""));
+                obj.insert("enabled".into(), json!(true));
+                found_apply_action = true;
+            }
+        }
+    }
+    if !found_apply_action {
+        actions.push(json!({
+            "id": "qa_saas_apply",
+            "label": "申请开通",
+            "icon": "spark",
+            "actionType": "open_lead_card",
+            "payload": "",
+            "enabled": true
+        }));
+    }
+    mc.insert("quickActions".into(), Value::Array(actions));
+
     sqlx::query(
         "UPDATE sites
-         SET marketing_config_json = jsonb_set(COALESCE(marketing_config_json, '{}'::jsonb), '{leadFormConfig}', $2::jsonb, TRUE),
+         SET marketing_config_json = $2::jsonb,
              updated_at = NOW()
          WHERE id = $1::uuid",
     )
     .bind(site_uuid)
-    .bind(lead_form.to_string())
+    .bind(Value::Object(mc).to_string())
     .execute(&state.db)
     .await
     .map_err(internal)?;

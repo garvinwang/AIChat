@@ -17,6 +17,7 @@ import { FaqsPage } from './pages/FaqsPage';
 import { KeywordsPage } from './pages/KeywordsPage';
 import { UsersPage } from './pages/UsersPage';
 import { LoginPage } from './pages/LoginPage';
+import { ApplyPage } from './pages/ApplyPage';
 import { CustomersPage } from './pages/CustomersPage';
 import { CustomerDetailPage } from './pages/CustomerDetailPage';
 import { ApplicationsPage } from './pages/ApplicationsPage';
@@ -59,6 +60,7 @@ export function App() {
     <SiteProvider>
       <Routes>
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/apply" element={<ApplyPage />} />
         <Route path="/" element={<OverviewPage />} />
         <Route path="/inbox" element={<InboxPage />} />
         <Route path="/leads" element={<LeadsPage />} />

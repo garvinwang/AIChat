@@ -123,6 +123,11 @@ export function LoginPage() {
               <div style={{ fontSize: 12, color: 'var(--color-faint)', textAlign: 'center', lineHeight: 1.6 }}>
           忘记密码请联系平台客服{profile.servicePhone ? `：${profile.servicePhone}` : ''}
         </div>
+        <div style={{ fontSize: 12.5, textAlign: 'center' }}>
+          <a href="/apply" style={{ color: 'var(--color-brand)', textDecoration: 'none', fontWeight: 600 }}>
+            还没有账号？申请开通智能客服 →
+          </a>
+        </div>
 </form>
     </div>
   );
