@@ -186,7 +186,27 @@ async fn public_apply_config(State(state): State<Arc<AppState>>) -> Json<Value> 
         "applySitePaused": apply_site_paused,
         "available": enabled && apply_site_key.is_some() && !apply_site_paused,
         "applyConfirmText": billing::setting_str(&s, "applyConfirmText", ""),
+        "trialQuota": s.get("defaultTrialQuota").and_then(|v| v.as_i64()).unwrap_or(0),
+        "annualPriceCents": s.get("defaultAnnualPriceCents").and_then(|v| v.as_i64()).unwrap_or(0),
+        "trialDays": s.get("defaultTrialDays").and_then(|v| v.as_i64()),
     }))
+}
+
+fn official_site_hosts() -> Vec<String> {
+    let raw = std::env::var("OFFICIAL_SITE_HOST").unwrap_or_default();
+    let source = if raw.trim().is_empty() {
+        "ics.mychat.online".to_string()
+    } else {
+        raw
+    };
+    let mut out = Vec::new();
+    for item in source.split(',') {
+        let clean = crate::site_origin::normalize_allowed_domain_entry(item);
+        if !clean.is_empty() && !out.contains(&clean) {
+            out.push(clean);
+        }
+    }
+    out
 }
 
 async fn get_settings(
@@ -376,17 +396,27 @@ async fn apply_lead_form(
         .map(|s| s.to_string())
         .ok_or_else(|| ApiError::BadRequest("请选择承载申请表单的官网站点".into()))?;
     let site_uuid = Uuid::parse_str(&site_id).map_err(|_| ApiError::BadRequest("站点 ID 无效".into()))?;
-    let row = sqlx::query("SELECT id, tenant_id, marketing_config_json FROM sites WHERE id = $1::uuid")
-        .bind(site_uuid)
-        .fetch_optional(&state.db)
-        .await
-        .map_err(internal)?;
+    let row = sqlx::query(
+        "SELECT id, tenant_id, marketing_config_json, allowed_domains FROM sites WHERE id = $1::uuid",
+    )
+    .bind(site_uuid)
+    .fetch_optional(&state.db)
+    .await
+    .map_err(internal)?;
     let Some(row) = row else {
         return Err(ApiError::NotFound("站点不存在".into()));
     };
     let tenant: Uuid = row.try_get("tenant_id").map_err(internal)?;
     if tenant.to_string() != platform_tenant_id() {
         return Err(ApiError::BadRequest("申请表单只能配置在平台租户的官网站点".into()));
+    }
+    let mut allowed_domains: Vec<String> = row.try_get("allowed_domains").unwrap_or_default();
+    for host in official_site_hosts() {
+        if !allowed_domains.iter().any(|d| {
+            crate::site_origin::normalize_allowed_domain_entry(d) == host
+        }) {
+            allowed_domains.push(host);
+        }
     }
     let mut mc = row
         .try_get::<Value, _>("marketing_config_json")
@@ -453,11 +483,13 @@ async fn apply_lead_form(
     sqlx::query(
         "UPDATE sites
          SET marketing_config_json = $2::jsonb,
+             allowed_domains = $3::text[],
              updated_at = NOW()
          WHERE id = $1::uuid",
     )
     .bind(site_uuid)
     .bind(Value::Object(mc).to_string())
+    .bind(&allowed_domains)
     .execute(&state.db)
     .await
     .map_err(internal)?;

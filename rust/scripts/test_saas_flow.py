@@ -137,6 +137,7 @@ def run():
     os.makedirs(env["RELEASES_DIR"], exist_ok=True); os.makedirs(env["STORAGE_DIR"], exist_ok=True)
     env["SEED_DEMO_DATA"] = "false"; env["AUTH_DEV_BYPASS"] = "false"
     env["SAAS_ACTIVATION_ENABLED"] = "true"
+    env["OFFICIAL_SITE_HOST"] = "ics.mychat.online"
     env["PUBLIC_WEB_URL"] = "http://127.0.0.1:8788"
     env["REDIS_URL"] = env["REDIS_URL"].rsplit("/", 1)[0] + "/12"
     base = f"http://127.0.0.1:{port}"
@@ -165,12 +166,18 @@ def run():
         check("patch settings", st == 200, f"{st} {str(body)[:200]}")
         st, body = http("GET", "/api/v1/public/platform-profile", base=base)
         check("public profile", st == 200 and body.get("serviceName") == "测试平台" and body.get("servicePhone") == "400-000-0000", f"{st} {body}")
+        st, body = http("GET", "/api/v1/public/saas/apply-config", base=base)
+        check("apply config exposes pricing fields",
+              st == 200 and body.get("trialQuota") == 5 and body.get("annualPriceCents") == 980000,
+              f"{st} {body}")
         st, body = http("GET", "/api/v1/platform/settings", token=ops_tok, base=base)
         check("get settings platform ops", st == 200 and body.get("item", {}).get("activationEnabled") is True, f"{st}")
         st, body = http("POST", "/api/v1/platform/settings/apply-lead-form", {"siteId": OFFICIAL_SITE}, token=ops_tok, base=base)
         check("apply recommended lead form", st in (200, 201) and body.get("ok") is True, f"{st} {str(body)[:200]}")
         lf = psql(f"SELECT marketing_config_json->'leadFormConfig'->>'channel' FROM sites WHERE id='{OFFICIAL_SITE}'")
         check("leadFormConfig channel set", lf == "saas_apply", lf)
+        domains = psql(f"SELECT array_to_string(allowed_domains, ',') FROM sites WHERE id='{OFFICIAL_SITE}'")
+        check("official host auto-whitelisted", "ics.mychat.online" in domains, domains)
 
         print("=== official-site chat apply ===")
         origin = {"Origin": "http://127.0.0.1"}
