@@ -10,7 +10,9 @@ Part B: verify the Rust /api/v1/public/site-assets endpoint directly.
 import http.client
 import json
 import os
+import shutil
 import subprocess
+import tempfile
 import threading
 import time
 import urllib.parse
@@ -26,6 +28,13 @@ AI_MOCK = 18203
 RUST_PORT = 3109
 DB_NAME = "smart_gray_rust"
 DOCS_SITE = "22222222-2222-4222-8222-222222222203"
+SITE_FIXTURE = tempfile.mkdtemp(prefix="smart-nginx-releases-")
+os.makedirs(os.path.join(SITE_FIXTURE, "site", "current"), exist_ok=True)
+with open(os.path.join(SITE_FIXTURE, "site", "current", "index.html"), "w", encoding="utf-8") as _f:
+    _f.write("<!doctype html><html><body>小海智能客服 官网测试</body></html>")
+os.makedirs(os.path.join(SITE_FIXTURE, "console", "current"), exist_ok=True)
+with open(os.path.join(SITE_FIXTURE, "console", "current", "index.html"), "w", encoding="utf-8") as _f:
+    _f.write("<!doctype html><html><body>console shell</body></html>")
 
 
 def make_mock(name):
@@ -61,7 +70,9 @@ def start_nginx(rust_upstream, ai_upstream):
         "-p", f"127.0.0.1:{NGINX_PORT}:80",
         "--add-host", "host.docker.internal:host-gateway",
         "-v", os.path.join(ROOT, "infra/nginx") + ":/etc/nginx/templates:ro",
+        "-v", SITE_FIXTURE + ":/data/releases:ro",
         "-e", "CONSOLE_HOST_REGEX=^(localhost|127\\.0\\.0\\.1|\\[::1\\])(:[0-9]+)?$",
+        "-e", "OFFICIAL_SITE_HOST_REGEX=^(ics\\.mychat\\.online)(:[0-9]+)?$",
         "-e", f"API_UPSTREAM=host.docker.internal:{API_MOCK}",
         "-e", f"RUST_UPSTREAM={rust_upstream}",
         "-e", f"AI_UPSTREAM={ai_upstream}",
@@ -165,6 +176,19 @@ def main():
         assert st == 404, st
         print("  custom domain @faq_portal -> rust; admin /api and /ws blocked 404")
 
+        # official SaaS site host: static site only; console assets/API blocked; unknown host unchanged
+        st, _, data = req("GET", "/", {"Host": "ics.mychat.online"})
+        assert st == 200 and "小海智能客服".encode() in data, (st, data[:80])
+        st, _, _ = req("GET", "/api/v1/dashboard/overview", {"Host": "ics.mychat.online"})
+        assert st == 404, st
+        st, _, _ = req("GET", "/assets/index.js", {"Host": "ics.mychat.online"})
+        assert st == 404, st
+        st, _, data = req("GET", "/", {"Host": "localhost:8788"})
+        assert st == 200 and b"console shell" in data, (st, data[:80])
+        st, _, data = req("GET", "/", {"Host": "unknown.example"})
+        assert "小海智能客服".encode() not in data, data[:80]
+        print("  official host ics.mychat.online -> static site; admin /api and /assets blocked 404")
+
         # ---- Rollback: RUST_UPSTREAM := API_UPSTREAM, AI_UPSTREAM := legacy ai-engine ----
         print("=== Part A rollback: RUST_UPSTREAM=API_UPSTREAM, AI_UPSTREAM=legacy AI ===")
         stop_nginx()
@@ -243,6 +267,7 @@ def main():
         print("\nNGINX GRAY ROUTING + ROLLBACK E2E: ALL PASS")
     finally:
         stop_nginx()
+        shutil.rmtree(SITE_FIXTURE, ignore_errors=True)
         for s in mocks:
             s.shutdown()
 

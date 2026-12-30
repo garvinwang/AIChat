@@ -3,6 +3,22 @@ map $http_host $is_console_host {
     "~*${CONSOLE_HOST_REGEX}" 1;
 }
 
+map $http_host $is_official_site_host {
+    default 0;
+    "~*${OFFICIAL_SITE_HOST_REGEX}" 1;
+}
+
+map $http_host $web_root {
+    default /data/releases/console/current;
+    "~*${OFFICIAL_SITE_HOST_REGEX}" /data/releases/site/current;
+}
+
+map $http_host $is_console_or_official {
+    default 0;
+    "~*${CONSOLE_HOST_REGEX}" 1;
+    "~*${OFFICIAL_SITE_HOST_REGEX}" 1;
+}
+
 server {
     listen 80;
     server_name _;
@@ -105,9 +121,10 @@ server {
         proxy_set_header X-Forwarded-Proto $scheme;
     }
 
-    # 发布元数据与管理台 SPA 入口（仅管理台域名可访问）
+    # 发布元数据与管理台 / 官网 SPA 入口（按 Host 选择静态发布根目录）
     location = /index.html {
-        if ($is_console_host = 0) { return 404; }
+        root $web_root;
+        if ($is_console_or_official = 0) { return 404; }
         add_header Cache-Control "no-cache, no-store, must-revalidate" always;
         try_files /index.html =404;
     }
@@ -117,6 +134,13 @@ server {
         default_type application/json;
         add_header Cache-Control "no-cache, no-store, must-revalidate" always;
         try_files /release-meta.json =404;
+    }
+
+    # 官方静态官网构建产物（仅官网域名使用，独立于管理台 /assets/）
+    location ^~ /site-assets/ {
+        root /data/releases/site/current;
+        add_header Cache-Control "public, max-age=31536000, immutable" always;
+        try_files $uri =404;
     }
 
     # 带 Hash 的管理台前端静态资源
@@ -241,9 +265,18 @@ server {
         proxy_set_header X-Forwarded-Proto $scheme;
     }
 
-    # 根路径智能分流：管理台 Host -> React 19 SPA；客户自定义域名 -> @faq_portal
+    # 官方 SaaS 静态官网（独立域名）
+    location @official_site {
+        root /data/releases/site/current;
+        try_files $uri /index.html =404;
+        add_header Cache-Control "no-cache" always;
+    }
+
+    # 根路径智能分流：官网 Host -> 静态官网；管理台 Host -> React 19 SPA；客户自定义域名 -> @faq_portal
     location / {
         error_page 418 = @faq_portal;
+        error_page 419 = @official_site;
+        if ($is_official_site_host = 1) { return 419; }
         if ($is_console_host = 0) { return 418; }
         add_header Cache-Control "no-cache" always;
         try_files $uri $uri/ /index.html;

@@ -61,6 +61,7 @@ services:
       - "${GATEWAY_BIND_IP:-127.0.0.1}:${GATEWAY_PORT:-8788}:80"
     environment:
       CONSOLE_HOST_REGEX: ${CONSOLE_HOST_REGEX:-^(localhost|127\.0\.0\.1|\[::1\])(:[0-9]+)?$}
+      OFFICIAL_SITE_HOST_REGEX: ${OFFICIAL_SITE_HOST_REGEX:-^(ics\.mychat\.online)(:[0-9]+)?$}
       API_UPSTREAM: ${API_UPSTREAM:-host.docker.internal:3100}
       RUST_UPSTREAM: ${RUST_UPSTREAM:-host.docker.internal:3100}
       AI_UPSTREAM: ${AI_UPSTREAM:-host.docker.internal:3100}

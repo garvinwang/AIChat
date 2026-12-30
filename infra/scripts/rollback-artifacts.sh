@@ -13,4 +13,5 @@ swap() {
 }
 swap "$RELEASES/console"
 swap "$RELEASES/widget"
+if [ -d "$RELEASES/site" ]; then swap "$RELEASES/site"; fi
 swap "$RELEASES/faq-portal/default"

@@ -61,6 +61,7 @@ verify_one() {
   case "$target" in
     console) required="index.html" ;;
     widget) required="smart.js" ;;
+    site) required="index.html" ;;
     faq-portal) required="layout.hbs" ;;
     *) echo "unknown target $target" >&2; return 1 ;;
   esac
@@ -89,6 +90,7 @@ case "$CMD" in
     RELEASES="${1:?releases_dir}"; VERSION="${2:?version}"
     stage_one "$RELEASES" console default "$ROOT/apps/console/dist" "$VERSION"
     stage_one "$RELEASES" widget default "$ROOT/apps/widget/dist" "$VERSION"
+    stage_one "$RELEASES" site default "$ROOT/apps/site/dist" "$VERSION"
     FAQ_SRC="$ROOT/apps/faq-portal/dist/themes/default"
     [ -d "$FAQ_SRC" ] || FAQ_SRC="$ROOT/apps/faq-portal/themes/default"
     stage_one "$RELEASES" faq-portal default "$FAQ_SRC" "$VERSION"
@@ -97,12 +99,14 @@ case "$CMD" in
     RELEASES="${1:?releases_dir}"; VERSION="${2:?version}"
     verify_one "$RELEASES" console default "$VERSION"
     verify_one "$RELEASES" widget default "$VERSION"
+    verify_one "$RELEASES" site default "$VERSION"
     verify_one "$RELEASES" faq-portal default "$VERSION"
     ;;
   activate)
     RELEASES="${1:?releases_dir}"; VERSION="${2:?version}"
     activate_one "$RELEASES" console default "$VERSION"
     activate_one "$RELEASES" widget default "$VERSION"
+    activate_one "$RELEASES" site default "$VERSION"
     activate_one "$RELEASES" faq-portal default "$VERSION"
     ;;
   *)

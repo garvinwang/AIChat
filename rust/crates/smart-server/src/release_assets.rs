@@ -149,6 +149,15 @@ fn ensure_default_release_dirs_sync(releases_root: &FsPath, repo_root: &FsPath) 
         "WIDGET-INIT-000",
         &["smart.js", "chat-page.js", "chat-page.css"],
     )?;
+    ensure_default_release_dir_sync(
+        releases_root,
+        repo_root,
+        "site",
+        "default",
+        "apps/site/dist",
+        "SITE-INIT-000",
+        &["index.html"],
+    )?;
     let faq_theme_src = if repo_root
         .join("apps/faq-portal/dist/themes/default/layout.hbs")
         .exists()
