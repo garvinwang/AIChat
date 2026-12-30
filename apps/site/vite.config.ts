@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
+const proxyTarget = process.env.SITE_API_PROXY_TARGET || 'http://127.0.0.1:8788';
 
 export default defineConfig({
   root,
@@ -14,9 +15,10 @@ export default defineConfig({
   },
   server: {
     port: 5179,
+    allowedHosts: ["ics.mychat.online"],
     proxy: {
-      '/api': 'http://127.0.0.1:3100',
-      '/widget': 'http://127.0.0.1:3100',
+      '/api': { target: proxyTarget, changeOrigin: false },
+      '/widget': { target: proxyTarget, changeOrigin: false },
     },
   },
 });
