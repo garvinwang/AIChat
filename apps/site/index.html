@@ -1,0 +1,698 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>小海智能客服 - 企业级 AI 智能客服与获客系统</title>
+    <meta
+      name="description"
+      content="小海智能客服提供企业级 AI 智能客服、营销留资与人机协同能力，覆盖官网悬浮挂件、独立对话页与多站点 FAQ 帮助中心，基于企业知识库 7×24 小时自动接待并沉淀高意向线索。"
+    />
+    <meta
+      name="keywords"
+      content="AI智能客服,智能客服系统,在线客服,企业知识库,营销获客,留资线索,FAQ帮助中心,人机协同"
+    />
+    <meta name="theme-color" content="#0E9F6E" />
+    <meta name="robots" content="index, follow" />
+    <link rel="canonical" href="https://ics.mychat.online/" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="小海智能客服" />
+    <meta property="og:title" content="小海智能客服 - 企业级 AI 智能客服与获客系统" />
+    <meta
+      property="og:description"
+      content="7×24 小时 AI 接待、Hybrid RAG 企业知识库、多端访客触点、留资线索与人机协同，一套系统覆盖全渠道客户咨询。"
+    />
+    <meta property="og:url" content="https://ics.mychat.online/" />
+    <link rel="stylesheet" href="/src/styles.css" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "Organization",
+            "name": "小海智能客服",
+            "url": "https://ics.mychat.online/",
+            "logo": "https://ics.mychat.online/favicon.svg",
+            "description": "企业级 AI 智能客服、营销留资与人机协同系统"
+          },
+          {
+            "@type": "SoftwareApplication",
+            "name": "小海智能客服",
+            "applicationCategory": "BusinessApplication",
+            "operatingSystem": "Web",
+            "url": "https://ics.mychat.online/",
+            "description": "多站点 AI 客服、Hybrid RAG 知识库、留资线索转化与人机协同平台"
+          },
+          {
+            "@type": "FAQPage",
+            "mainEntity": [
+              {
+                "@type": "Question",
+                "name": "小海智能客服是什么？",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "小海智能客服是一套面向企业的 AI 智能客服与获客系统，覆盖网页悬浮挂件、独立对话页和 FAQ 帮助中心，支持知识库问答、留资线索、人机协同与自动质检。"
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "接入需要修改或重构我的官网吗？",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "不需要。只需在官网复制一行异步脚本，即可通过 Shadow DOM 隔离方式挂载 AI 客服挂件；也可以直接使用独立对话页或 FAQ 帮助中心。"
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "AI 如何保证回答准确、不胡编？",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "系统基于企业上传的文档、网页与已发布 FAQ 构建 Hybrid RAG 知识库，结合向量检索、全文匹配与引用溯源，置信度不足时可无缝转人工接管。"
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "怎么收费？",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "采用按年订阅与按会话计次相结合的模式，开通时提供免费试用次数，续费订单与收款记录在客户后台透明可查，具体额度与年费由平台顾问确认。"
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "如何申请开通？",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "可以直接在本页面填写申请表单，或通过右下角 AI 客服聊天提交申请。平台顾问会电话联系确认免费使用次数与年费方案，确认后即可开通独立租户、站点与管理员账号。"
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "支持多个网站和应用接入吗？",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "支持。平台可按站点管理不同域名、知识范围、提示词与对话配置，一套后台管理多个官网、文档站或业务系统。"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    </script>
+  </head>
+  <body>
+    <header class="site-header" id="top">
+      <div class="container header-inner">
+        <a href="#top" class="brand" aria-label="小海智能客服首页">
+          <span class="brand-logo" aria-hidden="true">
+            <svg viewBox="0 0 64 64" width="34" height="34">
+              <defs>
+                <linearGradient id="brandGrad" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0" stop-color="#10B981" />
+                  <stop offset="1" stop-color="#0B8A5F" />
+                </linearGradient>
+              </defs>
+              <rect width="64" height="64" rx="16" fill="url(#brandGrad)" />
+              <path
+                d="M16 21c0-3.3 2.7-6 6-6h20c3.3 0 6 2.7 6 6v13c0 3.3-2.7 6-6 6H31l-9 8v-8.4A6 6 0 0 1 16 34V21z"
+                fill="#FFFFFF"
+              />
+              <path d="M23 27h18M23 33h12" stroke="#0B8A5F" stroke-width="3.2" stroke-linecap="round" />
+            </svg>
+          </span>
+          <span class="brand-text">
+            <strong>小海智能客服</strong>
+            <small>AI Customer Service Cloud</small>
+          </span>
+        </a>
+
+        <nav class="site-nav" id="site-nav" aria-label="官网主导航">
+          <a href="#features">核心功能</a>
+          <a href="#touchpoints">访客触点</a>
+          <a href="#advantages">技术优势</a>
+          <a href="#scenarios">适用场景</a>
+          <a href="#onboarding">接入流程</a>
+          <a href="#pricing">价格与试用</a>
+          <a href="#faq">常见问题</a>
+        </nav>
+
+        <div class="header-actions">
+          <button type="button" class="btn btn-ghost" data-open-chat>在线咨询</button>
+          <a class="btn btn-primary" href="#apply">申请开通</a>
+          <button
+            type="button"
+            class="menu-toggle"
+            id="menu-toggle"
+            aria-label="打开导航菜单"
+            aria-expanded="false"
+            aria-controls="site-nav"
+          >
+            <span></span><span></span><span></span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main>
+      <section class="hero">
+        <div class="hero-bg" aria-hidden="true"></div>
+        <div class="container hero-grid">
+          <div class="hero-copy">
+            <span class="eyebrow">
+              <span class="eyebrow-dot"></span>
+              企业级 AI 智能客服与获客系统
+            </span>
+            <h1>让每一次咨询，<br />都成为可跟进的客户</h1>
+            <p class="hero-desc">
+              小海智能客服覆盖官网悬浮挂件、独立对话页与 FAQ 帮助中心，基于企业知识库 7×24
+              小时解答访客问题，识别高意向客户并自然引导留资，需要时无缝转交人工坐席。
+            </p>
+            <div class="hero-cta">
+              <button type="button" class="btn btn-primary btn-lg" data-open-chat>
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+                </svg>
+                免费体验 AI 客服
+              </button>
+              <a class="btn btn-outline btn-lg" href="#apply">申请开通账号</a>
+            </div>
+            <div class="hero-tags" aria-label="产品核心标签">
+              <span>Hybrid RAG 知识库</span>
+              <span>多站点管理</span>
+              <span>留资与线索清洗</span>
+              <span>人机协同接管</span>
+            </div>
+          </div>
+
+          <div class="hero-visual" aria-label="智能客服对话与留资卡片示意">
+            <div class="chat-demo">
+              <div class="chat-demo-head">
+                <div class="chat-avatar">小</div>
+                <div>
+                  <strong>小海智能顾问</strong>
+                  <small>基于企业知识库实时解答</small>
+                </div>
+                <span class="online-dot">在线</span>
+              </div>
+              <div class="chat-demo-body">
+                <div class="bubble bubble-ai">您好，想了解企业版如何支持多站点和私有知识库吗？</div>
+                <div class="bubble bubble-user">官网和帮助中心都想接入，怎么收费？</div>
+                <div class="bubble bubble-ai">
+                  支持按站点统一管理，年费按会话计次。我为您整理了一份接入方案，需要顾问电话与您确认吗？
+                </div>
+                <div class="lead-demo-card">
+                  <div class="lead-demo-title">预约专属方案沟通</div>
+                  <div class="lead-demo-row"><span>企业名称</span><i></i></div>
+                  <div class="lead-demo-row"><span>手机号</span><i></i></div>
+                  <div class="lead-demo-btn">提交预约</div>
+                </div>
+              </div>
+            </div>
+            <div class="float-badge badge-1">
+              <strong>7×24</strong>
+              <span>自动接待</span>
+            </div>
+            <div class="float-badge badge-2">
+              <strong>3 端</strong>
+              <span>统一知识库</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="stats-strip" aria-label="产品亮点数字">
+        <div class="container stats-grid">
+          <div class="stat-item">
+            <strong>3 大</strong>
+            <span>访客触点形态</span>
+          </div>
+          <div class="stat-item">
+            <strong>7 类</strong>
+            <span>留资采集渠道</span>
+          </div>
+          <div class="stat-item">
+            <strong>7×24</strong>
+            <span>小时 AI 自动接待</span>
+          </div>
+          <div class="stat-item">
+            <strong>4 步</strong>
+            <span>快速完成上线</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="features">
+        <div class="container">
+          <div class="section-head">
+            <span class="section-kicker">核心功能</span>
+            <h2>不只是聊天窗口，而是完整的客户接待与转化闭环</h2>
+            <p>从知识管理、智能接待、线索沉淀到人机协同与自动质检，一个平台覆盖售前咨询与售后服务的全流程。</p>
+          </div>
+          <div class="feature-grid">
+            <article class="feature-card">
+              <div class="feature-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3a9 9 0 1 0 9 9" /><path d="M12 7v5l3 2" /><path d="M18 3v6h-6" /></svg>
+              </div>
+              <h3>双模式 AI 接待</h3>
+              <p>按业务阶段切换纯客服答疑、营销获客或客服+营销双模，先解答问题建立信任，再自然引导留电。</p>
+            </article>
+            <article class="feature-card">
+              <div class="feature-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 19.5V5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v14.5" /><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" /><path d="M8 7h8M8 11h5" /></svg>
+              </div>
+              <h3>Hybrid RAG 企业知识库</h3>
+              <p>支持 PDF、DOCX、Markdown、网页与 FAQ 入库，向量检索、全文匹配与已发布 FAQ 联合召回，回答带引用溯源。</p>
+            </article>
+            <article class="feature-card">
+              <div class="feature-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9" /><path d="M3.6 9h16.8M3.6 15h16.8M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18" /></svg>
+              </div>
+              <h3>多站点与全渠道触点</h3>
+              <p>同一后台管理多个站点与域名，分别配置知识范围、欢迎语、主题与嵌入方式，适配官网、文档站与业务系统。</p>
+            </article>
+            <article class="feature-card">
+              <div class="feature-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" /></svg>
+              </div>
+              <h3>留资与线索管理</h3>
+              <p>内联留电卡、对话自动识别、独立页留资条、快捷按钮等 7 类渠道采集线索，AI 自动清洗姓名、意向与需求摘要。</p>
+            </article>
+            <article class="feature-card">
+              <div class="feature-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /><path d="M8 10h8M8 14h5" /></svg>
+              </div>
+              <h3>人机协同工作台</h3>
+              <p>实时查看会话上下文与访客轨迹，一键接管、交回或添加内部备注；AI Copilot 为坐席生成推荐回复。</p>
+            </article>
+            <article class="feature-card">
+              <div class="feature-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 2v4M12 18v4M4.9 4.9l2.8 2.8M16.3 16.3l2.8 2.8M2 12h4M18 12h4M4.9 19.1l2.8-2.8M16.3 7.7l2.8-2.8" /><circle cx="12" cy="12" r="3.5" /></svg>
+              </div>
+              <h3>自进化与自动质检</h3>
+              <p>自动质检会话准确性与服务态度，发现知识缺口，从真实对话中提炼 FAQ 与话术优化建议，持续提升接待质量。</p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section class="section section-alt" id="touchpoints">
+        <div class="container">
+          <div class="section-head">
+            <span class="section-kicker">三大访客触点</span>
+            <h2>访客在哪里，服务就在哪里</h2>
+            <p>根据业务场景自由组合，数据统一沉淀到同一后台。</p>
+          </div>
+
+          <div class="touchpoint-list">
+            <article class="touchpoint">
+              <div class="touchpoint-copy">
+                <span class="tag-pill">页内悬浮挂件</span>
+                <h3>一行脚本接入任意网站，不污染原站样式</h3>
+                <p>基于 Shadow DOM 实现样式彻底隔离，支持主动迎宾、页面路由感知、快捷提问胶囊与多种打开方式，访客无需离开当前页面即可咨询。</p>
+                <ul>
+                  <li>单行异步脚本，不改动官网代码结构</li>
+                  <li>支持嵌入、跳转独立页、居中独立窗与双端分流</li>
+                  <li>登录用户可携带验签身份，识别历史会话</li>
+                </ul>
+              </div>
+              <div class="touchpoint-art art-widget" aria-hidden="true">
+                <div class="mini-page">
+                  <div class="mini-nav"></div>
+                  <div class="mini-hero"></div>
+                  <div class="mini-card"></div>
+                  <div class="mini-card"></div>
+                </div>
+                <div class="mini-widget">
+                  <div class="mini-widget-head">在线顾问</div>
+                  <div class="mini-msg">您好，有什么可以帮您？</div>
+                  <div class="mini-msg me">想了解企业版方案</div>
+                </div>
+              </div>
+            </article>
+
+            <article class="touchpoint reverse">
+              <div class="touchpoint-copy">
+                <span class="tag-pill">独立 AI 对话页</span>
+                <h3>双栏大屏对话体验，适合投放与高转化场景</h3>
+                <p>SSR 首屏直出，左侧流式对话区搭配右侧品牌名片与热门 FAQ，支持短信级极速留资条与跨端会话无损接力。</p>
+                <ul>
+                  <li>SSE 真流式逐字输出，响应自然流畅</li>
+                  <li>品牌海报轮播、企业热线、微信二维码展示</li>
+                  <li>支持品牌客服域名与广告落地页直链投放</li>
+                </ul>
+              </div>
+              <div class="touchpoint-art art-chatpage" aria-hidden="true">
+                <div class="browser-frame">
+                  <div class="browser-bar"><i></i><i></i><i></i></div>
+                  <div class="browser-body">
+                    <div class="bp-chat">
+                      <div class="bp-bubble"></div>
+                      <div class="bp-bubble short"></div>
+                      <div class="bp-input"></div>
+                    </div>
+                    <div class="bp-side">
+                      <div class="bp-avatar"></div>
+                      <div class="bp-line"></div>
+                      <div class="bp-line short"></div>
+                      <div class="bp-btn"></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </article>
+
+            <article class="touchpoint">
+              <div class="touchpoint-copy">
+                <span class="tag-pill">多站点 FAQ 帮助中心</span>
+                <h3>SEO 友好的自助帮助中心与知识门户</h3>
+                <p>基于服务端渲染的主题化帮助中心，支持搜索、分类导航、Markdown 目录与结构化数据，帮助搜索引擎与 AI 搜索更好收录。</p>
+                <ul>
+                  <li>独立 FAQ 域名绑定，自动签发 TLS 放行校验</li>
+                  <li>内置 FAQPage JSON-LD 与 Sitemap</li>
+                  <li>与智能客服共享同一套知识内容</li>
+                </ul>
+              </div>
+              <div class="touchpoint-art art-faq" aria-hidden="true">
+                <div class="faq-art">
+                  <div class="faq-art-search">搜索常见问题…</div>
+                  <div class="faq-art-cats">
+                    <span class="on">产品使用</span><span>账号与计费</span><span>接入指南</span>
+                  </div>
+                  <div class="faq-art-item">
+                    <b>如何将客服挂件接入官网？</b>
+                    <i></i><i class="short"></i>
+                  </div>
+                  <div class="faq-art-item">
+                    <b>试用次数用完后如何续费？</b>
+                    <i></i><i class="short"></i>
+                  </div>
+                </div>
+              </div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="advantages">
+        <div class="container">
+          <div class="section-head">
+            <span class="section-kicker">技术优势与安全</span>
+            <h2>企业级架构，让智能接待既好用又可控</h2>
+            <p>从模型接入、知识检索到多租户隔离与安全防护，为正式业务场景而设计。</p>
+          </div>
+          <div class="advantage-grid">
+            <div class="advantage-item">
+              <div class="adv-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /></svg></div>
+              <h3>多租户数据隔离</h3>
+              <p>客户数据按租户严格隔离，站点、会话、线索、知识库与异步任务互不可见。</p>
+            </div>
+            <div class="advantage-item">
+              <div class="adv-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="11" width="16" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg></div>
+              <h3>密钥密文与域名隔离</h3>
+              <p>模型供应商密钥采用主密钥加密存储，管理后台与公开客服域名通过网关严格分流。</p>
+            </div>
+            <div class="advantage-item">
+              <div class="adv-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 2l3 7h7l-5.5 4.5L18.5 21 12 16.8 5.5 21l2-7.5L2 9h7z" /></svg></div>
+              <h3>答案可控与人工兜底</h3>
+              <p>置信度护栏与引用溯源降低幻觉，复杂问题一键转人工，完整保留上下文与访客轨迹。</p>
+            </div>
+            <div class="advantage-item">
+              <div class="adv-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M13 2L3 14h8l-1 8 10-12h-8z" /></svg></div>
+              <h3>原生流式与实时协同</h3>
+              <p>SSE 逐字输出、WebSocket 实时同步，多坐席协作与会话接管毫秒级送达。</p>
+            </div>
+            <div class="advantage-item">
+              <div class="adv-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09A1.65 1.65 0 0 0 15 4.6a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.32 9c.14.6.64 1.04 1.26 1.04H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" /></svg></div>
+              <h3>多模型按场景路由</h3>
+              <p>支持 OpenAI 兼容、DeepSeek、Anthropic Claude 等供应商，按意图、推理、向量与清洗场景分别指派模型。</p>
+            </div>
+            <div class="advantage-item">
+              <div class="adv-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 3v18h18" /><path d="M7 15l4-4 3 3 5-6" /></svg></div>
+              <h3>按会话计次与透明续费</h3>
+              <p>AI 首次成功回复才计次，免费额度与到期状态自动预警，客户可自助下单续费并查看账期流水。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section section-alt" id="scenarios">
+        <div class="container">
+          <div class="section-head">
+            <span class="section-kicker">适用场景</span>
+            <h2>适合每个重视客户体验与线索转化的团队</h2>
+            <p>无论访客来自官网、广告落地页还是帮助中心，都能获得一致、专业的接待体验。</p>
+          </div>
+          <div class="scenario-grid">
+            <article class="scenario-card">
+              <div class="scenario-head"><span class="scenario-icon">01</span><h3>企业官网</h3></div>
+              <p>7×24 小时解答产品与报价咨询，主动识别高意向访客并引导预约演示或留电回访。</p>
+            </article>
+            <article class="scenario-card">
+              <div class="scenario-head"><span class="scenario-icon">02</span><h3>SaaS 与开发者文档</h3></div>
+              <p>基于文档与 FAQ 精准回答接入问题，悬浮挂件与帮助中心共享知识，减少重复工单。</p>
+            </article>
+            <article class="scenario-card">
+              <div class="scenario-head"><span class="scenario-icon">03</span><h3>电商零售</h3></div>
+              <p>覆盖售前选品、活动规则与售后咨询，留电卡片与快捷问答提升咨询转化与复购体验。</p>
+            </article>
+            <article class="scenario-card">
+              <div class="scenario-head"><span class="scenario-icon">04</span><h3>教育培训</h3></div>
+              <p>解答课程体系、师资与开班安排，按学员阶段收集意向信息，自动分配给课程顾问跟进。</p>
+            </article>
+            <article class="scenario-card wide">
+              <div class="scenario-head"><span class="scenario-icon">05</span><h3>工业制造与 B2B</h3></div>
+              <p>面向设备选型、工艺方案与技术参数咨询，结合产品资料与案例知识库输出专业解答，快速沉淀采购线索。</p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="onboarding">
+        <div class="container">
+          <div class="section-head">
+            <span class="section-kicker">接入流程</span>
+            <h2>四步完成上线，无需重构现有网站</h2>
+          </div>
+          <div class="steps-grid">
+            <div class="step-card">
+              <span class="step-no">1</span>
+              <h3>提交开通申请</h3>
+              <p>填写企业名称、站点名称、联系人与手机号，或通过在线 AI 客服提交申请。</p>
+            </div>
+            <div class="step-card">
+              <span class="step-no">2</span>
+              <h3>顾问确认与开通</h3>
+              <p>平台顾问电话确认免费次数与年费方案，为您开通独立租户、站点与管理员账号。</p>
+            </div>
+            <div class="step-card">
+              <span class="step-no">3</span>
+              <h3>配置知识与站点</h3>
+              <p>上传文档或网页知识库，配置欢迎语、留电卡片与站点域名白名单。</p>
+            </div>
+            <div class="step-card">
+              <span class="step-no">4</span>
+              <h3>嵌入官网开始接待</h3>
+              <p>复制一行脚本放入官网，或直接使用独立对话页与 FAQ 帮助中心上线。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section section-alt" id="pricing">
+        <div class="container">
+          <div class="section-head">
+            <span class="section-kicker">价格与试用</span>
+            <h2>清晰透明的订阅与计费方式</h2>
+            <p>先免费试用体验效果，再按年订阅；每个会话仅在 AI 首次成功回复时计次，账单与续费全程可查。</p>
+          </div>
+          <div class="pricing-layout">
+            <div class="pricing-card">
+              <div class="pricing-badge">标准 SaaS 方案</div>
+              <h3>小海智能客服 · 企业版</h3>
+              <div class="pricing-highlights">
+                <div class="pricing-line" data-pricing-trial hidden>
+                  <span>免费试用</span>
+                  <strong><span data-pricing-trial-count></span> 次会话</strong>
+                </div>
+                <div class="pricing-line" data-pricing-days hidden>
+                  <span>试用有效期</span>
+                  <strong data-pricing-days-text></strong>
+                </div>
+                <div class="pricing-line" data-pricing-price hidden>
+                  <span>标准年费</span>
+                  <strong data-pricing-price-text></strong>
+                </div>
+                <div class="pricing-line" data-pricing-generic>
+                  <span>专属方案</span>
+                  <strong>申请后由顾问确认</strong>
+                </div>
+              </div>
+              <ul class="pricing-features">
+                <li>多站点管理与独立访客触点</li>
+                <li>Hybrid RAG 知识库与引用溯源</li>
+                <li>留资线索、AI 清洗与人机协同</li>
+                <li>按年订阅，按会话计次透明计量</li>
+              </ul>
+              <a href="#apply" class="btn btn-primary btn-block">申请开通并获取方案</a>
+            </div>
+            <div class="pricing-notes">
+              <h3>计费原则</h3>
+              <div class="note-item">
+                <strong>先体验，再决定</strong>
+                <p>开通后即可获得试用会话次数，完整体验 AI 接待、留资与后台功能。</p>
+              </div>
+              <div class="note-item">
+                <strong>一个会话计一次</strong>
+                <p>欢迎语、留电卡与人工坐席回复不计次；AI 首次成功回复时才会扣减一次额度。</p>
+              </div>
+              <div class="note-item">
+                <strong>续费与额度透明</strong>
+                <p>后台展示剩余次数、到期时间、订单记录与收款确认进度，额度用尽或到期自动提醒。</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="faq">
+        <div class="container narrow">
+          <div class="section-head">
+            <span class="section-kicker">常见问题</span>
+            <h2>关于小海智能客服，你可能想了解</h2>
+          </div>
+          <div class="faq-list">
+            <details open>
+              <summary>小海智能客服是什么？</summary>
+              <p>小海智能客服是一套面向企业的 AI 智能客服与获客系统，覆盖网页悬浮挂件、独立对话页和 FAQ 帮助中心，支持知识库问答、留资线索、人机协同与自动质检。</p>
+            </details>
+            <details>
+              <summary>接入需要修改或重构我的官网吗？</summary>
+              <p>不需要。只需在官网复制一行异步脚本，即可通过 Shadow DOM 隔离方式挂载 AI 客服挂件；也可以直接使用独立对话页或 FAQ 帮助中心。</p>
+            </details>
+            <details>
+              <summary>AI 如何保证回答准确、不胡编？</summary>
+              <p>系统基于企业上传的文档、网页与已发布 FAQ 构建 Hybrid RAG 知识库，结合向量检索、全文匹配与引用溯源，置信度不足时可无缝转人工接管。</p>
+            </details>
+            <details>
+              <summary>怎么收费？</summary>
+              <p>采用按年订阅与按会话计次相结合的模式，开通时提供免费试用次数，续费订单与收款记录在客户后台透明可查，具体额度与年费由平台顾问确认。</p>
+            </details>
+            <details>
+              <summary>如何申请开通？</summary>
+              <p>可以直接在本页面填写申请表单，或通过右下角 AI 客服聊天提交申请。平台顾问会电话联系确认免费使用次数与年费方案，确认后即可开通独立租户、站点与管理员账号。</p>
+            </details>
+            <details>
+              <summary>支持多个网站和应用接入吗？</summary>
+              <p>支持。平台可按站点管理不同域名、知识范围、提示词与对话配置，一套后台管理多个官网、文档站或业务系统。</p>
+            </details>
+          </div>
+        </div>
+      </section>
+
+      <section class="section apply-section" id="apply">
+        <div class="container apply-grid">
+          <div class="apply-copy">
+            <span class="section-kicker light">申请开通</span>
+            <h2>开启你的 7×24 小时智能客服</h2>
+            <p>提交申请后，平台顾问将在 1 个工作日内电话联系您，确认免费使用次数、年费方案与上线安排，并为您开通管理后台。</p>
+            <ul class="apply-points">
+              <li>独立租户与管理账号，开箱即用</li>
+              <li>支持官网挂件、独立对话页与 FAQ 帮助中心</li>
+              <li>专属顾问协助完成知识库与站点配置</li>
+            </ul>
+            <div class="apply-contact" data-service-phone-wrap hidden>
+              <span>咨询热线</span>
+              <strong data-service-phone></strong>
+            </div>
+          </div>
+
+          <div class="apply-card">
+            <form id="apply-form" novalidate>
+              <div class="form-head">
+                <h3>申请开通账号</h3>
+                <p>请填写以下信息，带 * 为必填项</p>
+              </div>
+              <div class="form-row two">
+                <label>
+                  <span>企业名称 *</span>
+                  <input type="text" name="company" maxlength="60" placeholder="如：智云科技有限公司" autocomplete="organization" required />
+                </label>
+                <label>
+                  <span>站点名称 *</span>
+                  <input type="text" name="siteName" maxlength="60" placeholder="如：智云官网" required />
+                </label>
+              </div>
+              <div class="form-row two">
+                <label>
+                  <span>联系人 *</span>
+                  <input type="text" name="contactName" maxlength="40" placeholder="如：王经理" autocomplete="name" required />
+                </label>
+                <label>
+                  <span>手机号 *</span>
+                  <input type="tel" name="phone" maxlength="18" inputmode="numeric" placeholder="11 位手机号" autocomplete="tel" required />
+                </label>
+              </div>
+              <div id="apply-status" class="form-status" role="alert" hidden></div>
+              <button type="submit" class="btn btn-primary btn-block btn-lg" id="apply-submit">提交申请</button>
+              <p class="form-privacy">提交即表示同意平台顾问通过该手机号与您联系开通事宜，信息仅用于本次申请回访。</p>
+            </form>
+            <div id="apply-success" class="apply-success" hidden>
+              <div class="success-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M20 6 9 17l-5-5" /></svg>
+              </div>
+              <h3>申请已提交</h3>
+              <p id="apply-success-text"></p>
+              <button type="button" class="btn btn-outline" id="apply-again">再提交一份</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container footer-grid">
+        <div class="footer-brand">
+          <div class="brand">
+            <span class="brand-logo" aria-hidden="true">
+              <svg viewBox="0 0 64 64" width="30" height="30">
+                <rect width="64" height="64" rx="16" fill="#0E9F6E" />
+                <path d="M16 21c0-3.3 2.7-6 6-6h20c3.3 0 6 2.7 6 6v13c0 3.3-2.7 6-6 6H31l-9 8v-8.4A6 6 0 0 1 16 34V21z" fill="#FFFFFF" />
+                <path d="M23 27h18M23 33h12" stroke="#0B8A5F" stroke-width="3.2" stroke-linecap="round" />
+              </svg>
+            </span>
+            <span class="brand-text"><strong>小海智能客服</strong></span>
+          </div>
+          <p>企业级 AI 智能客服、营销留资与人机协同平台，让每一次咨询都得到专业回应。</p>
+        </div>
+        <div class="footer-links">
+          <h4>产品</h4>
+          <a href="#features">核心功能</a>
+          <a href="#touchpoints">访客触点</a>
+          <a href="#advantages">技术优势</a>
+          <a href="#pricing">价格与试用</a>
+        </div>
+        <div class="footer-links">
+          <h4>支持</h4>
+          <a href="#onboarding">接入流程</a>
+          <a href="#faq">常见问题</a>
+          <a href="#apply">申请开通</a>
+          <a href="https://aichat.mychat.online/login" data-admin-login>管理后台登录</a>
+        </div>
+        <div class="footer-links">
+          <h4>联系我们</h4>
+          <button type="button" class="link-btn" data-open-chat>在线咨询 AI 客服</button>
+          <a href="#apply">提交开通申请</a>
+          <span data-service-phone-foot hidden></span>
+        </div>
+      </div>
+      <div class="container footer-bottom">
+        <span data-legal-entity hidden></span>
+        <span>© 2026 小海智能客服</span>
+        <span data-icp hidden></span>
+      </div>
+    </footer>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

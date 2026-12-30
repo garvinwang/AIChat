@@ -18,6 +18,7 @@
     "apps/console",
     "apps/widget",
     "apps/faq-portal",
+    "apps/site",
     "packages/faq-engine",
     "packages/shared",
     "packages/ui-tokens"
@@ -31,13 +32,15 @@
     "dev:rust": "cargo run --manifest-path rust/Cargo.toml -- --mode serve",
     "dev:worker": "cargo run --manifest-path rust/Cargo.toml -- --mode worker",
     "dev:console": "npm run dev --workspace=@smart/console",
+    "dev:site": "npm run dev --workspace=@smart/site",
     "build:faq-engine": "npm run build --workspace=@smart/faq-engine",
     "build:faq-portal": "npm run build --workspace=@smart/faq-portal",
     "build:console": "npm run build --workspace=@smart/console",
     "build:widget": "npm run build --workspace=@smart/widget",
+    "build:site": "npm run build --workspace=@smart/site",
     "build:rust": "cargo build --release --manifest-path rust/Cargo.toml",
-    "build": "npm run build:faq-engine && npm run build:faq-portal && npm run build:widget && npm run build:console",
-    "typecheck": "npm run build:faq-engine && npm run typecheck --workspace=@smart/console",
+    "build": "npm run build:faq-engine && npm run build:faq-portal && npm run build:widget && npm run build:console && npm run build:site",
+    "typecheck": "npm run build:faq-engine && npm run typecheck --workspace=@smart/console && npm run typecheck --workspace=@smart/site",
     "test:rust": "cargo test --manifest-path rust/Cargo.toml"
   },
   "dependencies": {
