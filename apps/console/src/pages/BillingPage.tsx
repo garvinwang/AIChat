@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiFetch } from '../lib/api';
+import { Layout } from '../components/Layout';
 
 interface OrderItem {
   id: string;
@@ -73,7 +74,8 @@ export function BillingPage() {
   const pending = s?.pendingOrder;
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+    <Layout>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       {s && (
         <div
           className="panel"
@@ -223,6 +225,7 @@ export function BillingPage() {
           </table>
         </div>
       </div>
-    </div>
+      </div>
+    </Layout>
   );
 }

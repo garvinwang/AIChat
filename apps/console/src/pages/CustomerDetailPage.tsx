@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
 import { apiFetch } from '../lib/api';
+import { Layout } from '../components/Layout';
 
 interface PeriodItem {
   id: string;
@@ -118,7 +119,8 @@ export function CustomerDetailPage() {
   const pendingOrders = item.orders.filter((o) => o.status === 'pending_payment' || o.status === 'paid_reported');
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+    <Layout>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
         <div>
           <Link to="/customers" className="btn btn-sm">← 返回客户列表</Link>
@@ -364,6 +366,7 @@ export function CustomerDetailPage() {
           ))}
         </div>
       </div>
-    </div>
+      </div>
+    </Layout>
   );
 }

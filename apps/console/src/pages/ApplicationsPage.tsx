@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiFetch } from '../lib/api';
+import { Layout } from '../components/Layout';
 
 interface ApplicationItem {
   id: string;
@@ -143,7 +144,8 @@ export function ApplicationsPage() {
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+    <Layout>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       {result && (
         <div className="panel" style={{ padding: 14, borderLeft: '4px solid #16A34A' }}>
           <div style={{ fontWeight: 700, marginBottom: 8 }}>✓ 账号已开通（密码只显示一次，请立即保存）</div>
@@ -320,6 +322,7 @@ export function ApplicationsPage() {
           </div>
         )}
       </div>
-    </div>
+      </div>
+    </Layout>
   );
 }

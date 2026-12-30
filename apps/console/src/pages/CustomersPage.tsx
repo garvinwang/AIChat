@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { apiFetch } from '../lib/api';
+import { Layout } from '../components/Layout';
 
 interface CustomerRow {
   id: string;
@@ -56,7 +57,8 @@ export function CustomersPage() {
   const warningCount = rows.filter((r) => r.status !== 'trial' && r.status !== 'active' || r.warningLevel === 'soon' || r.pendingPaymentReported).length;
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+    <Layout>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
         {[
           ['all', '全部'],
@@ -150,6 +152,7 @@ export function CustomersPage() {
           </table>
         </div>
       </div>
-    </div>
+      </div>
+    </Layout>
   );
 }

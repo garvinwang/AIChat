@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiFetch } from '../lib/api';
+import { Layout } from '../components/Layout';
 
 interface UserItem {
   id: string;
@@ -72,7 +73,8 @@ export function TeamPage() {
   });
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+    <Layout>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       {created && (
         <div className="panel" style={{ padding: 14, borderLeft: '4px solid #16A34A' }}>
           <div style={{ fontWeight: 700, marginBottom: 6 }}>请立即保存以下登录信息（只显示一次）</div>
@@ -175,6 +177,7 @@ export function TeamPage() {
           </table>
         </div>
       </div>
-    </div>
+      </div>
+    </Layout>
   );
 }

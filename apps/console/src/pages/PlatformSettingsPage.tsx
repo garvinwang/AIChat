@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiFetch } from '../lib/api';
+import { Layout } from '../components/Layout';
 
 interface SettingsShape {
   serviceName: string;
@@ -126,7 +127,8 @@ export function PlatformSettingsPage() {
   );
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 14, maxWidth: 860 }}>
+    <Layout>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 14, maxWidth: 860 }}>
       {msg && (
         <div className="panel" style={{ padding: 10, fontSize: 13 }}>
           {msg}
@@ -264,6 +266,7 @@ export function PlatformSettingsPage() {
           保存全部设置
         </button>
       </div>
-    </div>
+      </div>
+    </Layout>
   );
 }
