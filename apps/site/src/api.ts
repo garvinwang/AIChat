@@ -74,20 +74,25 @@ export async function submitApplication(input: ApplicationInput): Promise<{ conf
     throw new Error('请输入正确的 11 位中国大陆手机号');
   }
 
-  const res = await fetch('/api/v1/widget/lead', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: JSON.stringify({
-      siteKey: input.siteKey,
-      phone,
-      name: contactName,
-      company,
-      customFields: { company, siteName },
-      captureChannel: 'saas_apply',
-      entryChannel: 'standalone_direct',
-      sourceUrl: input.sourceUrl,
-    }),
-  });
+  let res: Response;
+  try {
+    res = await fetch('/api/v1/widget/lead', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({
+        siteKey: input.siteKey,
+        phone,
+        name: contactName,
+        company,
+        customFields: { company, siteName },
+        captureChannel: 'saas_apply',
+        entryChannel: 'standalone_direct',
+        sourceUrl: input.sourceUrl,
+      }),
+    });
+  } catch {
+    throw new Error('网络异常，请检查网络连接后重试');
+  }
 
   const body = (await res.json().catch(() => ({}))) as {
     message?: string | string[];
