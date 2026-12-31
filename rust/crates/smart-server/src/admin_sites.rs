@@ -862,6 +862,7 @@ fn parse_chat_page_config_patch_obj(
 
 struct UpdateSiteInput {
     name: Option<String>,
+    is_demo: Option<bool>,
     allowed_domains: Option<Vec<String>>,
     status: Option<String>,
     theme_json: Option<Map<String, Value>>,
@@ -890,6 +891,7 @@ fn parse_update_site(v: &Value) -> Result<UpdateSiteInput, ZodErrors> {
         &mut errs,
     );
     let status = add_opt_enum(obj, "status", "status", &["active", "paused"], &mut errs);
+    let is_demo = add_opt_bool(obj, "isDemo", "isDemo", &mut errs);
     let theme_json = add_opt_record(obj, "themeJson", "themeJson", &mut errs);
     let proactive_rules_json = add_opt_record_array(
         obj,
@@ -972,6 +974,7 @@ fn parse_update_site(v: &Value) -> Result<UpdateSiteInput, ZodErrors> {
     }
     Ok(UpdateSiteInput {
         name,
+        is_demo,
         allowed_domains,
         status,
         theme_json,
@@ -2927,8 +2930,9 @@ pub async fn update_site(
         "UPDATE sites
          SET name = $1, allowed_domains = $2, status = $3, theme_json = $4::jsonb,
              proactive_rules_json = $5::jsonb, chat_mode = $6, marketing_config_json = $7::jsonb,
-             faq_config_json = $8::jsonb, chat_page_config_json = $9::jsonb, prompt_id = $10::uuid, updated_at = NOW()
-         WHERE id = $11::uuid AND tenant_id = $12::uuid
+             faq_config_json = $8::jsonb, chat_page_config_json = $9::jsonb, prompt_id = $10::uuid,
+             is_demo = $11::boolean, updated_at = NOW()
+         WHERE id = $12::uuid AND tenant_id = $13::uuid
          RETURNING *",
     )
     .bind(&next_name)
@@ -2941,6 +2945,7 @@ pub async fn update_site(
     .bind(site_faq_config_to_json(&merged_faq_config).to_string())
     .bind(merged_chat_page_config.to_string())
     .bind(next_prompt_id.as_deref())
+    .bind(parsed.is_demo)
     .bind(&id)
     .bind(actor.tenant_id.as_str())
     .fetch_one(&state.db)
@@ -4578,11 +4583,9 @@ async fn clear_demo_site(state: &AppState, actor: &Actor) -> Result<Value, ApiEr
     let rows = sqlx::query(
         "SELECT id FROM sites
          WHERE tenant_id = $1::uuid
-           AND (is_demo = TRUE OR id = $2::uuid OR site_key = $3 OR COALESCE(theme_json->>'isDemo', 'false') = 'true')",
+           AND (is_demo = TRUE OR COALESCE(theme_json->>'isDemo', 'false') = 'true')",
     )
     .bind(actor.tenant_id.as_str())
-    .bind(DEMO_SITE_ID)
-    .bind(DEMO_SITE_KEY)
     .fetch_all(&state.db)
     .await
     .map_err(internal_err)?;
@@ -4612,6 +4615,22 @@ async fn clear_demo_site(state: &AppState, actor: &Actor) -> Result<Value, ApiEr
 
 async fn init_demo_site(state: &AppState, actor: &Actor) -> Result<Value, ApiError> {
     clear_demo_site(state, actor).await?;
+
+    let upgraded_site: Option<bool> = sqlx::query_scalar(
+        "SELECT is_demo FROM sites WHERE id = $1::uuid AND tenant_id = $2::uuid LIMIT 1",
+    )
+    .bind(DEMO_SITE_ID)
+    .bind(actor.tenant_id.as_str())
+    .fetch_optional(&state.db)
+    .await
+    .map_err(internal_err)?;
+    if let Some(is_demo) = upgraded_site {
+        if !is_demo {
+            return Err(ApiError::BadRequest(
+                "目标站点已升级为正式站点，无法用示例配置覆盖；请先删除或恢复示例标记".into(),
+            ));
+        }
+    }
 
     let self_health_url = {
         let self_env = std::env::var("SELF_HEALTH_URL")
@@ -5447,6 +5466,26 @@ pub async fn clear_demo(
 }
 
 // ---- router ----
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_update_site_accepts_demo_flag() {
+        let parsed = parse_update_site(&serde_json::json!({ "isDemo": false })).unwrap();
+        assert_eq!(parsed.is_demo, Some(false));
+
+        let parsed = parse_update_site(&serde_json::json!({ "isDemo": true })).unwrap();
+        assert_eq!(parsed.is_demo, Some(true));
+    }
+
+    #[test]
+    fn parse_update_site_defaults_demo_flag_to_none() {
+        let parsed = parse_update_site(&serde_json::json!({})).unwrap();
+        assert_eq!(parsed.is_demo, None);
+    }
+}
 
 pub fn router() -> Router<Arc<AppState>> {
     Router::new()

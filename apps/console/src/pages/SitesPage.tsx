@@ -1131,7 +1131,16 @@ export function SitesPage() {
                     className="btn btn-sm"
                     disabled={initDemoMutation.isPending}
                     title="将示例站点与配套示例数据恢复为初始干净状态"
-                    onClick={() => initDemoMutation.mutate()}
+                    onClick={() => {
+                      if (
+                        !window.confirm(
+                          `确认重置示例站点「${activeSite.name}」？\n该操作会删除示例站点及其专属示例数据，并恢复为初始演示配置；此操作不可撤销。`,
+                        )
+                      ) {
+                        return;
+                      }
+                      initDemoMutation.mutate();
+                    }}
                   >
                     <RotateCcw size={13} /> 重置示例
                   </button>
