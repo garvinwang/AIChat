@@ -1706,3 +1706,82 @@ svg {
     transform: none;
   }
 }
+
+/* ===== 装前装后对比 ===== */
+.compare-section {
+  background: var(--surface-alt);
+}
+
+.compare-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+}
+
+.compare-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 26px 28px;
+}
+
+.compare-title {
+  font-weight: 700;
+  font-size: 17px;
+  margin-bottom: 14px;
+}
+
+.compare-card ul {
+  display: grid;
+  gap: 12px;
+}
+
+.compare-card li {
+  position: relative;
+  padding-left: 26px;
+  color: var(--sub);
+  line-height: 1.6;
+}
+
+.compare-card li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 7px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+}
+
+.compare-card.before {
+  background: #f5f6f7;
+  border-color: #e2e5e7;
+}
+
+.compare-card.before .compare-title {
+  color: var(--faint);
+}
+
+.compare-card.before li::before {
+  background: #c9ced1;
+}
+
+.compare-card.after {
+  background: linear-gradient(160deg, var(--brand-soft) 0%, var(--surface) 70%);
+  border-color: var(--brand);
+  box-shadow: 0 10px 30px rgba(14, 159, 110, 0.12);
+}
+
+.compare-card.after .compare-title {
+  color: var(--brand-hover);
+}
+
+.compare-card.after li::before {
+  background: var(--brand);
+}
+
+@media (max-width: 860px) {
+  .compare-grid {
+    grid-template-columns: 1fr;
+  }
+}
