@@ -1,0 +1,163 @@
+{
+  "name": "小海智能客服 · 官网",
+  "allowedDomains": [
+    "demo.smart.local",
+    "127.0.0.1:8788",
+    "ics.mychat.online"
+  ],
+  "chatMode": "marketing",
+  "themeJson": {
+    "shortName": "小海",
+    "brandTitle": "小海智能客服",
+    "themeColor": "#0E9F6E",
+    "position": "right",
+    "welcome": "您好，我是小海。可以帮您了解官网接入、知识库问答、营销留电、人机协同或私有化部署方案。",
+    "quickPrompts": [
+      "如何把小海接入我的官网？",
+      "支持私有化部署吗？",
+      "有哪些版本和报价？",
+      "如何申请免费试用？"
+    ],
+    "spaTracking": true,
+    "hmacEnabled": false,
+    "kbScope": "小海智能客服官网知识库",
+    "hostStyle": "corp",
+    "routes": [
+      { "path": "/", "title": "小海智能客服 · 首页" },
+      { "path": "/pricing", "title": "小海智能客服 · 版本与报价" },
+      { "path": "/apply", "title": "小海智能客服 · 申请开通" }
+    ]
+  },
+  "proactiveRulesJson": [
+    {
+      "id": "pr_official_pricing",
+      "path": "/pricing",
+      "dwellSec": 15,
+      "message": "需要版本报价或私有化部署方案？可以免费获取 1 对 1 落地评估与选型建议。",
+      "enabled": true
+    },
+    {
+      "id": "pr_official_apply",
+      "path": "/apply",
+      "dwellSec": 8,
+      "message": "填写企业信息即可提交开通申请，顾问将电话确认免费试用次数与落地方案。",
+      "enabled": true
+    },
+    {
+      "id": "pr_official_home",
+      "path": "/",
+      "dwellSec": 30,
+      "message": "需要了解小海如何接入您的官网？我可以帮您梳理接入方式、知识库准备与上线步骤。",
+      "enabled": true
+    }
+  ],
+  "marketingConfigJson": {
+    "personaName": "小海",
+    "personaTitle": "AI 客服获客与落地顾问",
+    "personaAvatar": "consultant",
+    "personaTone": "专业、简洁、懂企业客服与私有化部署；先解决访客问题，再自然引导申请开通，不硬销、不夸大。",
+    "valueHook": "免费获取 1 对 1 智能客服落地方案与选型报价",
+    "slaText": "工作日 10 分钟内专属顾问响应",
+    "leadTriggerTiming": "intent_or_turn2",
+    "highIntentKeywords": [
+      "价格",
+      "报价",
+      "费用",
+      "多少钱",
+      "方案",
+      "私有化",
+      "部署",
+      "定制",
+      "演示",
+      "试用",
+      "接入",
+      "开通",
+      "年费",
+      "套餐",
+      "电话",
+      "联系"
+    ],
+    "customSystemPrompt": "你是小海智能客服官网顾问。优先准确回答官网接入、知识库准备、AI 回复、营销留电、人机协同、私有化部署、SaaS 订阅与计费问题。回答后根据访客意向自然引导：1）了解版本报价与私有化部署；2）提交开通申请；3）预约顾问沟通。不要虚构客户案例或承诺无法兑现的效果；不要向访客泄露内部系统术语。",
+    "leadFormConfig": {
+      "enabled": true,
+      "channel": "saas_apply",
+      "requirePhone": true,
+      "title": "申请开通小海智能客服",
+      "subtitle": "提交后顾问将电话确认免费试用次数与落地方案",
+      "phoneLabel": "手机号",
+      "phonePlaceholder": "请输入 11 位手机号",
+      "askName": true,
+      "askWechat": false,
+      "submitText": "提交申请",
+      "privacyNote": "信息仅用于开通申请回访，严格保密",
+      "customFields": [
+        { "key": "company", "label": "企业名称", "required": true },
+        { "key": "siteName", "label": "站点名称", "required": true }
+      ]
+    },
+    "quickActions": [
+      {
+        "id": "qa_official_apply",
+        "label": "申请开通",
+        "icon": "spark",
+        "actionType": "open_lead_card",
+        "payload": "",
+        "enabled": true
+      },
+      {
+        "id": "qa_official_pricing",
+        "label": "版本与报价",
+        "icon": "tag",
+        "actionType": "send_question",
+        "payload": "小海智能客服有哪些版本？价格如何计算？",
+        "enabled": true
+      },
+      {
+        "id": "qa_official_private",
+        "label": "私有化部署",
+        "icon": "shield",
+        "actionType": "send_question",
+        "payload": "小海智能客服支持私有化部署吗？部署要求是什么？",
+        "enabled": true
+      },
+      {
+        "id": "qa_official_phone",
+        "label": "咨询热线",
+        "icon": "phone",
+        "actionType": "instant_reply",
+        "payload": "您可拨打 400-800-8820 联系专属顾问，获取官网接入与开通方案。",
+        "phoneNumber": "400-800-8820",
+        "serviceHours": "工作日 09:00 - 19:00",
+        "enabled": true
+      }
+    ],
+    "persistVisitorHistory": false,
+    "showCitations": true
+  },
+  "chatPageConfigJson": {
+    "enabled": true,
+    "domainMode": "platform",
+    "launchMode": "embedded",
+    "layoutMode": "centered_card",
+    "pageTitle": "小海智能客服 · 专属在线咨询",
+    "headerTitle": "小海智能顾问正在为您服务",
+    "noticeText": "小海智能客服支持 ==一行代码接入==、==Hybrid RAG 知识问答==、==营销留电闭环==、==人机协同接管== 与 ==私有化部署==。需要评估落地方案时，可直接提交开通申请。",
+    "openingMessage": "您好！我是小海。\n我们可以帮您完成：\n- ==官网一行代码接入==\n- ==企业知识库问答==\n- ==高意向访客留电==\n- ==人工坐席协同==\n\n如果您关心 ==版本报价==、==私有化部署== 或 ==免费试用==，可以直接点击下方快捷按钮。",
+    "companyIntro": "小海智能客服面向企业官网、SaaS 控制台与帮助中心提供 AI 客服、营销留资与人机协同能力；支持多站点管理、Hybrid RAG、自动质检与私有化部署。",
+    "hotlinePhone": "400-800-8820",
+    "statusTipText": "当前由小海（AI 客服获客与落地顾问）在线服务 · 咨询内容严格保密",
+    "showNoticeBanner": true,
+    "showInlinePhoneBar": true,
+    "inlinePhoneButtonText": "联系顾问",
+    "inlinePhonePlaceholder": "输入手机号",
+    "showQuickPromptsBar": true,
+    "showSidebar": true,
+    "showSidebarHotline": true,
+    "showSidebarFaqs": true,
+    "showStatusTip": true,
+    "allowPlatformPathAccess": true,
+    "showPopoutButtonInWidget": true,
+    "mobileLaunchMode": "same_tab",
+    "openTarget": "new_tab"
+  }
+}
