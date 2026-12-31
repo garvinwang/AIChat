@@ -1754,16 +1754,19 @@ svg {
 }
 
 .compare-card.before {
-  background: #f5f6f7;
-  border-color: #e2e5e7;
+  --before-bg: #f1f2f4;
+  --before-line: #dfe2e5;
+  --before-dot: #b9bfc4;
+  background: var(--before-bg);
+  border-color: var(--before-line);
 }
 
 .compare-card.before .compare-title {
-  color: var(--faint);
+  color: var(--sub);
 }
 
 .compare-card.before li::before {
-  background: #c9ced1;
+  background: var(--before-dot);
 }
 
 .compare-card.after {
